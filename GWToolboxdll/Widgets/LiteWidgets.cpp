@@ -2,6 +2,7 @@
 
 #include <GWCA/Managers/GameThreadMgr.h>
 #include <GWCA/Managers/ItemMgr.h>
+#include <GWCA/Managers/UIMgr.h>
 
 #include <Modules/Resources.h>
 #include <Widgets/LiteWidgets.h>
@@ -60,17 +61,22 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
     }
     PushPanelStyle();
     ImGui::SetNextWindowPos({60.f, 8.f}, ImGuiCond_FirstUseEver);
-    if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize))) {
+    if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize) & ~ImGuiWindowFlags_NoMove)) {
         const auto button_size = 34.f * ImGui::FontScale();
         if (ImGui::Button(ICON_FA_BOX "##chest", {button_size, button_size})) {
             GW::GameThread::Enqueue([] {
-                GW::Items::OpenXunlaiWindow();
+                if (const auto frame = GW::UI::GetFrameByLabel(L"InvAccount")) {
+                    GW::UI::DestroyUIComponent(frame);
+                }
+                else {
+                    GW::Items::OpenXunlaiWindow();
+                }
             });
         }
-        Tooltip("Coffre Xunlai");
+        Tooltip("Ouvrir / fermer le coffre Xunlai");
 
-        ToolboxUIElement* windows[] = {&TravelWindow::Instance(), &DailyQuests::Instance(), &ArmoryWindow::Instance(), &RerollWindow::Instance(), &SettingsWindow::Instance()};
-        const char* labels[] = {"Voyager", "Quêtes du jour", "Armurerie", "Changer de personnage", "Réglages"};
+        ToolboxUIElement* windows[] = {&TravelWindow::Instance(), &TodayWidget::Instance(), &ArmoryWindow::Instance(), &RerollWindow::Instance(), &SettingsWindow::Instance()};
+        const char* labels[] = {"Voyager", "Afficher / masquer Aujourd'hui", "Armurerie", "Changer de personnage", "Réglages"};
         for (size_t i = 0; i < _countof(windows); i++) {
             ImGui::SameLine(0.f, 3.f);
             ImGui::PushID(static_cast<int>(i));
@@ -102,12 +108,31 @@ void TodayWidget::Draw(IDirect3DDevice9*)
     const auto width = 340.f * scale;
     ImGui::SetNextWindowPos({20.f, 300.f}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
-    if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize))) {
+    if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize) & ~ImGuiWindowFlags_NoMove)) {
         const auto mission = DailyQuests::GetZaishenMission();
         const auto hours_left = std::max<time_t>(0, mission.next_rollover - time(nullptr)) / 3600;
+        ImGui::AlignTextToFramePadding();
         ImGui::TextColored(gold, "Aujourd'hui");
         ImGui::SameLine();
         ImGui::TextColored(muted, "rotation dans %d h", static_cast<int>(hours_left));
+        const auto header_button = 22.f * scale;
+        ImGui::SameLine(width - ImGui::GetStyle().WindowPadding.x - header_button * 2 - 2.f);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+        if (ImGui::Button(collapsed ? ICON_FA_CHEVRON_DOWN "##fold" : ICON_FA_CHEVRON_UP "##fold", {header_button, 0.f})) {
+            collapsed = !collapsed;
+        }
+        Tooltip(collapsed ? "Déplier" : "Replier");
+        ImGui::SameLine(0.f, 2.f);
+        if (ImGui::Button(ICON_FA_TIMES "##close", {header_button, 0.f})) {
+            visible = false;
+        }
+        Tooltip("Masquer (la barre rapide le réaffiche)");
+        ImGui::PopStyleColor();
+        if (collapsed) {
+            ImGui::End();
+            PopPanelStyle();
+            return;
+        }
         ImGui::Separator();
 
         const std::pair<const char*, DailyQuests::DailyQuestResult> rows[] = {
@@ -151,7 +176,12 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         const auto nicholas = static_cast<DailyQuests::NicholasCycleData*>(DailyQuests::GetNicholasTheTraveller().quest);
         if (nicholas) {
             const auto icon_size = 40.f * scale;
-            const auto texture = Resources::GetItemImage(nicholas->GetWikiName());
+            auto item_wiki_name = nicholas->GetWikiName();
+            const auto name_start = item_wiki_name.find_first_not_of(L"0123456789 ");
+            if (name_start != std::wstring::npos) {
+                item_wiki_name = item_wiki_name.substr(name_start);
+            }
+            const auto texture = Resources::GetItemImage(item_wiki_name);
             if (texture && *texture) {
                 ImGui::Image(*texture, {icon_size, icon_size});
             }
@@ -161,7 +191,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
             ImGui::SameLine();
             ImGui::BeginGroup();
             ImGui::TextColored(gold, "Nicholas, cette semaine");
-            ImGui::Text("%u x %s", nicholas->quantity, nicholas->GetQuestName());
+            ImGui::TextUnformatted(nicholas->GetQuestName());
             ImGui::TextColored(muted, "%s", nicholas->GetMapName());
             if (const auto collected = nicholas->GetCollectedQuantity()) {
                 ImGui::TextColored(muted, "%u en stock", static_cast<unsigned>(collected));

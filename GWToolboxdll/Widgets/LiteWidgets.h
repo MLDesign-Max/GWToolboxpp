@@ -34,4 +34,7 @@ public:
     [[nodiscard]] const char* Icon() const override { return ICON_FA_CALENDAR_ALT; }
 
     void Draw(IDirect3DDevice9* pDevice) override;
+
+private:
+    bool collapsed = false;
 };
