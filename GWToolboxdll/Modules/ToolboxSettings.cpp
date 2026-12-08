@@ -269,6 +269,38 @@ namespace {
     };
 
     bool modules_sorted = false;
+
+    // Lite build: unlisted modules stay compiled so upstream merges stay trivial, but never initialize.
+    constexpr bool lite_mode = true;
+    bool IsLiteAllowed(const ToolboxModule* m)
+    {
+        if constexpr (!lite_mode) return true;
+        static const std::unordered_set<const ToolboxModule*> allowed = {
+            &ChatFilter::Instance(),
+            &ItemDrops::Instance(),
+            &ToastNotifications::Instance(),
+            &MouseFix::Instance(),
+            &KeyboardLanguageFix::Instance(),
+            &CodeOptimiserModule::Instance(),
+            &FpsFix::Instance(),
+            &QuestModule::Instance(),
+            &TimerWidget::Instance(),
+            &Minimap::Instance(),
+            &GameWorldRenderer::Instance(),
+            &SkillRangeRingsModule::Instance(),
+            &PartyDamage::Instance(),
+            &VanquishWidget::Instance(),
+            &HotkeysWindow::Instance(),
+            &TravelWindow::Instance(),
+            &InfoWindow::Instance(),
+            &DailyQuests::Instance(),
+            &RerollWindow::Instance(),
+            &ArmoryWindow::Instance(),
+            &LoginModule::Instance(),
+            &AccountInventoryWindow::Instance(),
+        };
+        return allowed.contains(m);
+    }
 } // namespace
 
 void ToolboxSettings::LoadModules(ToolboxIni* ini)
@@ -297,7 +329,7 @@ void ToolboxSettings::LoadModules(ToolboxIni* ini)
     GWToolbox::ToggleModule(AudioSettings::Instance());
 
     for (const auto& m : optional_modules) {
-        GWToolbox::ToggleModule(*m.toolbox_module, m.enabled);
+        GWToolbox::ToggleModule(*m.toolbox_module, m.enabled && IsLiteAllowed(m.toolbox_module));
     }
 }
 
@@ -307,6 +339,7 @@ const std::vector<std::pair<const char*, const char*>>& ToolboxSettings::GetOpti
     if (toggles.empty()) {
         toggles.reserve(optional_modules.size());
         for (const auto& m : optional_modules) {
+            if (!IsLiteAllowed(m.toolbox_module)) continue;
             const auto desc = m.toolbox_module->Description();
             toggles.emplace_back(m.name, desc ? desc : "");
         }
@@ -357,10 +390,12 @@ void ToolboxSettings::DrawSettingsInternal()
     ImGui::TextUnformatted("Enable the following features:");
     ImGui::TextDisabled("Unticking will completely disable a feature from initializing and running. Requires Toolbox restart.");
 
-    auto items_per_col = static_cast<size_t>(ceil(optional_modules.size() / static_cast<float>(cols)));
+    const auto visible_count = std::ranges::count_if(optional_modules, [](const auto& m) { return IsLiteAllowed(m.toolbox_module); });
+    auto items_per_col = static_cast<size_t>(ceil(static_cast<float>(visible_count) / static_cast<float>(cols)));
     size_t col_count = 0;
     ImGui::Columns(static_cast<int>(cols), "global_enable_cols", false);
     for (auto& m : optional_modules) {
+        if (!IsLiteAllowed(m.toolbox_module)) continue;
         if (ImGui::Checkbox(m.name, &m.enabled)) {
             GWToolbox::SaveSettings();
             const auto p = &m;

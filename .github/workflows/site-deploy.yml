@@ -27,6 +27,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository_owner == 'gwdevhub'
     runs-on: ubuntu-latest
     defaults:
       run:
