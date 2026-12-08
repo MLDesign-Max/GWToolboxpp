@@ -100,6 +100,7 @@
 #include <Widgets/BondsWidget.h>
 #include <Widgets/BountyKillTrackerWidget.h>
 #include <Widgets/ClockWidget.h>
+#include <Widgets/LiteWidgets.h>
 #include <Widgets/DistanceWidget.h>
 #include <Widgets/EffectsMonitorWidget.h>
 #include <Widgets/ExploitableCorpseWidget.h>
@@ -216,6 +217,8 @@ namespace {
         PartyDamage::Instance(),
         BondsWidget::Instance(),
         ClockWidget::Instance(),
+        QuickBarWidget::Instance(),
+        TodayWidget::Instance(),
         VanquishWidget::Instance(),
         ExploitableCorpseWidget::Instance(),
         AlcoholWidget::Instance(),
@@ -298,6 +301,8 @@ namespace {
             &ArmoryWindow::Instance(),
             &LoginModule::Instance(),
             &AccountInventoryWindow::Instance(),
+            &QuickBarWidget::Instance(),
+            &TodayWidget::Instance(),
         };
         return allowed.contains(m);
     }
