@@ -1169,6 +1169,8 @@ void GWToolbox::Draw(IDirect3DDevice9* device)
             }
             uielement->UpdateLocationAgainstSnappedFrame();
             uielement->DrawBreakoutButton(device);
+            const auto framed = uielement->IsWindow();
+            if (framed) ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
             if (profiling_enabled) {
                 LARGE_INTEGER t0, t1;
                 QueryPerformanceCounter(&t0);
@@ -1180,6 +1182,7 @@ void GWToolbox::Draw(IDirect3DDevice9* device)
             else {
                 uielement->Draw(device);
             }
+            if (framed) ImGui::PopStyleVar();
         }
 
         // Non-UI modules have no window but may still paint an overlay this frame (e.g. Texmod's recording banner).
