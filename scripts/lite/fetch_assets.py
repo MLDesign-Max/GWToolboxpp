@@ -13,6 +13,7 @@ API = "https://wiki.guildwars.com/api.php"
 AGENT = "GWToolboxLite-assets/1.0 (github.com/MLDesign-Max/GWToolboxpp)"
 CATEGORIES = ["Outposts", "Towns", "Missions", "Explorable areas", "Challenge missions", "Elite missions", "Dungeons"]
 EXTRA_TITLES = ["Kamadan, Jewel of Istan", "Embark Beach", "Great Temple of Balthazar", "Doomlore Shrine", "Lion's Arch", "Temple of the Ages", "Kaineng Center"]
+PROFESSIONS = {"warrior": "8/87/Warrior", "ranger": "e/e8/Ranger", "monk": "5/53/Monk", "necromancer": "b/b1/Necromancer", "mesmer": "b/b1/Mesmer", "elementalist": "4/47/Elementalist", "assassin": "2/2b/Assassin", "ritualist": "5/5b/Ritualist", "paragon": "5/5e/Paragon", "dervish": "3/38/Dervish"}
 FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
 SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
@@ -125,6 +126,15 @@ def main(out_dir):
                 image = image.crop((0, 0, image.width, int(image.height * 0.74)))
             image.save(os.path.join(places_dir, key + ".jpg"), quality=82)
         time.sleep(1)
+
+    professions_dir = os.path.join(out_dir, "professions")
+    os.makedirs(professions_dir, exist_ok=True)
+    for name, path in PROFESSIONS.items():
+        target = os.path.join(professions_dir, name + ".png")
+        if not os.path.exists(target):
+            time.sleep(1.5)
+            with open(target, "wb") as file:
+                file.write(get(f"https://wiki.guildwars.com/images/{path}-tango-icon-48.png"))
 
     for code in FLAGS:
         with open(os.path.join(flags_dir, code + ".png"), "wb") as file:
