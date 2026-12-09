@@ -683,18 +683,18 @@ void RerollWindow::Draw(IDirect3DDevice9*)
             ImGui::SetCursorPosX((width - ImGui::CalcTextSize(hint).x) / 2.f);
             ImGui::TextColored(Lite::muted, "%s", hint);
             if (play && has_selection) {
-                const auto same_map = settings.travel_to_same_location_after_rerolling;
-                auto same_party = settings.travel_to_same_location_after_rerolling && settings.rejoin_party_after_rerolling;
-                if (settings.rejoin_party_after_rerolling && !same_party) {
+                const auto stay_here = settings.travel_to_same_location_after_rerolling;
+                auto keep_party = settings.travel_to_same_location_after_rerolling && settings.rejoin_party_after_rerolling;
+                if (settings.rejoin_party_after_rerolling && !keep_party) {
                     const auto party = GetPlayerParty();
                     if (party && party->players.size() > 1) {
-                        same_party = true;
+                        keep_party = true;
                     }
                 }
                 const auto name_to_play = selected_name;
                 visible = false;
                 selected_name.clear();
-                Reroll(name_to_play.c_str(), same_map || same_party, same_party);
+                Reroll(name_to_play.c_str(), stay_here || keep_party, keep_party);
             }
             if (window_focused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 visible = false;
