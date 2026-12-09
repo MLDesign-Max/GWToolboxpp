@@ -5,6 +5,7 @@
 #include <GWCA/Managers/UIMgr.h>
 
 #include <Modules/Resources.h>
+#include <Utils/FontLoader.h>
 #include <Utils/TextUtils.h>
 #include <Widgets/LiteWidgets.h>
 #include <Windows/ArmoryWindow.h>
@@ -19,17 +20,105 @@ namespace {
 
     void PushPanelStyle()
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 4.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.f, 6.f});
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.09f, 0.08f, 0.06f, 0.92f));
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.55f, 0.43f, 0.235f, 1.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 3.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {9.f, 7.f});
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.f, 0.f, 0.f, 0.f));
     }
 
     void PopPanelStyle()
     {
-        ImGui::PopStyleColor(2);
+        ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
+    }
+
+    void BeginPanelFrame()
+    {
+        const auto draw_list = ImGui::GetWindowDrawList();
+        draw_list->ChannelsSplit(2);
+        draw_list->ChannelsSetCurrent(1);
+    }
+
+    void EndPanelFrame(const float header_bottom = 0.f)
+    {
+        const auto draw_list = ImGui::GetWindowDrawList();
+        draw_list->ChannelsSetCurrent(0);
+        draw_list->PushClipRectFullScreen();
+        const auto min = ImGui::GetWindowPos();
+        const auto max = ImVec2(min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight());
+        for (int i = 1; i <= 6; i++) {
+            const auto spread = static_cast<float>(i);
+            draw_list->AddRect({min.x - spread, min.y - spread + 4.f}, {max.x + spread, max.y + spread + 4.f}, IM_COL32(0, 0, 0, 70 - i * 10), 3.f + spread, 0, 1.f);
+        }
+        draw_list->AddRectFilledMultiColor(min, max, IM_COL32(48, 41, 32, 242), IM_COL32(48, 41, 32, 242), IM_COL32(15, 13, 10, 242), IM_COL32(15, 13, 10, 242));
+        if (header_bottom > min.y) {
+            draw_list->AddRectFilled(min, {max.x, header_bottom}, IM_COL32(0, 0, 0, 72));
+            draw_list->AddLine({min.x, header_bottom}, {max.x, header_bottom}, IM_COL32(110, 83, 40, 255));
+        }
+        draw_list->AddLine({min.x + 2.f, min.y + 2.5f}, {max.x - 2.f, min.y + 2.5f}, IM_COL32(255, 232, 180, 56));
+        draw_list->AddRect({min.x + 2.f, min.y + 2.f}, {max.x - 2.f, max.y - 2.f}, IM_COL32(0, 0, 0, 140), 2.f);
+        draw_list->AddRect({min.x + 1.f, min.y + 1.f}, {max.x - 1.f, max.y - 1.f}, IM_COL32(168, 128, 63, 255), 3.f, 0, 2.f);
+        const auto corner_color = IM_COL32(233, 205, 132, 255);
+        constexpr auto arm = 9.f;
+        constexpr auto offset = 3.f;
+        const ImVec2 corners[] = {{min.x - offset, min.y - offset}, {max.x + offset, min.y - offset}, {min.x - offset, max.y + offset}, {max.x + offset, max.y + offset}};
+        for (const auto& corner : corners) {
+            const auto dx = corner.x < min.x ? arm : -arm;
+            const auto dy = corner.y < min.y ? arm : -arm;
+            const ImVec2 points[] = {{corner.x + dx, corner.y}, corner, {corner.x, corner.y + dy}};
+            draw_list->AddPolyline(points, 3, corner_color, 0, 2.f);
+        }
+        draw_list->PopClipRect();
+        draw_list->ChannelsMerge();
+    }
+
+    void GoldDivider()
+    {
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto left = ImGui::GetWindowPos().x + 12.f;
+        const auto right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 12.f;
+        const auto middle = (left + right) / 2.f;
+        const auto clear = IM_COL32(168, 128, 63, 0);
+        const auto bronze = IM_COL32(168, 128, 63, 255);
+        draw_list->AddRectFilledMultiColor({left, pos.y}, {middle, pos.y + 1.f}, clear, bronze, bronze, clear);
+        draw_list->AddRectFilledMultiColor({middle, pos.y}, {right, pos.y + 1.f}, bronze, clear, clear, bronze);
+        ImGui::Dummy({0.f, 1.f});
+    }
+
+    ImFont* TitleFont()
+    {
+        static ImFont* font = nullptr;
+        static bool requested = false;
+        if (!requested && FontLoader::FontsLoaded()) {
+            requested = true;
+            const auto path = Resources::GetPath(L"Cinzel-Bold.ttf");
+            Resources::EnsureFileExists(path, "https://raw.githubusercontent.com/MLDesign-Max/GWToolboxpp/master/resources/lite/fonts/Cinzel-Bold.ttf", [path](const bool success, const std::wstring&) {
+                if (!success) {
+                    return;
+                }
+                Resources::EnqueueDxTask([path](IDirect3DDevice9*) {
+                    ImFontConfig cfg;
+                    cfg.PixelSnapH = true;
+                    font = ImGui::GetIO().Fonts->AddFontFromFileTTF(TextUtils::WStringToString(path.wstring()).c_str(), 16.f, &cfg);
+                });
+            });
+        }
+        return font;
+    }
+
+    void GoldTitle(const char* text)
+    {
+        const auto font = TitleFont();
+        if (font) {
+            ImGui::PushFont(font, 0.f);
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, gold);
+        ImGui::TextShadowed(text);
+        ImGui::PopStyleColor();
+        if (font) {
+            ImGui::PopFont();
+        }
     }
 
     void PushActionButtonStyle()
@@ -99,12 +188,12 @@ namespace {
         }
     }
 
-    std::string FormatDayMonth(const time_t timestamp)
+    std::string FormatMonday(const time_t timestamp)
     {
         tm local{};
         localtime_s(&local, &timestamp);
         char buffer[16];
-        strftime(buffer, sizeof(buffer), "%d/%m", &local);
+        strftime(buffer, sizeof(buffer), "lun. %d/%m", &local);
         return buffer;
     }
 }
@@ -117,6 +206,7 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
     PushPanelStyle();
     ImGui::SetNextWindowPos({60.f, 8.f}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize) & ~ImGuiWindowFlags_NoMove)) {
+        BeginPanelFrame();
         const auto button_size = 34.f * ImGui::FontScale();
         if (ImGui::Button(ICON_FA_BOX "##chest", {button_size, button_size})) {
             GW::GameThread::Enqueue([] {
@@ -148,6 +238,7 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
             Tooltip(labels[i]);
             ImGui::PopID();
         }
+        EndPanelFrame();
     }
     ImGui::End();
     PopPanelStyle();
@@ -164,6 +255,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
     ImGui::SetNextWindowPos({20.f, 300.f}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize) & ~ImGuiWindowFlags_NoMove)) {
+        BeginPanelFrame();
         const auto& style = ImGui::GetStyle();
         const auto square = ImGui::GetFrameHeight();
         const auto right_edge = width - style.WindowPadding.x;
@@ -172,7 +264,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         DrawImage(LiteImage("goldzaishencoin"), square);
         ImGui::SameLine(0.f, 6.f);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(gold, "Aujourd'hui");
+        GoldTitle("Aujourd'hui");
         ImGui::SameLine();
         ImGui::TextColored(muted, "rotation dans %d h", static_cast<int>(hours_left));
         ImGui::SameLine(right_edge - square * 2 - 2.f);
@@ -189,116 +281,122 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         Tooltip("Masquer (la barre rapide le réaffiche)");
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
-        if (collapsed) {
-            ImGui::End();
-            PopPanelStyle();
-            return;
-        }
-        ImGui::Separator();
-
-        const std::pair<const char*, DailyQuests::DailyQuestResult> rows[] = {
-            {"Mission", mission},
-            {"Prime", DailyQuests::GetZaishenBounty()},
-            {"Combat", DailyQuests::GetZaishenCombat()},
-            {"Vanquish", DailyQuests::GetZaishenVanquish()},
-        };
-        const auto label_width = 72.f * scale;
-        const auto buttons_x = right_edge - square * 2 - 4.f;
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, style.FramePadding.y});
-        for (const auto& [label, result] : rows) {
-            const auto quest = result.quest;
-            if (!quest) {
-                continue;
-            }
-            ImGui::PushID(label);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(muted, "%s", label);
-            ImGui::SameLine(label_width);
-            ImGui::PushTextWrapPos(buttons_x - 4.f);
-            ImGui::TextUnformatted(quest->GetQuestName());
-            ImGui::PopTextWrapPos();
-            Tooltip(quest->GetMapName());
-            ImGui::SameLine(buttons_x);
-            if (ImGui::Button(ICON_FA_FLAG "##take", {square, square})) {
-                TravelWindow::Instance().Travel(quest->GetQuestGiverOutpost());
-            }
-            Tooltip("Aller prendre la quête");
-            ImGui::SameLine(0.f, 4.f);
-            PushActionButtonStyle();
-            if (ImGui::Button(ICON_FA_ARROW_RIGHT "##go", {square, square})) {
-                TravelWindow::Instance().TravelNearest(quest->map_id);
-            }
-            PopActionButtonStyle();
-            Tooltip("Y aller (avant-poste le plus proche)");
-            ImGui::PopID();
-        }
-        ImGui::PopStyleVar();
-
-        ImGui::Separator();
-        const auto nicholas_now = DailyQuests::GetNicholasTheTraveller();
-        const auto nicholas = static_cast<DailyQuests::NicholasCycleData*>(nicholas_now.quest);
-        if (nicholas) {
-            const auto icon_size = 44.f * scale;
-            DrawImage(LiteImage(ItemImageKey(nicholas->GetWikiName())), icon_size);
-            ImGui::SameLine();
-            ImGui::BeginGroup();
-            ImGui::TextColored(gold, "Nicholas, cette semaine");
-            ImGui::TextUnformatted(nicholas->GetQuestName());
-            ImGui::TextColored(muted, "%s", nicholas->GetMapName());
-            if (const auto collected = nicholas->GetCollectedQuantity()) {
-                ImGui::TextColored(muted, "%u en stock", static_cast<unsigned>(collected));
-            }
-            ImGui::EndGroup();
-            const auto farm_width = 80.f * scale;
-            ImGui::SameLine(right_edge - farm_width);
-            ImGui::BeginGroup();
-            PushActionButtonStyle();
-            if (ImGui::Button("Farmer " ICON_FA_ARROW_RIGHT, {farm_width, 0.f})) {
-                TravelWindow::Instance().TravelNearest(nicholas->map_id);
-            }
-            PopActionButtonStyle();
-            if (ImGui::Button("Semaines " ICON_FA_CHEVRON_DOWN, {farm_width, 0.f})) {
-                ImGui::OpenPopup("nicholas_weeks");
-            }
-            Tooltip("Ce que Nicholas demandera les semaines suivantes");
-            ImGui::EndGroup();
-
-            if (ImGui::BeginPopup("nicholas_weeks")) {
-                ImGui::TextColored(gold, "Nicholas le Voyageur");
-                ImGui::Separator();
-                constexpr time_t week = 7 * 24 * 3600;
-                for (int week_offset = 0; week_offset < 4; week_offset++) {
-                    const auto result = DailyQuests::GetNicholasTheTraveller(time(nullptr) + week * week_offset);
-                    const auto item = static_cast<DailyQuests::NicholasCycleData*>(result.quest);
-                    if (!item) {
-                        continue;
-                    }
-                    ImGui::PushID(week_offset);
-                    DrawImage(LiteImage(ItemImageKey(item->GetWikiName())), 36.f * scale);
-                    ImGui::SameLine();
-                    ImGui::BeginGroup();
-                    ImGui::TextUnformatted(item->GetQuestName());
-                    const auto when = week_offset == 0
-                                          ? "jusqu'au " + FormatDayMonth(result.next_rollover)
-                                          : "à partir du " + FormatDayMonth(result.next_rollover - week);
-                    ImGui::TextColored(muted, "%s  ·  %s", item->GetMapName(), when.c_str());
-                    if (const auto collected = item->GetCollectedQuantity()) {
-                        ImGui::TextColored(muted, "%u en stock", static_cast<unsigned>(collected));
-                    }
-                    ImGui::EndGroup();
-                    ImGui::SameLine(300.f * scale);
-                    PushActionButtonStyle();
-                    if (ImGui::Button("Farmer " ICON_FA_ARROW_RIGHT "##farm", {80.f * scale, 0.f})) {
-                        TravelWindow::Instance().TravelNearest(item->map_id);
-                        ImGui::CloseCurrentPopup();
-                    }
-                    PopActionButtonStyle();
-                    ImGui::PopID();
-                    ImGui::Spacing();
+        const auto header_bottom = collapsed ? 0.f : ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
+        if (!collapsed) {
+            ImGui::Dummy({0.f, 2.f});
+            const std::pair<const char*, DailyQuests::DailyQuestResult> rows[] = {
+                {"Mission", mission},
+                {"Prime", DailyQuests::GetZaishenBounty()},
+                {"Combat", DailyQuests::GetZaishenCombat()},
+                {"Vanquish", DailyQuests::GetZaishenVanquish()},
+            };
+            const auto label_width = 72.f * scale;
+            const auto buttons_x = right_edge - square * 2 - 4.f;
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, style.FramePadding.y});
+            for (const auto& [label, result] : rows) {
+                const auto quest = result.quest;
+                if (!quest) {
+                    continue;
                 }
-                ImGui::EndPopup();
+                ImGui::PushID(label);
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(muted, "%s", label);
+                ImGui::SameLine(label_width);
+                ImGui::PushTextWrapPos(buttons_x - 4.f);
+                ImGui::TextUnformatted(quest->GetQuestName());
+                ImGui::PopTextWrapPos();
+                Tooltip(quest->GetMapName());
+                ImGui::SameLine(buttons_x);
+                if (ImGui::Button(ICON_FA_FLAG "##take", {square, square})) {
+                    TravelWindow::Instance().Travel(quest->GetQuestGiverOutpost());
+                }
+                Tooltip("Aller prendre la quête");
+                ImGui::SameLine(0.f, 4.f);
+                PushActionButtonStyle();
+                if (ImGui::Button(ICON_FA_ARROW_RIGHT "##go", {square, square})) {
+                    TravelWindow::Instance().TravelNearest(quest->map_id);
+                }
+                PopActionButtonStyle();
+                Tooltip("Y aller (avant-poste le plus proche)");
+                ImGui::PopID();
+            }
+            ImGui::PopStyleVar();
+
+            GoldDivider();
+            const auto nicholas_now = DailyQuests::GetNicholasTheTraveller();
+            const auto nicholas = static_cast<DailyQuests::NicholasCycleData*>(nicholas_now.quest);
+            if (nicholas) {
+                const auto icon_size = 44.f * scale;
+                DrawImage(LiteImage(ItemImageKey(nicholas->GetWikiName())), icon_size);
+                ImGui::SameLine();
+                ImGui::BeginGroup();
+                GoldTitle("Nicholas, cette semaine");
+                ImGui::TextUnformatted(nicholas->GetQuestName());
+                if (const auto collected = nicholas->GetCollectedQuantity()) {
+                    ImGui::TextColored(muted, "%s · %u en stock", nicholas->GetMapName(), static_cast<unsigned>(collected));
+                }
+                else {
+                    ImGui::TextColored(muted, "%s", nicholas->GetMapName());
+                }
+                ImGui::EndGroup();
+                const auto farm_width = 80.f * scale;
+                ImGui::SameLine(right_edge - farm_width);
+                PushActionButtonStyle();
+                if (ImGui::Button("Farmer " ICON_FA_ARROW_RIGHT, {farm_width, 0.f})) {
+                    TravelWindow::Instance().TravelNearest(nicholas->map_id);
+                }
+                PopActionButtonStyle();
+
+                constexpr time_t week = 7 * 24 * 3600;
+                const auto next_week = DailyQuests::GetNicholasTheTraveller(time(nullptr) + week);
+                if (const auto next_item = static_cast<DailyQuests::NicholasCycleData*>(next_week.quest)) {
+                    const auto line_y = ImGui::GetCursorScreenPos().y + 1.f;
+                    const auto window_x = ImGui::GetWindowPos().x;
+                    ImGui::GetWindowDrawList()->AddLine({window_x + 2.f, line_y}, {window_x + width - 2.f, line_y}, IM_COL32(140, 110, 60, 90));
+                    ImGui::Dummy({0.f, 3.f});
+                    ImGui::BeginGroup();
+                    const auto row_icon = ImGui::GetTextLineHeight() * 1.25f;
+                    const auto date = FormatMonday(nicholas_now.next_rollover);
+                    const auto date_width = ImGui::CalcTextSize(date.c_str()).x;
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextColored(muted, "ENSUITE");
+                    ImGui::SameLine(label_width);
+                    DrawImage(LiteImage(ItemImageKey(next_item->GetWikiName())), row_icon);
+                    ImGui::SameLine();
+                    const auto with_map = std::format("{} · {}", next_item->GetQuestName(), next_item->GetMapName());
+                    const auto text_room = right_edge - date_width - 8.f - (ImGui::GetCursorPosX());
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(ImGui::CalcTextSize(with_map.c_str()).x <= text_room ? with_map.c_str() : next_item->GetQuestName());
+                    ImGui::SameLine(right_edge - date_width);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextColored(muted, "%s", date.c_str());
+                    ImGui::EndGroup();
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::BeginTooltip();
+                        GoldTitle("Nicholas, prochaines semaines");
+                        for (int week_offset = 1; week_offset <= 3; week_offset++) {
+                            const auto result = DailyQuests::GetNicholasTheTraveller(time(nullptr) + week * week_offset);
+                            const auto item = static_cast<DailyQuests::NicholasCycleData*>(result.quest);
+                            if (!item) {
+                                continue;
+                            }
+                            DrawImage(LiteImage(ItemImageKey(item->GetWikiName())), row_icon);
+                            ImGui::SameLine();
+                            ImGui::AlignTextToFramePadding();
+                            ImGui::Text("%s · %s", item->GetQuestName(), item->GetMapName());
+                            if (const auto collected = item->GetCollectedQuantity()) {
+                                ImGui::SameLine();
+                                ImGui::TextColored(muted, "(%u en stock)", static_cast<unsigned>(collected));
+                            }
+                            ImGui::SameLine();
+                            ImGui::TextColored(muted, "%s", FormatMonday(result.next_rollover - week).c_str());
+                        }
+                        ImGui::EndTooltip();
+                    }
+                }
             }
         }
+        EndPanelFrame(header_bottom);
     }
     ImGui::End();
     PopPanelStyle();
