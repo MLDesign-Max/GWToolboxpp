@@ -5,6 +5,7 @@
 namespace Lite {
     inline const ImVec4 gold = {0.914f, 0.804f, 0.518f, 1.f};
     inline const ImVec4 muted = {0.80f, 0.75f, 0.65f, 1.f};
+    inline ImVec2 character_menu_anchor = {-1.f, -1.f};
 
     void PushPanelStyle();
     void PopPanelStyle();

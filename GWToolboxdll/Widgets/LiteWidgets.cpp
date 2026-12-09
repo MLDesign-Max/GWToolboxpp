@@ -7,6 +7,7 @@
 #include <Modules/Resources.h>
 #include <Utils/FontLoader.h>
 #include <Utils/TextUtils.h>
+#include <Utils/ToolboxUtils.h>
 #include <Widgets/LiteWidgets.h>
 #include <Windows/ArmoryWindow.h>
 #include <Windows/DailyQuestsWindow.h>
@@ -215,10 +216,50 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
         }
         Tooltip("Ouvrir / fermer le coffre Xunlai");
 
-        ToolboxUIElement* windows[] = {&TravelWindow::Instance(), &TodayWidget::Instance(), &ArmoryWindow::Instance(), &RerollWindow::Instance(), &SettingsWindow::Instance()};
-        const char* labels[] = {"Voyager", "Afficher / masquer Aujourd'hui", "Armurerie", "Changer de personnage", "Réglages"};
+        ToolboxUIElement* windows[] = {&TravelWindow::Instance(), &TodayWidget::Instance(), &ArmoryWindow::Instance(), &SettingsWindow::Instance()};
+        const char* labels[] = {"Voyager", "Afficher / masquer Aujourd'hui", "Armurerie", "Réglages"};
         for (size_t i = 0; i < _countof(windows); i++) {
             ImGui::SameLine(0.f, 3.f);
+            if (windows[i] == &SettingsWindow::Instance()) {
+                auto& reroll = RerollWindow::Instance();
+                const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
+                const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
+                const auto chip_name = current_name ? TextUtils::WStringToString(current_name) : std::string("Personnages");
+                const auto icon = current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
+                const auto scale = ImGui::FontScale();
+                const auto padding = 6.f * scale;
+                const auto gap = 6.f * scale;
+                const auto icon_size = button_size - 10.f * scale;
+                const auto caret = reroll.visible ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
+                const auto name_size = ImGui::CalcTextSize(chip_name.c_str());
+                const auto caret_size = ImGui::CalcTextSize(caret);
+                const auto chip_width = padding + (icon ? icon_size + gap : 0.f) + name_size.x + gap + caret_size.x + padding;
+                const auto chip_pos = ImGui::GetCursorScreenPos();
+                const auto chip_end = ImVec2(chip_pos.x + chip_width, chip_pos.y + button_size);
+                if (ImGui::InvisibleButton("##character", {chip_width, button_size})) {
+                    reroll.ToggleVisible();
+                }
+                const auto draw_list = ImGui::GetWindowDrawList();
+                draw_list->AddRectFilledMultiColor(chip_pos, chip_end, IM_COL32(74, 61, 43, 255), IM_COL32(74, 61, 43, 255), IM_COL32(42, 34, 25, 255), IM_COL32(42, 34, 25, 255));
+                if (ImGui::IsItemHovered()) {
+                    draw_list->AddRectFilled(chip_pos, chip_end, IM_COL32(255, 232, 180, 24));
+                }
+                draw_list->AddRect(chip_pos, chip_end, reroll.visible ? IM_COL32(217, 179, 106, 255) : IM_COL32(110, 83, 40, 255), 3.f);
+                auto x = chip_pos.x + padding;
+                if (icon) {
+                    const auto icon_y = chip_pos.y + (button_size - icon_size) / 2.f;
+                    if (*icon) {
+                        draw_list->AddImage(*icon, {x, icon_y}, {x + icon_size, icon_y + icon_size});
+                    }
+                    x += icon_size + gap;
+                }
+                draw_list->AddText({x, chip_pos.y + (button_size - name_size.y) / 2.f}, IM_COL32(241, 233, 216, 255), chip_name.c_str());
+                x += name_size.x + gap;
+                draw_list->AddText({x, chip_pos.y + (button_size - caret_size.y) / 2.f}, reroll.visible ? ImGui::GetColorU32(gold) : IM_COL32(203, 191, 166, 255), caret);
+                Tooltip("Changer de personnage");
+                character_menu_anchor = {chip_pos.x, chip_end.y + ImGui::GetStyle().WindowPadding.y + 6.f};
+                ImGui::SameLine(0.f, 3.f);
+            }
             ImGui::PushID(static_cast<int>(i));
             const auto is_open = windows[i]->visible;
             if (is_open) {

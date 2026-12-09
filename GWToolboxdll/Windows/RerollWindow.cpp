@@ -26,6 +26,7 @@
 #include <Modules/GwDatModule.h>
 #include <Modules/Resources.h>
 #include <Windows/RerollWindow.h>
+#include <Widgets/LiteWidgets.h>
 #include <Timer.h>
 
 #include <ImGuiAddons.h>
@@ -518,7 +519,7 @@ void RerollWindow::Draw(IDirect3DDevice9*)
 {
     if (reroll_stage == PromptPendingLogout) {
         if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Explorable) {
-            ImGui::ConfirmDialog("You're currently in an explorable area.\nAre you sure you want to change character?", OnRerollPromptReply);
+            ImGui::ConfirmDialog("Tu es dans une zone explorable.\nChanger de personnage maintenant ? La progression sera perdue.", OnRerollPromptReply);
             reroll_stage = PromptPendingReply;
             return;
         }
@@ -530,10 +531,10 @@ void RerollWindow::Draw(IDirect3DDevice9*)
         const auto reroll_to_player_current_map = char_select_info->map_id();
         if (GWToolbox::ShouldDisableToolbox(reroll_to_player_current_map)) {
             const auto charname_str = TextUtils::WStringToString(char_select_info->player_name);
-            const auto msg = std::format("{} is currently in {}.\n"
-                "This is an outpost that toolbox won't work in.\n"
-                "You can still swap to this character, but won't automatically travel.\n\n"
-                "Continue?",
+            const auto msg = std::format("{} est actuellement à {}.\n"
+                "Toolbox ne fonctionne pas dans cet avant-poste.\n"
+                "Tu peux quand même jouer ce personnage, mais sans voyage automatique.\n\n"
+                "Continuer ?",
                 charname_str, Resources::GetMapName(reroll_to_player_current_map)->string());
             ImGui::ConfirmDialog(msg.c_str(), OnRerollPromptReply);
             reroll_stage = PromptPendingReply;
@@ -545,96 +546,171 @@ void RerollWindow::Draw(IDirect3DDevice9*)
         return;
     }
 
-    ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
-
-    if (!ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
-        return ImGui::End();
-    }
-
-    const auto available_chars_ptr = GW::AccountMgr::GetAvailableChars();
-    if (!available_chars_ptr || !available_chars_ptr->valid()) {
-        ImGui::TextDisabled("Go to character select screen to record available characters");
+    static std::wstring selected_name;
+    const auto scale = ImGui::FontScale();
+    const auto width = 340.f * scale;
+    Lite::PushPanelStyle();
+    if (Lite::character_menu_anchor.x >= 0.f) {
+        ImGui::SetNextWindowPos(Lite::character_menu_anchor, ImGuiCond_Always);
     }
     else {
-        ImGui::Text("Click on a character name to switch to that character.");
-        ImGui::Checkbox("Travel to same location after rerolling", &settings.travel_to_same_location_after_rerolling);
-        ImGui::Checkbox("Re-join your party after rerolling", &settings.rejoin_party_after_rerolling);
-        ImGui::Checkbox("Return to original character on fail", &settings.return_on_fail);
-        const float btnw = ImGui::GetContentRegionAvail().x / 2.f - ImGui::GetStyle().ItemSpacing.x;
-        const ImVec2 btn_dim = {btnw, 0.f};
-        std::string buf;
-        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.f, 0.5f));
+        ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
+    }
+    ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
+    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse))) {
+        Lite::BeginPanelFrame();
+        if (ImGui::IsWindowAppearing()) {
+            selected_name.clear();
+        }
+        const auto& style = ImGui::GetStyle();
+        const auto right_edge = width - style.WindowPadding.x;
+        const auto available_chars_ptr = GW::AccountMgr::GetAvailableChars();
+        const auto has_chars = available_chars_ptr && available_chars_ptr->valid();
         static std::vector<GW::AvailableCharacterInfo> available_chars_snapshot;
         static std::vector<GW::AvailableCharacterInfo> available_chars_vector;
-        const auto available_chars_size = available_chars_ptr->size();
-        if (available_chars_snapshot.size() != available_chars_size
-            || (available_chars_size && memcmp(available_chars_snapshot.data(), available_chars_ptr->begin(), available_chars_size * sizeof(GW::AvailableCharacterInfo)) != 0)) {
-            available_chars_snapshot.assign(available_chars_ptr->begin(), available_chars_ptr->end());
-            available_chars_vector = available_chars_snapshot;
-            std::ranges::sort(available_chars_vector, [](const auto& a, const auto& b) {
-                return std::wstring_view(a.player_name) < std::wstring_view(b.player_name);
-            });
+        if (has_chars) {
+            const auto available_chars_size = available_chars_ptr->size();
+            if (available_chars_snapshot.size() != available_chars_size
+                || (available_chars_size && memcmp(available_chars_snapshot.data(), available_chars_ptr->begin(), available_chars_size * sizeof(GW::AvailableCharacterInfo)) != 0)) {
+                available_chars_snapshot.assign(available_chars_ptr->begin(), available_chars_ptr->end());
+                available_chars_vector = available_chars_snapshot;
+                std::ranges::sort(available_chars_vector, [](const auto& a, const auto& b) {
+                    return std::wstring_view(a.player_name) < std::wstring_view(b.player_name);
+                });
+            }
         }
-        for (const auto& [idx, character] : available_chars_vector | std::views::enumerate) {
-            const wchar_t* player_name = character.player_name;
-            const auto profession = character.primary();
-            buf = TextUtils::WStringToString(player_name);
-            if (idx % 2 != 0) {
-                ImGui::SameLine();
+
+        ImGui::AlignTextToFramePadding();
+        Lite::GoldTitle("Changer de personnage");
+        if (has_chars) {
+            const auto count = std::format("{} personnages", available_chars_vector.size());
+            ImGui::SameLine(right_edge - ImGui::CalcTextSize(count.c_str()).x);
+            ImGui::TextColored(Lite::muted, "%s", count.c_str());
+        }
+        const auto header_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
+        ImGui::Dummy({0.f, 2.f});
+
+        if (!has_chars) {
+            ImGui::PushTextWrapPos(right_edge);
+            ImGui::TextColored(Lite::muted, "Passe une fois par l'écran de sélection des personnages pour que la liste se remplisse.");
+            ImGui::PopTextWrapPos();
+        }
+        else {
+            const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
+            const auto window_x = ImGui::GetWindowPos().x;
+            const auto icon_size = 30.f * scale;
+            const auto row_height = 46.f * scale;
+            const auto draw_list = ImGui::GetWindowDrawList();
+            for (const auto& character : available_chars_vector) {
+                const auto is_current = current_name && wcscmp(character.player_name, current_name) == 0;
+                const auto is_selected = !is_current && selected_name == character.player_name;
+                const auto name = TextUtils::WStringToString(character.player_name);
+                ImGui::PushID(name.c_str());
+                const auto row_pos = ImGui::GetCursorScreenPos();
+                const auto row_min = ImVec2(window_x + 2.f, row_pos.y);
+                const auto row_max = ImVec2(window_x + width - 2.f, row_pos.y + row_height);
+                ImGui::BeginDisabled(is_current);
+                ImGui::SetCursorScreenPos(row_min);
+                if (ImGui::InvisibleButton("##row", {row_max.x - row_min.x, row_height})) {
+                    selected_name = character.player_name;
+                }
+                const auto hovered = ImGui::IsItemHovered();
+                ImGui::EndDisabled();
+                if (is_selected) {
+                    draw_list->AddRectFilled(row_min, row_max, IM_COL32(184, 135, 62, 56));
+                    draw_list->AddRectFilled(row_min, {row_min.x + 2.f, row_max.y}, IM_COL32(217, 179, 106, 255));
+                }
+                else if (hovered && !is_current) {
+                    draw_list->AddRectFilled(row_min, row_max, IM_COL32(255, 232, 180, 16));
+                }
+                draw_list->AddLine({row_min.x, row_max.y}, row_max, IM_COL32(110, 83, 40, 90));
+                const auto alpha = is_current ? 150 : 255;
+                const auto icon_pos = ImVec2(row_pos.x, row_pos.y + (row_height - icon_size) / 2.f);
+                if (const auto icon = Resources::GetProfessionIcon(character.primary()); icon && *icon) {
+                    draw_list->AddImage(*icon, icon_pos, {icon_pos.x + icon_size, icon_pos.y + icon_size}, {0.f, 0.f}, {1.f, 1.f}, IM_COL32(255, 255, 255, alpha));
+                }
+                const auto text_x = icon_pos.x + icon_size + 10.f * scale;
+                const auto line_height = ImGui::GetTextLineHeight();
+                const auto text_top = row_pos.y + (row_height - line_height * 2.f - 2.f) / 2.f;
+                const auto map_name = Resources::GetMapName(character.map_id())->string();
+                const auto details = std::format("{}/{} · niv. {} · {}", GW::Constants::GetProfessionAcronym(character.primary()), GW::Constants::GetProfessionAcronym(character.secondary()), character.level(), map_name);
+                const auto tag = is_current ? "actuel" : "";
+                const auto tag_width = is_current ? ImGui::CalcTextSize(tag).x : 0.f;
+                const auto text_clip_x = window_x + right_edge - tag_width - 8.f * scale;
+                draw_list->PushClipRect({text_x, row_min.y}, {text_clip_x, row_max.y}, true);
+                draw_list->AddText({text_x, text_top}, IM_COL32(241, 233, 216, alpha), name.c_str());
+                draw_list->AddText({text_x, text_top + line_height + 2.f}, IM_COL32(203, 191, 166, alpha), details.c_str());
+                draw_list->PopClipRect();
+                if (is_current) {
+                    draw_list->AddText({window_x + right_edge - tag_width, row_pos.y + (row_height - line_height) / 2.f}, ImGui::GetColorU32(Lite::gold), tag);
+                }
+                ImGui::SetCursorScreenPos({row_pos.x, row_max.y});
+                ImGui::Dummy({0.f, 0.f});
+                ImGui::PopID();
             }
-            const auto is_current_char = wcscmp(character.player_name, GW::AccountMgr::GetCurrentPlayerName()) == 0;
-            if (is_current_char) {
-                ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.f));
+
+            ImGui::Dummy({0.f, 4.f});
+            ImGui::Checkbox("Rester ici (même avant-poste)", &settings.travel_to_same_location_after_rerolling);
+            ImGui::Checkbox("Garder le groupe", &settings.rejoin_party_after_rerolling);
+            ImGui::Dummy({0.f, 2.f});
+
+            const auto in_explorable = GW::Map::GetInstanceType() == GW::Constants::InstanceType::Explorable;
+            const auto has_selection = !selected_name.empty();
+            const auto selected_utf8 = TextUtils::WStringToString(selected_name);
+            const auto play_label = !has_selection ? std::string("Choisis un personnage")
+                                    : in_explorable ? std::format("Quitter la zone et jouer {}", selected_utf8)
+                                    : std::format("Jouer {}", selected_utf8);
+            const auto button_width = right_edge - style.WindowPadding.x;
+            ImGui::BeginDisabled(!has_selection);
+            if (has_selection) {
+                Lite::PushActionButtonStyle();
             }
-            if (ImGui::IconButton(buf.c_str(), *Resources::GetProfessionIcon(profession), btn_dim)) {
-                const bool _same_map = settings.travel_to_same_location_after_rerolling;
-                bool _same_party = settings.travel_to_same_location_after_rerolling && settings.rejoin_party_after_rerolling;
-                if (settings.rejoin_party_after_rerolling && !_same_party) {
-                    const GW::PartyInfo* p = GetPlayerParty();
-                    if (p && p->players.size() > 1) {
-                        _same_party = true;
+            auto play = ImGui::Button(play_label.c_str(), {button_width, ImGui::GetFrameHeight() * 1.3f});
+            if (has_selection) {
+                Lite::PopActionButtonStyle();
+            }
+            ImGui::EndDisabled();
+            const auto window_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+            if (window_focused && has_selection && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
+                play = true;
+            }
+            if (in_explorable && has_selection) {
+                ImGui::PushTextWrapPos(right_edge);
+                ImGui::TextColored(ImVec4(0.91f, 0.55f, 0.45f, 1.f), "Tu es en zone : ta progression sera perdue.");
+                ImGui::PopTextWrapPos();
+            }
+            const auto hint = "Entrée pour jouer · Échap pour fermer";
+            ImGui::SetCursorPosX((width - ImGui::CalcTextSize(hint).x) / 2.f);
+            ImGui::TextColored(Lite::muted, "%s", hint);
+            if (play && has_selection) {
+                const auto same_map = settings.travel_to_same_location_after_rerolling;
+                auto same_party = settings.travel_to_same_location_after_rerolling && settings.rejoin_party_after_rerolling;
+                if (settings.rejoin_party_after_rerolling && !same_party) {
+                    const auto party = GetPlayerParty();
+                    if (party && party->players.size() > 1) {
+                        same_party = true;
                     }
                 }
-                Reroll(player_name, _same_map || _same_party, _same_party);
+                const auto name_to_play = selected_name;
+                visible = false;
+                selected_name.clear();
+                Reroll(name_to_play.c_str(), same_map || same_party, same_party);
             }
-            if (is_current_char) {
-                ImGui::PopItemFlag();
-                ImGui::PopStyleColor();
-            }
-            if (covenant_sprite && *covenant_sprite) {
-                float uv_x0 = -1.f;
-                if (character.is_melandrus_accord())
-                    uv_x0 = 0.75f;
-                else if (character.is_dhuums_covenant())
-                    uv_x0 = 0.50f;
-                else if (character.is_reforged())
-                    uv_x0 = 0.25f;
-                if (uv_x0 >= 0.f) {
-                    const ImVec2 item_min = ImGui::GetItemRectMin();
-                    const ImVec2 item_max = ImGui::GetItemRectMax();
-                    const float icon_h = ImGui::GetTextLineHeight();
-                    const float icon_y = item_min.y + (item_max.y - item_min.y - icon_h) * 0.5f;
-                    ImGui::GetWindowDrawList()->AddImage(
-                        reinterpret_cast<ImTextureID>(*covenant_sprite),
-                        {item_max.x - icon_h, icon_y}, {item_max.x, icon_y + icon_h},
-                        {uv_x0, 0.f}, {uv_x0 + 0.25f, 1.f}
-                    );
-                }
+            if (window_focused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                visible = false;
             }
         }
-        ImGui::PopStyleVar();
+        Lite::EndPanelFrame(header_bottom);
     }
-    DrawExcludedCharacters();
-
     ImGui::End();
+    Lite::PopPanelStyle();
 }
 
 void RerollWindow::DrawSettingsInternal()
 {
     ToolboxWindow::DrawSettingsInternal();
     DrawPreferredCharacters();
+    DrawExcludedCharacters();
 }
 
 void RerollWindow::Initialize()
