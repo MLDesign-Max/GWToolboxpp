@@ -1,0 +1,113 @@
+import io
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+from PIL import Image
+
+API = "https://wiki.guildwars.com/api.php"
+AGENT = "GWToolboxLite-assets/1.0 (github.com/MLDesign-Max/GWToolboxpp)"
+CATEGORIES = ["Outposts", "Towns", "Missions", "Explorable areas", "Challenge missions", "Elite missions"]
+FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
+SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost"}
+WIDTH = 220
+
+
+def get(url):
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read()
+        except Exception as error:
+            if attempt == 3:
+                raise
+            print(f"retry {url}: {error}", file=sys.stderr)
+            time.sleep(2 + attempt * 3)
+
+
+def api(params):
+    return json.loads(get(API + "?" + urllib.parse.urlencode({**params, "format": "json"})))
+
+
+def category_titles(category):
+    titles = []
+    params = {"action": "query", "list": "categorymembers", "cmtitle": "Category:" + category, "cmlimit": "500", "cmnamespace": "0"}
+    while True:
+        data = api(params)
+        titles += [member["title"] for member in data["query"]["categorymembers"]]
+        if "continue" not in data:
+            return titles
+        params.update(data["continue"])
+
+
+def place_key(title):
+    name = re.sub(r"\s*\(.*?\)", "", title).strip()
+    name = re.sub(r"^the\s+", "", name, flags=re.IGNORECASE)
+    return "".join(chr for chr in name.lower() if "a" <= chr <= "z")
+
+
+def main(out_dir):
+    places_dir = os.path.join(out_dir, "places")
+    flags_dir = os.path.join(out_dir, "flags")
+    os.makedirs(places_dir, exist_ok=True)
+    os.makedirs(flags_dir, exist_ok=True)
+
+    chosen = {}
+    for category in CATEGORIES:
+        members = category_titles(category)
+        print(f"{category}: {len(members)}")
+        for title in members:
+            key = place_key(title)
+            if not key or key in SKIPPED_KEYS:
+                continue
+            qualified = "(" in title
+            if key not in chosen or (chosen[key][1] and not qualified):
+                chosen[key] = (title, qualified)
+
+    key_by_title = {title: key for key, (title, _) in chosen.items()}
+    titles = list(key_by_title)
+    missing = []
+    for start in range(0, len(titles), 50):
+        batch = titles[start:start + 50]
+        data = api({"action": "query", "titles": "|".join(batch), "prop": "pageimages", "pithumbsize": str(WIDTH), "redirects": "1"})
+        query = data["query"]
+        back = {entry["to"]: entry["from"] for entry in query.get("normalized", []) + query.get("redirects", [])}
+        for page in query["pages"].values():
+            title = page.get("title", "")
+            original = title
+            while original in back and original not in key_by_title:
+                original = back[original]
+            key = key_by_title.get(original)
+            if not key:
+                continue
+            source = page.get("thumbnail", {}).get("source")
+            if not source:
+                missing.append(original)
+                continue
+            try:
+                image = Image.open(io.BytesIO(get(source))).convert("RGB")
+            except Exception as error:
+                print(f"failed {original}: {error}", file=sys.stderr)
+                missing.append(original)
+                continue
+            if "_map" in source.lower():
+                image = image.crop((0, 0, image.width, int(image.height * 0.74)))
+            image.save(os.path.join(places_dir, key + ".jpg"), quality=82)
+        time.sleep(1)
+
+    for code in FLAGS:
+        with open(os.path.join(flags_dir, code + ".png"), "wb") as file:
+            file.write(get(f"https://flagcdn.com/w40/{code}.png"))
+
+    with open(os.path.join(out_dir, "places_missing.txt"), "w", encoding="utf-8") as file:
+        file.write("\n".join(sorted(missing)) + "\n")
+    print(f"images: {len(os.listdir(places_dir))}, missing: {len(missing)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

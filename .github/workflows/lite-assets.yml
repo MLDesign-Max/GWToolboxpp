@@ -1,0 +1,31 @@
+name: Lite assets
+
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - 'scripts/lite/fetch_assets.py'
+      - '.github/workflows/lite-assets.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    if: github.repository_owner == 'MLDesign-Max'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: python scripts/lite/fetch_assets.py resources/lite
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add resources/lite/places resources/lite/flags resources/lite/places_missing.txt
+          git commit -m "Lite : images des lieux et drapeaux" || exit 0
+          git push
