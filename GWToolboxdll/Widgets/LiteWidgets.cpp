@@ -14,9 +14,7 @@
 #include <Windows/SettingsWindow.h>
 #include <Windows/TravelWindow.h>
 
-namespace {
-    const ImVec4 gold = {0.914f, 0.804f, 0.518f, 1.f};
-    const ImVec4 muted = {0.80f, 0.75f, 0.65f, 1.f};
+namespace Lite {
 
     void PushPanelStyle()
     {
@@ -39,7 +37,7 @@ namespace {
         draw_list->ChannelsSetCurrent(1);
     }
 
-    void EndPanelFrame(const float header_bottom = 0.f)
+    void EndPanelFrame(const float header_bottom)
     {
         const auto draw_list = ImGui::GetWindowDrawList();
         draw_list->ChannelsSetCurrent(0);
@@ -131,25 +129,26 @@ namespace {
         }
     }
 
-    IDirect3DTexture9** LiteImage(const std::string& key)
+    IDirect3DTexture9** Image(const std::string& folder, const std::string& file)
     {
         static std::unordered_map<std::string, IDirect3DTexture9**> textures;
-        if (key.empty()) {
+        if (file.empty()) {
             return nullptr;
         }
-        if (const auto found = textures.find(key); found != textures.end()) {
+        const auto id = folder + "/" + file;
+        if (const auto found = textures.find(id); found != textures.end()) {
             return found->second;
         }
         const auto texture = new IDirect3DTexture9*(nullptr);
-        textures[key] = texture;
-        const auto folder = Resources::GetPath(L"img\\lite");
-        Resources::EnsureFolderExists(folder);
-        Resources::LoadTexture(texture, folder / (TextUtils::StringToWString(key) + L".png"),
-                               "https://raw.githubusercontent.com/MLDesign-Max/GWToolboxpp/master/resources/lite/items/" + key + ".png");
+        textures[id] = texture;
+        const auto local_folder = Resources::GetPath(L"img\\lite") / TextUtils::StringToWString(folder);
+        Resources::EnsureFolderExists(local_folder);
+        Resources::LoadTexture(texture, local_folder / TextUtils::StringToWString(file),
+                               "https://raw.githubusercontent.com/MLDesign-Max/GWToolboxpp/master/resources/lite/" + id);
         return texture;
     }
 
-    std::string ItemImageKey(const std::wstring& english_name)
+    std::string LettersKey(const std::wstring& english_name)
     {
         std::string key;
         for (const auto chr : english_name) {
@@ -160,10 +159,16 @@ namespace {
                 key.push_back(static_cast<char>(chr));
             }
         }
+        return key;
+    }
+
+    IDirect3DTexture9** ItemImage(const std::wstring& english_name)
+    {
+        auto key = LettersKey(english_name);
         if (key.ends_with('s')) {
             key.pop_back();
         }
-        return key;
+        return Image("items", key.empty() ? key : key + ".png");
     }
 
     void DrawImage(IDirect3DTexture9** texture, const float size)
@@ -185,6 +190,8 @@ namespace {
         return buffer;
     }
 }
+
+using namespace Lite;
 
 void QuickBarWidget::Draw(IDirect3DDevice9*)
 {
@@ -249,7 +256,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         const auto right_edge = width - style.WindowPadding.x;
         const auto mission = DailyQuests::GetZaishenMission();
         const auto hours_left = std::max<time_t>(0, mission.next_rollover - time(nullptr)) / 3600;
-        DrawImage(LiteImage("goldzaishencoin"), square);
+        DrawImage(Image("items", "goldzaishencoin.png"), square);
         ImGui::SameLine(0.f, 6.f);
         ImGui::AlignTextToFramePadding();
         GoldTitle("Aujourd'hui");
@@ -317,7 +324,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
             const auto nicholas = static_cast<DailyQuests::NicholasCycleData*>(nicholas_now.quest);
             if (nicholas) {
                 const auto icon_size = 44.f * scale;
-                DrawImage(LiteImage(ItemImageKey(nicholas->GetWikiName())), icon_size);
+                DrawImage(ItemImage(nicholas->GetWikiName()), icon_size);
                 ImGui::SameLine();
                 ImGui::BeginGroup();
                 GoldTitle("Nicholas, cette semaine");
@@ -351,7 +358,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextColored(muted, "ENSUITE");
                     ImGui::SameLine(label_width);
-                    DrawImage(LiteImage(ItemImageKey(next_item->GetWikiName())), row_icon);
+                    DrawImage(ItemImage(next_item->GetWikiName()), row_icon);
                     ImGui::SameLine();
                     const auto with_map = std::format("{} · {}", next_item->GetQuestName(), next_item->GetMapName());
                     const auto text_room = right_edge - row_inset - date_width - 8.f - (ImGui::GetCursorPosX());
@@ -370,7 +377,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                             if (!item) {
                                 continue;
                             }
-                            DrawImage(LiteImage(ItemImageKey(item->GetWikiName())), row_icon);
+                            DrawImage(ItemImage(item->GetWikiName()), row_icon);
                             ImGui::SameLine();
                             ImGui::AlignTextToFramePadding();
                             ImGui::Text("%s · %s", item->GetQuestName(), item->GetMapName());

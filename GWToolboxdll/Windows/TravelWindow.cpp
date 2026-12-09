@@ -31,6 +31,7 @@
 #include <GWCA/Managers/QuestMgr.h>
 #include <Utils/ToolboxUtils.h>
 #include <Widgets/WorldMapWidget.h>
+#include <Widgets/LiteWidgets.h>
 
 namespace {
     GW::HookEntry ChatCmd_HookEntry;
@@ -603,6 +604,190 @@ namespace {
         });
         return true;
     }
+
+    char search_text[64] = "";
+    std::string last_search;
+    std::vector<SearchableArea*> search_results;
+    int selected_result = 0;
+    std::map<std::tuple<uint32_t, uint32_t, uint32_t>, int> known_region_counts;
+
+    struct DistrictChoice {
+        const char* label;
+        GW::Constants::District district;
+        const char* flag;
+    };
+
+    constexpr DistrictChoice main_districts[] = {
+        {"Français", GW::Constants::District::EuropeFrench, "fr.png"},
+        {"Anglais", GW::Constants::District::EuropeEnglish, "gb.png"},
+        {"Amérique", GW::Constants::District::American, "us.png"},
+        {"Inter.", GW::Constants::District::International, nullptr},
+    };
+
+    constexpr DistrictChoice other_districts[] = {
+        {"Allemand", GW::Constants::District::EuropeGerman, "de.png"},
+        {"Italien", GW::Constants::District::EuropeItalian, "it.png"},
+        {"Espagnol", GW::Constants::District::EuropeSpanish, "es.png"},
+        {"Polonais", GW::Constants::District::EuropePolish, "pl.png"},
+        {"Russe", GW::Constants::District::EuropeRussian, "ru.png"},
+        {"Coréen", GW::Constants::District::AsiaKorean, "kr.png"},
+        {"Chinois", GW::Constants::District::AsiaChinese, "tw.png"},
+        {"Japonais", GW::Constants::District::AsiaJapanese, "jp.png"},
+    };
+
+    const char* PlaceKind(const GW::Constants::MapID map_id)
+    {
+        const auto map_info = GW::Map::GetMapInfo(map_id);
+        if (!map_info) {
+            return "";
+        }
+        switch (map_info->type) {
+            case GW::RegionType::City:
+                return "Ville";
+            case GW::RegionType::Outpost:
+                return "Avant-poste";
+            case GW::RegionType::ExplorableZone:
+                return "Zone explorable";
+            case GW::RegionType::Dungeon:
+                return "Donjon";
+            default:
+                return "Mission";
+        }
+    }
+
+    std::map<GW::Constants::MapID, std::unique_ptr<GuiUtils::EncString>> english_map_names;
+
+    IDirect3DTexture9** PlaceTexture(const GW::Constants::MapID map_id)
+    {
+        auto& english_name = english_map_names[map_id];
+        if (!english_name) {
+            const auto map_info = GW::Map::GetMapInfo(map_id);
+            if (!map_info) {
+                return nullptr;
+            }
+            english_name = std::make_unique<GuiUtils::EncString>(map_info->name_id);
+            english_name->language(GW::Constants::Language::English);
+        }
+        const auto& decoded = english_name->wstring();
+        if (english_name->IsDecoding() || decoded.empty()) {
+            return nullptr;
+        }
+        return Lite::Image("places", Lite::LettersKey(TextUtils::StringToWString(SanitiseForSearch(decoded))) + ".jpg");
+    }
+
+    void DrawPlaceImage(const GW::Constants::MapID map_id, const ImVec2& size)
+    {
+        const auto texture = PlaceTexture(map_id);
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + size.x, pos.y + size.y);
+        const auto draw_list = ImGui::GetWindowDrawList();
+        D3DSURFACE_DESC desc{};
+        if (texture && *texture && SUCCEEDED((*texture)->GetLevelDesc(0, &desc)) && desc.Height) {
+            const auto target_ratio = size.x / size.y;
+            const auto texture_ratio = static_cast<float>(desc.Width) / static_cast<float>(desc.Height);
+            ImVec2 uv0 = {0.f, 0.f};
+            ImVec2 uv1 = {1.f, 1.f};
+            if (texture_ratio > target_ratio) {
+                const auto kept = target_ratio / texture_ratio;
+                uv0.x = (1.f - kept) / 2.f;
+                uv1.x = 1.f - uv0.x;
+            }
+            else {
+                const auto kept = texture_ratio / target_ratio;
+                uv0.y = (1.f - kept) / 2.f;
+                uv1.y = 1.f - uv0.y;
+            }
+            draw_list->AddImage(*texture, pos, end, uv0, uv1);
+        }
+        else {
+            draw_list->AddRectFilledMultiColor(pos, end, IM_COL32(74, 61, 43, 255), IM_COL32(50, 41, 30, 255), IM_COL32(26, 22, 17, 255), IM_COL32(40, 33, 25, 255));
+            const auto icon_size = ImGui::CalcTextSize(ICON_FA_MAP_MARKER_ALT);
+            draw_list->AddText({pos.x + (size.x - icon_size.x) / 2.f, pos.y + (size.y - icon_size.y) / 2.f}, IM_COL32(163, 157, 146, 255), ICON_FA_MAP_MARKER_ALT);
+        }
+        draw_list->AddRect(pos, end, IM_COL32(140, 110, 60, 255), 2.f);
+        ImGui::Dummy(size);
+    }
+
+    bool Chip(const char* label, IDirect3DTexture9** flag, const char* icon, const bool selected)
+    {
+        const auto& style = ImGui::GetStyle();
+        const auto height = ImGui::GetFrameHeight();
+        const auto flag_size = ImVec2(height * 0.75f, height * 0.5f);
+        const auto padding = 7.f * ImGui::FontScale();
+        const auto gap = 5.f * ImGui::FontScale();
+        const auto text_size = ImGui::CalcTextSize(label);
+        const auto has_flag = flag != nullptr;
+        const auto icon_width = icon ? ImGui::CalcTextSize(icon).x : 0.f;
+        const auto lead = has_flag ? flag_size.x + gap : icon ? icon_width + gap : 0.f;
+        const auto size = ImVec2(padding * 2.f + lead + text_size.x, height);
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto clicked = ImGui::InvisibleButton(label, size);
+        const auto hovered = ImGui::IsItemHovered();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto end = ImVec2(pos.x + size.x, pos.y + size.y);
+        if (selected) {
+            draw_list->AddRectFilledMultiColor(pos, end, IM_COL32(143, 50, 36, 255), IM_COL32(143, 50, 36, 255), IM_COL32(92, 26, 18, 255), IM_COL32(92, 26, 18, 255));
+        }
+        else {
+            draw_list->AddRectFilledMultiColor(pos, end, IM_COL32(74, 61, 43, 255), IM_COL32(74, 61, 43, 255), IM_COL32(42, 34, 25, 255), IM_COL32(42, 34, 25, 255));
+        }
+        if (hovered) {
+            draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 24));
+        }
+        draw_list->AddRect(pos, end, selected ? IM_COL32(184, 135, 62, 255) : IM_COL32(110, 83, 40, 255), 3.f);
+        auto x = pos.x + padding;
+        if (has_flag) {
+            const auto flag_pos = ImVec2(x, pos.y + (height - flag_size.y) / 2.f);
+            if (*flag) {
+                draw_list->AddImage(*flag, flag_pos, {flag_pos.x + flag_size.x, flag_pos.y + flag_size.y});
+            }
+            x += flag_size.x + gap;
+        }
+        else if (icon) {
+            draw_list->AddText({x, pos.y + style.FramePadding.y}, IM_COL32(232, 220, 194, 255), icon);
+            x += icon_width + gap;
+        }
+        draw_list->AddText({x, pos.y + style.FramePadding.y}, selected ? IM_COL32(248, 233, 198, 255) : IM_COL32(232, 220, 194, 255), label);
+        return clicked;
+    }
+
+    void SectionLabel(const char* text)
+    {
+        ImGui::Dummy({0.f, 2.f});
+        Lite::GoldTitle(text);
+    }
+
+    std::vector<SearchableArea*> FindPlaces(const std::string& query)
+    {
+        std::vector<std::pair<int, SearchableArea*>> ranked;
+        if (!visible_searchable_areas || query.empty()) {
+            return {};
+        }
+        for (const auto area : *visible_searchable_areas) {
+            const auto english = area->Name();
+            if (!english) {
+                continue;
+            }
+            const auto local = SanitiseForSearch(TextUtils::StringToWString(GetMapName(area->map_id)));
+            const auto english_found = std::string_view(english).find(query);
+            const auto local_found = local.find(query);
+            if (english_found == std::string_view::npos && local_found == std::string::npos) {
+                continue;
+            }
+            const auto starts = english_found == 0 || local_found == 0;
+            const auto outpost = IsValidOutpost(area->map_id);
+            ranked.emplace_back((starts ? 0 : 2) + (outpost ? 0 : 1), area);
+        }
+        std::ranges::stable_sort(ranked, {}, &std::pair<int, SearchableArea*>::first);
+        std::vector<SearchableArea*> results;
+        for (const auto& [rank, area] : ranked) {
+            results.push_back(area);
+            if (results.size() == 8) {
+                break;
+            }
+        }
+        return results;
+    }
 }
 
 void TravelWindow::Initialize()
@@ -610,7 +795,7 @@ void TravelWindow::Initialize()
     ToolboxWindow::Initialize();
     SettingsRegistry::Register(this, settings);
     scroll_texture = Resources::GetItemImage(L"Passage Scroll to the Deep");
-    district = GW::Constants::District::Current;
+    district = GW::Constants::District::EuropeFrench;
     district_number = 0;
 
     GW::Chat::CreateCommand(&ChatCmd_HookEntry, L"tp", &CmdTP);
@@ -630,6 +815,8 @@ void TravelWindow::Terminate()
     for (auto& s : post_searchable_areas) delete s;
     post_searchable_areas.clear();
     visible_searchable_areas = nullptr;
+    english_map_names.clear();
+    search_results.clear();
     GW::UI::RemoveUIMessageCallback(&OnUIMessage_HookEntry);
 }
 
@@ -662,16 +849,42 @@ void TravelWindow::Draw(IDirect3DDevice9*)
     if (!visible) {
         return;
     }
-
+    const auto scale = ImGui::FontScale();
+    const auto width = 500.f * scale;
+    Lite::PushPanelStyle();
     ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
-
+    ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
     if (to_minimize) {
-        ImGui::SetNextWindowCollapsed(true);
+        visible = false;
         to_minimize = false;
     }
+    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse))) {
+        Lite::BeginPanelFrame();
+        const auto& style = ImGui::GetStyle();
+        const auto square = ImGui::GetFrameHeight();
+        const auto right_edge = width - style.WindowPadding.x;
 
-    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(Lite::gold, ICON_FA_MAP_MARKER_ALT);
+        ImGui::SameLine();
+        Lite::GoldTitle("Voyager");
+        const auto escape_width = ImGui::CalcTextSize("Échap").x;
+        ImGui::SameLine(right_edge - square - escape_width - style.ItemSpacing.x);
+        ImGui::TextColored(Lite::muted, "Échap");
+        ImGui::SameLine(right_edge - square);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+        if (ImGui::Button(ICON_FA_TIMES "##close", {square, square})) {
+            visible = false;
+        }
+        ImGui::PopStyleColor();
+        const auto header_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
+        ImGui::Dummy({0.f, 2.f});
+
+        const auto window_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        if (window_focused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            visible = false;
+        }
+
         if (GW::Map::IsPreSearing()) {
             TravelButton(GW::Constants::MapID::Ascalon_City_pre_searing, 0);
             TravelButton(GW::Constants::MapID::Ashford_Abbey_outpost, 1);
@@ -681,66 +894,256 @@ void TravelWindow::Draw(IDirect3DDevice9*)
             TravelButton(GW::Constants::MapID::Piken_Square_pre_Searing_outpost, 1);
         }
         else {
-            ImGui::PushItemWidth(-1.0f);
-            static int travelto_index = -1;
-            if (ImGui::MyCombo("###travelto", "Travel To...", &travelto_index, outpost_name_array_getter, nullptr, visible_searchable_areas ? visible_searchable_areas->size() : 0)) {
-                const auto map_id = IndexToOutpostID(travelto_index);
-                Travel(map_id, district, district_number);
-                travelto_index = -1;
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            ImGui::SetNextItemWidth(-1.f);
+            const auto submitted = ImGui::InputTextWithHint("##search", ICON_FA_SEARCH "  Avant-poste, ville ou zone…", search_text, sizeof(search_text), ImGuiInputTextFlags_EnterReturnsTrue);
+            const auto query = SanitiseForSearch(TextUtils::StringToWString(search_text));
+            if (query != last_search) {
+                last_search = query;
+                search_results = FindPlaces(query);
+                selected_result = 0;
+            }
+            const auto result_count = static_cast<int>(search_results.size());
+            if (result_count && window_focused) {
+                if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+                    selected_result = (selected_result + 1) % result_count;
+                }
+                if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
+                    selected_result = (selected_result + result_count - 1) % result_count;
+                }
+            }
+            if (submitted && result_count) {
+                Travel(search_results[selected_result]->map_id, district, district_number);
             }
 
-            static int district_index = 0;
-            if (ImGui::Combo("###district", &district_index, district_words.data(), district_words.size())) {
-                district_number = 0;
-                if (static_cast<size_t>(district_index) < district_ids.size()) {
-                    district = district_ids[district_index];
-                    if (district_index == 3) {
-                        // American 1
-                        district_number = 1;
+            auto region_map = GW::Map::GetMapID();
+            if (query.empty()) {
+                SectionLabel("Suggéré aujourd'hui");
+                const auto nicholas = DailyQuests::GetNicholasTheTraveller().quest;
+                const auto mission = DailyQuests::GetZaishenMission().quest;
+                const auto vanquish = DailyQuests::GetZaishenVanquish().quest;
+                const std::pair<const char*, DailyQuests::QuestData*> suggestions[] = {
+                    {"Nicholas", nicholas},
+                    {"Mission", mission},
+                    {"Vanquish", vanquish},
+                };
+                const auto gap = 8.f * scale;
+                const auto card_width = (right_edge - style.WindowPadding.x - gap * 2.f) / 3.f;
+                const auto image_size = ImVec2(card_width, 84.f * scale);
+                auto first = true;
+                for (const auto& [tag, quest] : suggestions) {
+                    if (!quest) {
+                        continue;
+                    }
+                    if (!first) {
+                        ImGui::SameLine(0.f, gap);
+                    }
+                    first = false;
+                    ImGui::PushID(tag);
+                    ImGui::BeginGroup();
+                    const auto card_pos = ImGui::GetCursorScreenPos();
+                    DrawPlaceImage(quest->map_id, image_size);
+                    const auto draw_list = ImGui::GetWindowDrawList();
+                    const auto tag_size = ImGui::CalcTextSize(tag);
+                    draw_list->AddRectFilled({card_pos.x + 4.f, card_pos.y + 4.f}, {card_pos.x + 12.f + tag_size.x, card_pos.y + 6.f + tag_size.y}, IM_COL32(0, 0, 0, 170), 3.f);
+                    draw_list->AddText({card_pos.x + 8.f, card_pos.y + 5.f}, ImGui::GetColorU32(Lite::gold), tag);
+                    ImGui::PushClipRect(card_pos, {card_pos.x + card_width, card_pos.y + 400.f}, true);
+                    ImGui::TextUnformatted(quest->GetMapName());
+                    ImGui::TextColored(Lite::muted, "%s", IsValidOutpost(quest->map_id) ? "avant-poste" : "avant-poste proche");
+                    ImGui::PopClipRect();
+                    ImGui::EndGroup();
+                    if (ImGui::IsItemHovered()) {
+                        draw_list->AddRect(card_pos, {card_pos.x + card_width, ImGui::GetItemRectMax().y}, IM_COL32(217, 179, 106, 255), 3.f);
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    }
+                    if (ImGui::IsItemClicked()) {
+                        Travel(quest->map_id, district, district_number);
+                    }
+                    ImGui::PopID();
+                }
+
+                ImGui::Dummy({0.f, 2.f});
+                Lite::GoldDivider();
+                SectionLabel("Favoris");
+                const auto chip_spacing = 6.f * scale;
+                auto line_x = 0.f;
+                const auto line_width = right_edge - style.WindowPadding.x;
+                auto place_chip = [&](const char* label) {
+                    const auto chip_width = ImGui::CalcTextSize(label).x + 14.f * scale;
+                    if (line_x > 0.f && line_x + chip_spacing + chip_width <= line_width) {
+                        ImGui::SameLine(0.f, chip_spacing);
+                        line_x += chip_spacing + chip_width;
+                    }
+                    else {
+                        line_x = chip_width;
+                    }
+                };
+                for (size_t i = 0; i < user_destinations.size(); i++) {
+                    const auto& dest = user_destinations[i];
+                    if (dest.map_id == GW::Constants::MapID::None) {
+                        continue;
+                    }
+                    const auto name = GetMapName(dest.map_id);
+                    place_chip(name);
+                    ImGui::PushID(static_cast<int>(i));
+                    if (Chip(name, nullptr, nullptr, false)) {
+                        const auto use_own = dest.district != GW::Constants::District::Current;
+                        Travel(dest.map_id, use_own ? dest.district : district, use_own ? dest.district_number : district_number);
+                    }
+                    Lite::Tooltip("Clic droit : retirer des favoris");
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                        user_destinations.erase(user_destinations.begin() + static_cast<std::ptrdiff_t>(i));
+                        ImGui::PopID();
+                        break;
+                    }
+                    ImGui::PopID();
+                }
+                const auto current_map = GW::Map::GetMapID();
+                const auto can_add_current = GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost
+                                             && std::ranges::none_of(user_destinations, [current_map](const UserDestEntry& dest) { return dest.map_id == current_map; });
+                if (can_add_current) {
+                    place_chip("+ Lieu actuel");
+                    if (Chip("+ Lieu actuel", nullptr, nullptr, false)) {
+                        user_destinations.push_back({current_map});
                     }
                 }
             }
-            ImGui::PopItemWidth();
+            else {
+                SectionLabel(result_count ? std::format("{} résultat{}", result_count, result_count > 1 ? "s" : "").c_str() : "Aucun lieu trouvé");
+                const auto thumb = ImVec2(72.f * scale, 42.f * scale);
+                const auto row_height = thumb.y + 8.f * scale;
+                for (int i = 0; i < result_count; i++) {
+                    const auto area = search_results[i];
+                    ImGui::PushID(i);
+                    const auto row_pos = ImGui::GetCursorScreenPos();
+                    const auto row_end = ImVec2(ImGui::GetWindowPos().x + width - 2.f, row_pos.y + row_height);
+                    if (i == selected_result) {
+                        ImGui::GetWindowDrawList()->AddRectFilled({ImGui::GetWindowPos().x + 2.f, row_pos.y}, row_end, IM_COL32(184, 135, 62, 56));
+                        ImGui::GetWindowDrawList()->AddRectFilled({ImGui::GetWindowPos().x + 2.f, row_pos.y}, {ImGui::GetWindowPos().x + 4.f, row_end.y}, IM_COL32(217, 179, 106, 255));
+                    }
+                    ImGui::SetCursorScreenPos({row_pos.x, row_pos.y + 4.f * scale});
+                    DrawPlaceImage(area->map_id, thumb);
+                    ImGui::SameLine();
+                    ImGui::BeginGroup();
+                    ImGui::TextUnformatted(GetMapName(area->map_id));
+                    ImGui::TextColored(Lite::muted, "%s", PlaceKind(area->map_id));
+                    ImGui::EndGroup();
+                    const auto favourite = std::ranges::find_if(user_destinations, [area](const UserDestEntry& dest) { return dest.map_id == area->map_id; });
+                    const auto is_favourite = favourite != user_destinations.end();
+                    ImGui::SameLine(right_edge - square * 2.f - 4.f);
+                    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (thumb.y - square) / 2.f);
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, is_favourite ? Lite::gold : Lite::muted);
+                    if (ImGui::Button(ICON_FA_STAR "##fav", {square, square})) {
+                        if (is_favourite) {
+                            user_destinations.erase(favourite);
+                        }
+                        else {
+                            user_destinations.push_back({area->map_id});
+                        }
+                    }
+                    ImGui::PopStyleColor(2);
+                    Lite::Tooltip(is_favourite ? "Retirer des favoris" : "Ajouter aux favoris");
+                    ImGui::SameLine(0.f, 4.f);
+                    Lite::PushActionButtonStyle();
+                    if (ImGui::Button(ICON_FA_ARROW_RIGHT "##go", {square, square})) {
+                        Travel(area->map_id, district, district_number);
+                    }
+                    Lite::PopActionButtonStyle();
+                    Lite::Tooltip("Y aller");
+                    ImGui::SetCursorScreenPos(row_pos);
+                    if (ImGui::InvisibleButton("##row", {right_edge - square * 2.f - 12.f - style.WindowPadding.x, row_height})) {
+                        selected_result = i;
+                    }
+                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                        Travel(area->map_id, district, district_number);
+                    }
+                    ImGui::SetCursorScreenPos({row_pos.x, row_end.y});
+                    ImGui::Dummy({0.f, 0.f});
+                    ImGui::PopID();
+                }
+                if (result_count) {
+                    region_map = search_results[selected_result]->map_id;
+                    ImGui::TextColored(Lite::muted, "Flèches pour choisir · Entrée pour partir · l'étoile ajoute aux favoris");
+                }
+            }
 
-            size_t render_idx = 0;
-            for (const auto& dest : user_destinations) {
-                if (dest.map_id == GW::Constants::MapID::None)
-                    continue;
-                const auto effective_district = dest.district != GW::Constants::District::Current ? dest.district : district;
-                const auto effective_district_number = dest.district != GW::Constants::District::Current ? dest.district_number : district_number;
-                TravelButton(dest.map_id, static_cast<int>(render_idx % 2), effective_district, effective_district_number);
-                render_idx++;
+            ImGui::Dummy({0.f, 4.f});
+            const auto band_top = ImGui::GetCursorScreenPos().y;
+            const auto window_x = ImGui::GetWindowPos().x;
+            ImGui::GetWindowDrawList()->AddLine({window_x + 2.f, band_top}, {window_x + width - 2.f, band_top}, IM_COL32(110, 83, 40, 255));
+            ImGui::Dummy({0.f, 4.f});
+            const auto label_width = 64.f * scale;
+            const auto chip_spacing = 5.f * scale;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Lite::muted, "DISTRICT");
+            ImGui::SameLine(label_width);
+            for (const auto& choice : main_districts) {
+                if (Chip(choice.label, choice.flag ? Lite::Image("flags", choice.flag) : nullptr, choice.flag ? nullptr : ICON_FA_GLOBE, district == choice.district)) {
+                    district = choice.district;
+                    district_number = 0;
+                }
+                ImGui::SameLine(0.f, chip_spacing);
             }
-            if (settings.show_zaishen_buttons) {
-                const float w = (ImGui::GetWindowWidth() - ImGui::GetStyle().ItemInnerSpacing.x) / 2 - 2.f * ImGui::GetStyle().WindowPadding.x;
-                if (ImGui::Button("Zaishen Bounty", {w, 0})) {
-                    GW::Chat::SendChat('/', "tp zb");
+            const auto other = std::ranges::find(other_districts, district, &DistrictChoice::district);
+            const auto other_selected = other != std::end(other_districts);
+            const auto other_label = other_selected ? std::format("{} " ICON_FA_CARET_DOWN, other->label) : std::string("Autres " ICON_FA_CARET_DOWN);
+            if (Chip(other_label.c_str(), other_selected ? Lite::Image("flags", other->flag) : nullptr, nullptr, other_selected)) {
+                ImGui::OpenPopup("other_districts");
+            }
+            if (ImGui::BeginPopup("other_districts")) {
+                for (const auto& choice : other_districts) {
+                    if (Chip(choice.label, Lite::Image("flags", choice.flag), nullptr, district == choice.district)) {
+                        district = choice.district;
+                        district_number = 0;
+                        ImGui::CloseCurrentPopup();
+                    }
                 }
-                ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
-                if (ImGui::Button("Zaishen Mission", {w, 0})) {
-                    GW::Chat::SendChat('/', "tp zm");
-                }
-                if (ImGui::Button("Zaishen Vanquish", {w, 0})) {
-                    GW::Chat::SendChat('/', "tp zv");
-                }
-                ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
-                if (ImGui::Button("Zaishen Combat", {w, 0})) {
-                    GW::Chat::SendChat('/', "tp zc");
+                ImGui::EndPopup();
+            }
+
+            const auto region = district == GW::Constants::District::Current ? GW::Map::GetRegion() : GW::Map::RegionFromDistrict(district);
+            const auto language = district == GW::Constants::District::Current ? GW::Map::GetLanguage() : GW::Map::LanguageFromDistrict(district);
+            const auto known = known_region_counts.find({static_cast<uint32_t>(region_map), static_cast<uint32_t>(region), static_cast<uint32_t>(language)});
+            const auto region_count = known != known_region_counts.end() ? known->second : 0;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Lite::muted, "RÉGION");
+            ImGui::SameLine(label_width);
+            if (Chip("Auto", nullptr, nullptr, district_number == 0)) {
+                district_number = 0;
+            }
+            for (int number = 1; number <= region_count; number++) {
+                ImGui::SameLine(0.f, chip_spacing);
+                const auto label = std::to_string(number);
+                if (Chip(label.c_str(), nullptr, nullptr, district_number == static_cast<uint32_t>(number))) {
+                    district_number = static_cast<uint32_t>(number);
                 }
             }
+            ImGui::SameLine(0.f, chip_spacing * 2.f);
+            ImGui::TextColored(Lite::muted, "%s", region_count ? "vues ici la dernière fois" : "les numéros apparaissent quand on les connaît");
+            ImGui::Dummy({0.f, 2.f});
         }
         if (pending_map_travel.map_id != GW::Constants::MapID::None && IsValidOutpost(pending_map_travel.map_id)) {
-            const auto abort_str = std::format("Abort retrying travel to {}", GetMapName(pending_map_travel.map_id));
+            const auto abort_str = std::format("Arrêter de réessayer le voyage vers {}", GetMapName(pending_map_travel.map_id));
             if (ImGui::Button(abort_str.c_str())) {
                 pending_map_travel.map_id = GW::Constants::MapID::None;
             }
         }
+        Lite::EndPanelFrame(header_bottom);
     }
     ImGui::End();
+    Lite::PopPanelStyle();
 }
 
 void TravelWindow::Update(const float)
 {
+    if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost) {
+        if (const auto count = static_cast<int>(GW::Map::GetDistrictCount())) {
+            known_region_counts[{static_cast<uint32_t>(GW::Map::GetMapID()), static_cast<uint32_t>(GW::Map::GetRegion()), static_cast<uint32_t>(GW::Map::GetLanguage())}] = count;
+        }
+    }
     if (scroll_to_outpost_id != GW::Constants::MapID::None) {
         ScrollToOutpost(scroll_to_outpost_id); // We're in the process of scrolling to an outpost
     }

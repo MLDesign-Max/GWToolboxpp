@@ -2,6 +2,25 @@
 
 #include <ToolboxWidget.h>
 
+namespace Lite {
+    inline const ImVec4 gold = {0.914f, 0.804f, 0.518f, 1.f};
+    inline const ImVec4 muted = {0.80f, 0.75f, 0.65f, 1.f};
+
+    void PushPanelStyle();
+    void PopPanelStyle();
+    void BeginPanelFrame();
+    void EndPanelFrame(float header_bottom = 0.f);
+    void GoldDivider();
+    void GoldTitle(const char* text);
+    void PushActionButtonStyle();
+    void PopActionButtonStyle();
+    void Tooltip(const char* text);
+    IDirect3DTexture9** Image(const std::string& folder, const std::string& file);
+    std::string LettersKey(const std::wstring& english_name);
+    IDirect3DTexture9** ItemImage(const std::wstring& english_name);
+    void DrawImage(IDirect3DTexture9** texture, float size);
+}
+
 class QuickBarWidget : public ToolboxWidget {
     QuickBarWidget() { visible = true; }
     ~QuickBarWidget() override = default;
