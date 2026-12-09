@@ -12,6 +12,7 @@ from PIL import Image
 API = "https://wiki.guildwars.com/api.php"
 AGENT = "GWToolboxLite-assets/1.0 (github.com/MLDesign-Max/GWToolboxpp)"
 CATEGORIES = ["Outposts", "Towns", "Missions", "Explorable areas", "Challenge missions", "Elite missions", "Dungeons"]
+EXTRA_TITLES = ["Kamadan, Jewel of Istan", "Embark Beach", "Great Temple of Balthazar", "Doomlore Shrine", "Lion's Arch", "Temple of the Ages", "Kaineng Center"]
 FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
 SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
@@ -81,6 +82,9 @@ def main(out_dir):
             qualified = "(" in title
             if key not in chosen or (chosen[key][1] and not qualified):
                 chosen[key] = (title, qualified)
+
+    for title in EXTRA_TITLES:
+        chosen.setdefault(place_key(title), (title, False))
 
     key_by_title = {title: key for key, (title, _) in chosen.items()}
     titles = list(key_by_title)
