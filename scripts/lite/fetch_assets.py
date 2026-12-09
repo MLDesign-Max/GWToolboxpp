@@ -27,7 +27,7 @@ def get(url):
             if attempt == 3:
                 raise
             print(f"retry {url}: {error}", file=sys.stderr)
-            time.sleep(2 + attempt * 3)
+            time.sleep(30 * (attempt + 1) if "429" in str(error) or "403" in str(error) else 3)
 
 
 def api(params):
@@ -72,9 +72,17 @@ def main(out_dir):
     key_by_title = {title: key for key, (title, _) in chosen.items()}
     titles = list(key_by_title)
     missing = []
+    not_fetched = []
     for start in range(0, len(titles), 50):
-        batch = titles[start:start + 50]
-        data = api({"action": "query", "titles": "|".join(batch), "prop": "pageimages", "pithumbsize": str(WIDTH), "redirects": "1"})
+        batch = [title for title in titles[start:start + 50] if not os.path.exists(os.path.join(places_dir, key_by_title[title] + ".jpg"))]
+        if not batch:
+            continue
+        try:
+            data = api({"action": "query", "titles": "|".join(batch), "prop": "pageimages", "pithumbsize": str(WIDTH), "redirects": "1"})
+        except Exception as error:
+            print(f"failed batch: {error}", file=sys.stderr)
+            not_fetched += batch
+            continue
         query = data["query"]
         back = {entry["to"]: entry["from"] for entry in query.get("normalized", []) + query.get("redirects", [])}
         for page in query["pages"].values():
@@ -89,11 +97,12 @@ def main(out_dir):
             if not source:
                 missing.append(original)
                 continue
+            time.sleep(1.5)
             try:
                 image = Image.open(io.BytesIO(get(source))).convert("RGB")
             except Exception as error:
                 print(f"failed {original}: {error}", file=sys.stderr)
-                missing.append(original)
+                not_fetched.append(original)
                 continue
             if "_map" in source.lower():
                 image = image.crop((0, 0, image.width, int(image.height * 0.74)))
@@ -106,7 +115,7 @@ def main(out_dir):
 
     with open(os.path.join(out_dir, "places_missing.txt"), "w", encoding="utf-8") as file:
         file.write("\n".join(sorted(missing)) + "\n")
-    print(f"images: {len(os.listdir(places_dir))}, missing: {len(missing)}")
+    print(f"images: {len(os.listdir(places_dir))}, missing: {len(missing)}, not fetched (rerun to retry): {len(not_fetched)}")
 
 
 if __name__ == "__main__":
