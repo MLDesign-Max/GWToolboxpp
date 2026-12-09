@@ -872,11 +872,13 @@ void TravelWindow::Draw(IDirect3DDevice9*)
         ImGui::SameLine(right_edge - square - escape_width - style.ItemSpacing.x);
         ImGui::TextColored(Lite::muted, "Échap");
         ImGui::SameLine(right_edge - square);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
         if (ImGui::Button(ICON_FA_TIMES "##close", {square, square})) {
             visible = false;
         }
         ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
         const auto header_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
         ImGui::Dummy({0.f, 2.f});
 
@@ -1032,8 +1034,9 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     ImGui::EndGroup();
                     const auto favourite = std::ranges::find_if(user_destinations, [area](const UserDestEntry& dest) { return dest.map_id == area->map_id; });
                     const auto is_favourite = favourite != user_destinations.end();
-                    ImGui::SameLine(right_edge - square * 2.f - 4.f);
-                    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (thumb.y - square) / 2.f);
+                    const auto buttons_pos = ImVec2(ImGui::GetWindowPos().x + right_edge - square * 2.f - 4.f, row_pos.y + (row_height - square) / 2.f);
+                    ImGui::SetCursorScreenPos(buttons_pos);
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
                     ImGui::PushStyleColor(ImGuiCol_Text, is_favourite ? Lite::gold : Lite::muted);
                     if (ImGui::Button(ICON_FA_STAR "##fav", {square, square})) {
@@ -1046,12 +1049,13 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     }
                     ImGui::PopStyleColor(2);
                     Lite::Tooltip(is_favourite ? "Retirer des favoris" : "Ajouter aux favoris");
-                    ImGui::SameLine(0.f, 4.f);
+                    ImGui::SetCursorScreenPos({buttons_pos.x + square + 4.f, buttons_pos.y});
                     Lite::PushActionButtonStyle();
                     if (ImGui::Button(ICON_FA_ARROW_RIGHT "##go", {square, square})) {
                         Travel(area->map_id, district, district_number);
                     }
                     Lite::PopActionButtonStyle();
+                    ImGui::PopStyleVar();
                     Lite::Tooltip("Y aller");
                     ImGui::SetCursorScreenPos(row_pos);
                     if (ImGui::InvisibleButton("##row", {right_edge - square * 2.f - 12.f - style.WindowPadding.x, row_height})) {
@@ -1075,7 +1079,7 @@ void TravelWindow::Draw(IDirect3DDevice9*)
             const auto window_x = ImGui::GetWindowPos().x;
             ImGui::GetWindowDrawList()->AddLine({window_x + 2.f, band_top}, {window_x + width - 2.f, band_top}, IM_COL32(110, 83, 40, 255));
             ImGui::Dummy({0.f, 4.f});
-            const auto label_width = 64.f * scale;
+            const auto label_width = std::max(ImGui::CalcTextSize("DISTRICT").x, ImGui::CalcTextSize("RÉGION").x) + 14.f * scale;
             const auto chip_spacing = 5.f * scale;
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(Lite::muted, "DISTRICT");

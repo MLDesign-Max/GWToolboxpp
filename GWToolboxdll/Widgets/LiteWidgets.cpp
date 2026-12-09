@@ -246,7 +246,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
     }
     PushPanelStyle();
     const auto scale = ImGui::FontScale();
-    const auto width = 340.f * scale;
+    const auto width = 390.f * scale;
     ImGui::SetNextWindowPos({20.f, 300.f}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize) & ~ImGuiWindowFlags_NoMove)) {
@@ -351,24 +351,28 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     const auto window_x = ImGui::GetWindowPos().x;
                     ImGui::GetWindowDrawList()->AddLine({window_x + 2.f, line_y}, {window_x + width - 2.f, line_y}, IM_COL32(140, 110, 60, 90));
                     ImGui::Dummy({0.f, 3.f});
-                    ImGui::BeginGroup();
+                    const auto row_start = ImGui::GetCursorScreenPos();
                     const auto row_icon = ImGui::GetTextLineHeight() * 1.25f;
                     const auto date = FormatMonday(nicholas_now.next_rollover);
                     const auto date_width = ImGui::CalcTextSize(date.c_str()).x;
+                    const auto date_x = right_edge - row_inset - date_width;
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextColored(muted, "ENSUITE");
                     ImGui::SameLine(label_width);
                     DrawImage(ItemImage(next_item->GetWikiName()), row_icon);
                     ImGui::SameLine();
                     const auto with_map = std::format("{} · {}", next_item->GetQuestName(), next_item->GetMapName());
-                    const auto text_room = right_edge - row_inset - date_width - 8.f - (ImGui::GetCursorPosX());
+                    const auto text_start = ImGui::GetCursorScreenPos();
+                    const auto text_end_x = ImGui::GetWindowPos().x + date_x - 10.f * scale;
+                    const auto text = ImGui::CalcTextSize(with_map.c_str()).x <= text_end_x - text_start.x ? with_map.c_str() : next_item->GetQuestName();
                     ImGui::AlignTextToFramePadding();
-                    ImGui::TextUnformatted(ImGui::CalcTextSize(with_map.c_str()).x <= text_room ? with_map.c_str() : next_item->GetQuestName());
-                    ImGui::SameLine(right_edge - row_inset - date_width);
+                    ImGui::PushClipRect(text_start, {text_end_x, text_start.y + square}, true);
+                    ImGui::TextUnformatted(text);
+                    ImGui::PopClipRect();
+                    ImGui::SameLine(date_x);
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextColored(muted, "%s", date.c_str());
-                    ImGui::EndGroup();
-                    if (ImGui::IsItemHovered()) {
+                    if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(row_start, {window_x + width, ImGui::GetItemRectMax().y})) {
                         ImGui::BeginTooltip();
                         GoldTitle("Nicholas, prochaines semaines");
                         for (int week_offset = 1; week_offset <= 3; week_offset++) {
