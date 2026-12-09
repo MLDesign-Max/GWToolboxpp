@@ -113,9 +113,7 @@ namespace {
         if (font) {
             ImGui::PushFont(font, 0.f);
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, gold);
-        ImGui::TextShadowed(text);
-        ImGui::PopStyleColor();
+        ImGui::TextColored(gold, "%s", text);
         if (font) {
             ImGui::PopFont();
         }
@@ -284,13 +282,15 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         const auto header_bottom = collapsed ? 0.f : ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
         if (!collapsed) {
             ImGui::Dummy({0.f, 2.f});
+            const auto row_inset = 6.f * scale;
+            ImGui::Indent(row_inset);
             const std::pair<const char*, DailyQuests::DailyQuestResult> rows[] = {
                 {"Mission", mission},
                 {"Prime", DailyQuests::GetZaishenBounty()},
                 {"Combat", DailyQuests::GetZaishenCombat()},
                 {"Vanquish", DailyQuests::GetZaishenVanquish()},
             };
-            const auto label_width = 72.f * scale;
+            const auto label_width = row_inset + 72.f * scale;
             const auto buttons_x = right_edge - square * 2 - 4.f;
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, style.FramePadding.y});
             for (const auto& [label, result] : rows) {
@@ -364,10 +364,10 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     DrawImage(LiteImage(ItemImageKey(next_item->GetWikiName())), row_icon);
                     ImGui::SameLine();
                     const auto with_map = std::format("{} · {}", next_item->GetQuestName(), next_item->GetMapName());
-                    const auto text_room = right_edge - date_width - 8.f - (ImGui::GetCursorPosX());
+                    const auto text_room = right_edge - row_inset - date_width - 8.f - (ImGui::GetCursorPosX());
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextUnformatted(ImGui::CalcTextSize(with_map.c_str()).x <= text_room ? with_map.c_str() : next_item->GetQuestName());
-                    ImGui::SameLine(right_edge - date_width);
+                    ImGui::SameLine(right_edge - row_inset - date_width);
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextColored(muted, "%s", date.c_str());
                     ImGui::EndGroup();
@@ -395,6 +395,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     }
                 }
             }
+            ImGui::Unindent(row_inset);
         }
         EndPanelFrame(header_bottom);
     }
