@@ -58,16 +58,6 @@ namespace {
         draw_list->AddLine({min.x + 2.f, min.y + 2.5f}, {max.x - 2.f, min.y + 2.5f}, IM_COL32(255, 232, 180, 56));
         draw_list->AddRect({min.x + 2.f, min.y + 2.f}, {max.x - 2.f, max.y - 2.f}, IM_COL32(0, 0, 0, 140), 2.f);
         draw_list->AddRect({min.x + 1.f, min.y + 1.f}, {max.x - 1.f, max.y - 1.f}, IM_COL32(168, 128, 63, 255), 3.f, 0, 2.f);
-        const auto corner_color = IM_COL32(233, 205, 132, 255);
-        constexpr auto arm = 9.f;
-        constexpr auto offset = 3.f;
-        const ImVec2 corners[] = {{min.x - offset, min.y - offset}, {max.x + offset, min.y - offset}, {min.x - offset, max.y + offset}, {max.x + offset, max.y + offset}};
-        for (const auto& corner : corners) {
-            const auto dx = corner.x < min.x ? arm : -arm;
-            const auto dy = corner.y < min.y ? arm : -arm;
-            const ImVec2 points[] = {{corner.x + dx, corner.y}, corner, {corner.x, corner.y + dy}};
-            draw_list->AddPolyline(points, 3, corner_color, 0, 2.f);
-        }
         draw_list->PopClipRect();
         draw_list->ChannelsMerge();
     }
