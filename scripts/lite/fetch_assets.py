@@ -11,9 +11,9 @@ from PIL import Image
 
 API = "https://wiki.guildwars.com/api.php"
 AGENT = "GWToolboxLite-assets/1.0 (github.com/MLDesign-Max/GWToolboxpp)"
-CATEGORIES = ["Outposts", "Towns", "Missions", "Explorable areas", "Challenge missions", "Elite missions"]
+CATEGORIES = ["Outposts", "Towns", "Missions", "Explorable areas", "Challenge missions", "Elite missions", "Dungeons"]
 FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
-SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost"}
+SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
 
 
@@ -34,12 +34,25 @@ def api(params):
     return json.loads(get(API + "?" + urllib.parse.urlencode({**params, "format": "json"})))
 
 
-def category_titles(category):
+PLACE_WORDS = ("outpost", "town", "cities", "city", "mission", "explorable", "dungeon")
+
+
+def category_titles(category, depth=0, seen=None):
+    seen = seen if seen is not None else set()
+    if category in seen:
+        return []
+    seen.add(category)
     titles = []
-    params = {"action": "query", "list": "categorymembers", "cmtitle": "Category:" + category, "cmlimit": "500", "cmnamespace": "0"}
+    params = {"action": "query", "list": "categorymembers", "cmtitle": "Category:" + category, "cmlimit": "500", "cmnamespace": "0|14"}
     while True:
         data = api(params)
-        titles += [member["title"] for member in data["query"]["categorymembers"]]
+        for member in data["query"]["categorymembers"]:
+            if member["ns"] == 0:
+                titles.append(member["title"])
+                continue
+            subcategory = member["title"].split(":", 1)[1]
+            if depth < 2 and any(word in subcategory.lower() for word in PLACE_WORDS) and "map" not in subcategory.lower():
+                titles += category_titles(subcategory, depth + 1, seen)
         if "continue" not in data:
             return titles
         params.update(data["continue"])
@@ -63,7 +76,7 @@ def main(out_dir):
         print(f"{category}: {len(members)}")
         for title in members:
             key = place_key(title)
-            if not key or key in SKIPPED_KEYS:
+            if not key or key in SKIPPED_KEYS or title.startswith("List of"):
                 continue
             qualified = "(" in title
             if key not in chosen or (chosen[key][1] and not qualified):
