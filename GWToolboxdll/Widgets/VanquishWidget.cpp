@@ -9,7 +9,9 @@
 #include <Widgets/VanquishWidget.h>
 #include <Widgets/VanquishMapOverlayWidget.h>
 
+#include <ImGuiAddons.h>
 #include <Modules/Resources.h>
+#include <Utils/GuiUtils.h>
 #include <Utils/FontLoader.h>
 #include <Widgets/LiteWidgets.h>
 
