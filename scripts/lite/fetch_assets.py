@@ -17,7 +17,8 @@ PROFESSIONS = {"warrior": "8/87/Warrior", "ranger": "e/e8/Ranger", "monk": "5/53
 FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
 SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
-UI_FILES = {"xunlaichest": "Wooden chest.jpg", "goldzaishencoin": "Gold Zaishen Coin.png", "wikilogo": "Logo.png", "compass": "Compass.png", "passagescroll": "Passage Scroll to the Deep.png", "mappiece": "Map Piece (top left).png", "scrollofreturn": "Scroll of Return.png", "explorerscompass": "Explorer's Compass.png", "storagebox": "Storage.png"}
+UI_FILES = {"xunlaichest": "Wooden chest.jpg", "goldzaishencoin": "Gold Zaishen Coin.png", "compass": "Compass.png", "passagescroll": "Passage Scroll to the Deep.png", "maptravel": "Map Travel Icon.png", "areamap": "Area Map icon.png", "mappiece": "Map Piece.jpg", "asuragate": "Asura Gate map icon.jpg"}
+UI_URLS = {"wikilogo.png": "https://wiki.guildwars.com/images/Logo.png"}
 
 
 def get(url):
@@ -148,6 +149,10 @@ def main(out_dir):
             continue
         time.sleep(1.5)
         with open(os.path.join(ui_dir, key + os.path.splitext(url)[1].lower()), "wb") as file:
+            file.write(get(url))
+
+    for file_name, url in UI_URLS.items():
+        with open(os.path.join(ui_dir, file_name), "wb") as file:
             file.write(get(url))
 
     for code in FLAGS:
