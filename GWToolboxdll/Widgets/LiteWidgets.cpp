@@ -479,13 +479,16 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         GoldTitle("Aujourd'hui");
         ImGui::SameLine();
         ImGui::TextColored(muted, "rotation dans %d h", static_cast<int>(hours_left));
-        ImGui::SameLine(right_edge - ghost * 2.f - 3.f * scale);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - ghost) / 2.f);
+        const auto ghost_gap = 6.f * scale;
+        ImGui::SameLine(right_edge - ghost * 2.f - ghost_gap);
+        const auto ghost_y = ImGui::GetCursorPosY() + (square - ghost) / 2.f;
+        ImGui::SetCursorPosY(ghost_y);
         if (GhostSquareButton("##fold", collapsed ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_UP, ghost)) {
             collapsed = !collapsed;
         }
         Tooltip(collapsed ? "Déplier" : "Replier");
-        ImGui::SameLine(0.f, 3.f * scale);
+        ImGui::SameLine(0.f, ghost_gap);
+        ImGui::SetCursorPosY(ghost_y);
         if (GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
             visible = false;
         }
@@ -500,7 +503,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 {"COMBAT", DailyQuests::GetZaishenCombat()},
                 {"VANQUISH", DailyQuests::GetZaishenVanquish()},
             };
-            const auto label_width = 76.f * scale;
+            const auto label_width = style.WindowPadding.x + ImGui::CalcTextSize("VANQUISH").x + 12.f * scale;
             const auto button_size = square - 2.f * scale;
             const auto buttons_x = right_edge - button_size * 2.f - 4.f * scale;
             for (const auto& [label, result] : rows) {
