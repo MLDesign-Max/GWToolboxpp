@@ -452,16 +452,16 @@ void SettingsWindow::DrawLite()
                     {&TimerWidget::Instance(), "Chrono", "Temps passé en zone"},
                     {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},
                 };
-                const auto lock_size = 22.f * scale;
+                const auto lock_button = 22.f * scale;
                 for (const auto& [element, label, help] : widgets) {
                     ImGui::PushID(label);
                     const auto row = ImGui::GetCursorScreenPos();
                     const auto row_width = ImGui::GetContentRegionAvail().x;
-                    Lite::SwitchRow(label, &element->visible, help, row_width - lock_size - 10.f * scale);
+                    Lite::SwitchRow(label, &element->visible, help, row_width - lock_button - 10.f * scale);
                     const auto row_bottom = ImGui::GetCursorScreenPos().y;
                     const auto locked = element->lock_move;
-                    ImGui::SetCursorScreenPos({row.x + row_width - lock_size, row.y + (row_bottom - style.ItemSpacing.y - row.y - lock_size) / 2.f});
-                    if (Lite::GhostSquareButton("##lock", locked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, lock_size)) {
+                    ImGui::SetCursorScreenPos({row.x + row_width - lock_button, row.y + (row_bottom - style.ItemSpacing.y - row.y - lock_button) / 2.f});
+                    if (Lite::GhostSquareButton("##lock", locked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, lock_button)) {
                         element->lock_move = element->lock_size = !locked;
                     }
                     Lite::Tooltip(locked ? "Verrouillé : clic pour pouvoir le déplacer" : "Déplaçable : clic pour le verrouiller");
