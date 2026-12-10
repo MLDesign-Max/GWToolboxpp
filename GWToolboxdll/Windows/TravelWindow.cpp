@@ -1293,10 +1293,10 @@ void TravelWindow::Draw(IDirect3DDevice9*)
         draw_list->PushClipRectFullScreen();
         const auto window_end = ImVec2(window_pos.x + width, window_pos.y + ImGui::GetWindowHeight());
         const auto black = IM_COL32(10, 8, 6, 0);
-        Lite::GradientRect(draw_list, window_pos, {window_end.x, header_bottom}, {{0.f, 0}, {0.18f, 178}, {0.82f, 178}, {1.f, 0}}, black, true);
+        Lite::GradientRect(draw_list, window_pos, {window_end.x, header_bottom}, {{0.f, 0}, {0.12f, 225}, {0.88f, 225}, {1.f, 0}}, black, true);
         Lite::GradientRect(draw_list, {window_pos.x, header_bottom - 1.f}, {window_end.x, header_bottom}, {{0.f, 0}, {0.2f, 255}, {0.8f, 255}, {1.f, 0}}, IM_COL32(217, 179, 106, 0), true);
         if (window_end.y > header_bottom + 1.f) {
-            Lite::GradientRect(draw_list, {window_pos.x, header_bottom}, window_end, {{0.f, 204}, {0.85f, 168}, {1.f, 77}}, black, false);
+            Lite::GradientRect(draw_list, {window_pos.x, header_bottom}, window_end, {{0.f, 225}, {0.88f, 225}, {1.f, 0}}, black, false);
         }
         draw_list->PopClipRect();
         draw_list->ChannelsMerge();

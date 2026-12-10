@@ -444,7 +444,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
             const auto window_end = ImVec2(window_pos.x + ImGui::GetWindowWidth(), window_pos.y + ImGui::GetWindowHeight());
             const auto remaining = std::max(0.f, 1.f - toast_age / 6000.f);
             const auto line_start = window_end.x - (window_end.x - window_pos.x) * remaining;
-            EndVeilFrame({{0.f, 0}, {0.3f, 184}, {1.f, 184}});
+            EndVeilFrame({{0.f, 0}, {0.12f, 225}, {1.f, 225}});
             GradientRect(draw_list, {line_start, window_end.y - 2.f}, window_end, {{0.f, 0}, {0.3f, 230}, {1.f, 255}}, IM_COL32(233, 205, 132, 0), true);
             for (auto& vertex : draw_list->VtxBuffer) {
                 const auto alpha = static_cast<float>((vertex.col >> IM_COL32_A_SHIFT) & 0xFF) * visibility;
@@ -628,7 +628,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 }
             }
         }
-        EndVeilFrame({{0.f, 184}, {0.75f, 140}, {1.f, 0}});
+        EndVeilFrame({{0.f, 225}, {0.88f, 225}, {1.f, 0}});
     }
     ImGui::End();
     PopPanelStyle();
