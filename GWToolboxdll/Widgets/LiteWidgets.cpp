@@ -6,6 +6,7 @@
 #include <GWCA/Managers/MapMgr.h>
 #include <GWCA/Managers/UIMgr.h>
 
+#include <Modules/InventoryManager.h>
 #include <Modules/Resources.h>
 #include <Timer.h>
 #include <Utils/FontLoader.h>
@@ -222,7 +223,7 @@ void TodayWidget::Update(float)
     if (!item) {
         return;
     }
-    const auto quantity = item->GetCollectedQuantity();
+    const size_t quantity = InventoryManager::CountItemsByName(item->enc_name.c_str());
     const auto map_id = static_cast<uint32_t>(GW::Map::GetMapID());
     const auto picked_up = item == tracked_item && map_id == tracked_map && quantity > tracked_quantity && instance_type == GW::Constants::InstanceType::Explorable;
     if (picked_up) {
