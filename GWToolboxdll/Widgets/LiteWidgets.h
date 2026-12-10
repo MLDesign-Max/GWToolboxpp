@@ -12,6 +12,7 @@ namespace Lite {
     void BeginPanelFrame();
     void EndPanelFrame(float header_bottom = 0.f);
     void GoldDivider();
+    ImFont* TitleFont();
     void GoldTitle(const char* text);
     void PushActionButtonStyle();
     void PopActionButtonStyle();
@@ -54,6 +55,7 @@ public:
     [[nodiscard]] const char* Icon() const override { return ICON_FA_CALENDAR_ALT; }
 
     void Draw(IDirect3DDevice9* pDevice) override;
+    void Update(float delta) override;
 
 private:
     bool collapsed = false;

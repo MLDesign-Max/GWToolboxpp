@@ -2,9 +2,12 @@
 
 #include <GWCA/Managers/GameThreadMgr.h>
 #include <GWCA/Managers/ItemMgr.h>
+#include <GWCA/Constants/Constants.h>
+#include <GWCA/Managers/MapMgr.h>
 #include <GWCA/Managers/UIMgr.h>
 
 #include <Modules/Resources.h>
+#include <Timer.h>
 #include <Utils/FontLoader.h>
 #include <Utils/TextUtils.h>
 #include <Utils/ToolboxUtils.h>
@@ -194,6 +197,46 @@ namespace Lite {
 
 using namespace Lite;
 
+namespace {
+    DailyQuests::NicholasCycleData* tracked_item = nullptr;
+    size_t tracked_quantity = 0;
+    uint32_t tracked_map = 0;
+    clock_t last_check = 0;
+    DailyQuests::NicholasCycleData* toast_item = nullptr;
+    size_t toast_gain = 0;
+    size_t toast_quantity = 0;
+    clock_t toast_started = 0;
+}
+
+void TodayWidget::Update(float)
+{
+    if (TIMER_DIFF(last_check) < 500) {
+        return;
+    }
+    last_check = TIMER_INIT();
+    const auto instance_type = GW::Map::GetInstanceType();
+    if (instance_type == GW::Constants::InstanceType::Loading || GW::Map::GetInstanceTime() < 3000) {
+        return;
+    }
+    const auto item = static_cast<DailyQuests::NicholasCycleData*>(DailyQuests::GetNicholasTheTraveller().quest);
+    if (!item) {
+        return;
+    }
+    const auto quantity = item->GetCollectedQuantity();
+    const auto map_id = static_cast<uint32_t>(GW::Map::GetMapID());
+    const auto picked_up = item == tracked_item && map_id == tracked_map && quantity > tracked_quantity && instance_type == GW::Constants::InstanceType::Explorable;
+    if (picked_up) {
+        const auto toast_running = toast_item == item && TIMER_DIFF(toast_started) < 6000;
+        toast_gain = (toast_running ? toast_gain : 0) + quantity - tracked_quantity;
+        toast_item = item;
+        toast_quantity = quantity;
+        toast_started = TIMER_INIT();
+    }
+    tracked_item = item;
+    tracked_quantity = quantity;
+    tracked_map = map_id;
+}
+
 void QuickBarWidget::Draw(IDirect3DDevice9*)
 {
     if (!visible) {
@@ -282,6 +325,42 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
 
 void TodayWidget::Draw(IDirect3DDevice9*)
 {
+    if (toast_item && TIMER_DIFF(toast_started) >= 6000) {
+        toast_item = nullptr;
+    }
+    if (toast_item) {
+        const auto toast_scale = ImGui::FontScale();
+        const auto& io = ImGui::GetIO();
+        PushPanelStyle();
+        ImGui::SetNextWindowPos({io.DisplaySize.x - 24.f * toast_scale, io.DisplaySize.y - 230.f * toast_scale}, ImGuiCond_Always, {1.f, 1.f});
+        ImGui::SetNextWindowSize({320.f * toast_scale, 0.f}, ImGuiCond_Always);
+        constexpr auto toast_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
+        if (ImGui::Begin("##nicholas_pickup", nullptr, toast_flags)) {
+            BeginPanelFrame();
+            DrawImage(ItemImage(toast_item->GetWikiName()), 40.f * toast_scale);
+            ImGui::SameLine();
+            ImGui::BeginGroup();
+            GoldTitle(std::format("Nicholas · +{}", toast_gain).c_str());
+            std::string_view item_name = toast_item->GetQuestName();
+            if (const auto first_letter = item_name.find_first_not_of("0123456789 "); first_letter != std::string_view::npos) {
+                item_name.remove_prefix(first_letter);
+            }
+            ImGui::TextUnformatted(item_name.data(), item_name.data() + item_name.size());
+            const size_t per_trade = toast_item->quantity;
+            const auto trades = per_trade ? toast_quantity / per_trade : 0;
+            const auto stock_line = trades ? std::format("{} en stock · {} échange{} prêt{} ({} par échange)", toast_quantity, trades, trades > 1 ? "s" : "", trades > 1 ? "s" : "", per_trade)
+                                           : std::format("{} en stock · encore {} pour un échange", toast_quantity, per_trade - toast_quantity);
+            ImGui::TextColored(muted, "%s", stock_line.c_str());
+            ImGui::EndGroup();
+            const auto window_pos = ImGui::GetWindowPos();
+            const auto window_size = ImGui::GetWindowSize();
+            const auto remaining = 1.f - static_cast<float>(TIMER_DIFF(toast_started)) / 6000.f;
+            ImGui::GetWindowDrawList()->AddRectFilled({window_pos.x + 2.f, window_pos.y + window_size.y - 5.f}, {window_pos.x + 2.f + (window_size.x - 4.f) * remaining, window_pos.y + window_size.y - 2.f}, IM_COL32(217, 179, 106, 255));
+            EndPanelFrame();
+        }
+        ImGui::End();
+        PopPanelStyle();
+    }
     if (!visible) {
         return;
     }
