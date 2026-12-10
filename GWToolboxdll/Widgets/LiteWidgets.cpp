@@ -219,6 +219,38 @@ namespace Lite {
         return clicked;
     }
 
+    void FadedImage(ImDrawList* draw_list, IDirect3DTexture9* texture, const ImVec2& min, const ImVec2& max, const int alpha, const float rounding)
+    {
+        D3DSURFACE_DESC desc{};
+        if (!texture || FAILED(texture->GetLevelDesc(0, &desc)) || !desc.Height || max.x <= min.x || max.y <= min.y) {
+            return;
+        }
+        const auto size = ImVec2(max.x - min.x, max.y - min.y);
+        const auto target_ratio = size.x / size.y;
+        const auto texture_ratio = static_cast<float>(desc.Width) / static_cast<float>(desc.Height);
+        ImVec2 uv0 = {0.f, 0.f};
+        ImVec2 uv1 = {1.f, 1.f};
+        if (texture_ratio > target_ratio) {
+            uv0.x = (1.f - target_ratio / texture_ratio) / 2.f;
+            uv1.x = 1.f - uv0.x;
+        }
+        else {
+            uv0.y = (1.f - texture_ratio / target_ratio) / 2.f;
+            uv1.y = 1.f - uv0.y;
+        }
+        constexpr auto fade_end = 0.7f;
+        const auto split_x = min.x + size.x * fade_end;
+        const auto split_u = uv0.x + (uv1.x - uv0.x) * fade_end;
+        const auto first_vertex = draw_list->VtxBuffer.Size;
+        draw_list->AddImage(texture, min, {split_x, max.y}, uv0, {split_u, uv1.y});
+        draw_list->AddImageRounded(texture, {split_x, min.y}, max, {split_u, uv0.y}, uv1, IM_COL32_WHITE, rounding, ImDrawFlags_RoundCornersRight);
+        for (auto i = first_vertex; i < draw_list->VtxBuffer.Size; i++) {
+            auto& vertex = draw_list->VtxBuffer[i];
+            const auto t = std::clamp((vertex.pos.x - min.x) / (split_x - min.x), 0.f, 1.f);
+            vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(static_cast<float>(alpha) * t) << IM_COL32_A_SHIFT);
+        }
+    }
+
     void ShadowText(ImDrawList* draw_list, const ImVec2& pos, const ImU32 color, const char* text, const char* text_end)
     {
         draw_list->AddText({pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 220), text, text_end);

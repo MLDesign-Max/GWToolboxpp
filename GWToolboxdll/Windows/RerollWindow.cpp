@@ -27,6 +27,7 @@
 #include <Modules/Resources.h>
 #include <Windows/RerollWindow.h>
 #include <Widgets/LiteWidgets.h>
+#include <Windows/TravelWindow.h>
 #include <Timer.h>
 
 #include <ImGuiAddons.h>
@@ -546,7 +547,6 @@ void RerollWindow::Draw(IDirect3DDevice9*)
         return;
     }
 
-    static std::wstring selected_name;
     const auto scale = ImGui::FontScale();
     const auto width = 340.f * scale;
     Lite::PushPanelStyle();
@@ -559,9 +559,6 @@ void RerollWindow::Draw(IDirect3DDevice9*)
     ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
     if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse))) {
         Lite::BeginPanelFrame();
-        if (ImGui::IsWindowAppearing()) {
-            selected_name.clear();
-        }
         const auto& style = ImGui::GetStyle();
         const auto right_edge = width - style.WindowPadding.x;
         const auto available_chars_ptr = GW::AccountMgr::GetAvailableChars();
@@ -580,15 +577,8 @@ void RerollWindow::Draw(IDirect3DDevice9*)
             }
         }
 
-        ImGui::AlignTextToFramePadding();
-        Lite::GoldTitle("Changer de personnage");
-        if (has_chars) {
-            const auto count = std::format("{} personnages", available_chars_vector.size());
-            ImGui::SameLine(right_edge - ImGui::CalcTextSize(count.c_str()).x);
-            ImGui::TextColored(Lite::muted, "%s", count.c_str());
-        }
-        const auto header_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
-        ImGui::Dummy({0.f, 2.f});
+        ImGui::TextColored(Lite::muted, "CHANGER DE PERSONNAGE");
+        ImGui::Dummy({0.f, 2.f * scale});
 
         if (!has_chars) {
             ImGui::PushTextWrapPos(right_edge);
@@ -598,109 +588,86 @@ void RerollWindow::Draw(IDirect3DDevice9*)
         else {
             const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
             const auto window_x = ImGui::GetWindowPos().x;
-            const auto icon_size = 30.f * scale;
-            const auto row_height = 46.f * scale;
+            const auto card_margin = 8.f * scale;
+            const auto card_height = 50.f * scale;
+            const auto card_gap = 6.f * scale;
+            const auto card_rounding = 6.f * scale;
+            const auto icon_size = 24.f * scale;
+            const auto image_width = 150.f * scale;
+            const auto line_height = ImGui::GetTextLineHeight();
             const auto draw_list = ImGui::GetWindowDrawList();
+            const wchar_t* clicked_name = nullptr;
             for (const auto& character : available_chars_vector) {
                 const auto is_current = current_name && wcscmp(character.player_name, current_name) == 0;
-                const auto is_selected = !is_current && selected_name == character.player_name;
                 const auto name = TextUtils::WStringToString(character.player_name);
                 ImGui::PushID(name.c_str());
-                const auto row_pos = ImGui::GetCursorScreenPos();
-                const auto row_min = ImVec2(window_x + 2.f, row_pos.y);
-                const auto row_max = ImVec2(window_x + width - 2.f, row_pos.y + row_height);
+                const auto card_top = ImGui::GetCursorScreenPos().y;
+                const auto card_min = ImVec2(window_x + card_margin, card_top);
+                const auto card_max = ImVec2(window_x + width - card_margin, card_top + card_height);
+                ImGui::SetCursorScreenPos(card_min);
                 ImGui::BeginDisabled(is_current);
-                ImGui::SetCursorScreenPos(row_min);
-                if (ImGui::InvisibleButton("##row", {row_max.x - row_min.x, row_height})) {
-                    selected_name = character.player_name;
+                if (ImGui::InvisibleButton("##card", {card_max.x - card_min.x, card_height})) {
+                    clicked_name = character.player_name;
                 }
-                const auto hovered = ImGui::IsItemHovered();
+                const auto hovered = !is_current && ImGui::IsItemHovered();
                 ImGui::EndDisabled();
-                if (is_selected) {
-                    draw_list->AddRectFilled(row_min, row_max, IM_COL32(184, 135, 62, 56));
-                    draw_list->AddRectFilled(row_min, {row_min.x + 2.f, row_max.y}, IM_COL32(217, 179, 106, 255));
+
+                if (is_current) {
+                    Lite::RoundedVeil(draw_list, card_min, card_max, {{0.f, 77}, {1.f, 13}}, IM_COL32(184, 135, 62, 255), true, card_rounding, ImDrawFlags_RoundCornersAll);
                 }
-                else if (hovered && !is_current) {
-                    draw_list->AddRectFilled(row_min, row_max, IM_COL32(255, 232, 180, 16));
+                else {
+                    draw_list->AddRectFilled(card_min, card_max, hovered ? IM_COL32(255, 232, 180, 18) : IM_COL32(0, 0, 0, 64), card_rounding);
                 }
-                draw_list->AddLine({row_min.x, row_max.y}, row_max, IM_COL32(110, 83, 40, 90));
-                const auto alpha = is_current ? 150 : 255;
-                const auto icon_pos = ImVec2(row_pos.x, row_pos.y + (row_height - icon_size) / 2.f);
+                if (const auto place = TravelWindow::PlaceImage(character.map_id()); place && *place) {
+                    Lite::FadedImage(draw_list, *place, {card_max.x - image_width, card_min.y}, card_max, 191, card_rounding);
+                }
+                const auto border = is_current ? IM_COL32(233, 205, 132, 255) : hovered ? IM_COL32(233, 205, 132, 153) : IM_COL32(168, 128, 63, 89);
+                draw_list->AddRect({card_min.x + 0.5f, card_min.y + 0.5f}, {card_max.x - 0.5f, card_max.y - 0.5f}, border, card_rounding, ImDrawFlags_RoundCornersAll, 1.f);
+
+                const auto icon_pos = ImVec2(card_min.x + 10.f * scale, card_min.y + (card_height - icon_size) / 2.f);
                 if (const auto icon = Resources::GetProfessionIcon(character.primary()); icon && *icon) {
-                    draw_list->AddImage(*icon, icon_pos, {icon_pos.x + icon_size, icon_pos.y + icon_size}, {0.f, 0.f}, {1.f, 1.f}, IM_COL32(255, 255, 255, alpha));
+                    draw_list->AddImage(*icon, icon_pos, {icon_pos.x + icon_size, icon_pos.y + icon_size});
                 }
                 const auto text_x = icon_pos.x + icon_size + 10.f * scale;
-                const auto line_height = ImGui::GetTextLineHeight();
-                const auto text_top = row_pos.y + (row_height - line_height * 2.f - 2.f) / 2.f;
+                const auto text_top = card_min.y + (card_height - line_height * 2.f - 2.f * scale) / 2.f;
+                const auto professions = std::format("{}/{} {}", GW::Constants::GetProfessionAcronym(character.primary()), GW::Constants::GetProfessionAcronym(character.secondary()), character.level());
                 const auto map_name = Resources::GetMapName(character.map_id())->string();
-                const auto details = std::format("{}/{} · niv. {} · {}", GW::Constants::GetProfessionAcronym(character.primary()), GW::Constants::GetProfessionAcronym(character.secondary()), character.level(), map_name);
-                const auto tag = is_current ? "actuel" : "";
+                const auto tag = is_current ? "ACTUEL" : "";
                 const auto tag_width = is_current ? ImGui::CalcTextSize(tag).x : 0.f;
-                const auto text_clip_x = window_x + right_edge - tag_width - 8.f * scale;
-                draw_list->PushClipRect({text_x, row_min.y}, {text_clip_x, row_max.y}, true);
-                draw_list->AddText({text_x, text_top}, IM_COL32(241, 233, 216, alpha), name.c_str());
-                draw_list->AddText({text_x, text_top + line_height + 2.f}, IM_COL32(203, 191, 166, alpha), details.c_str());
+                draw_list->PushClipRect({text_x, card_min.y}, {card_max.x - tag_width - 12.f * scale, card_max.y}, true);
+                Lite::ShadowText(draw_list, {text_x, text_top}, IM_COL32(241, 233, 216, 255), name.c_str());
+                Lite::ShadowText(draw_list, {text_x + ImGui::CalcTextSize(name.c_str()).x + 5.f * scale, text_top}, IM_COL32(203, 191, 166, 255), professions.c_str());
+                Lite::ShadowText(draw_list, {text_x, text_top + line_height + 2.f * scale}, IM_COL32(232, 220, 194, 255), map_name.c_str());
                 draw_list->PopClipRect();
                 if (is_current) {
-                    draw_list->AddText({window_x + right_edge - tag_width, row_pos.y + (row_height - line_height) / 2.f}, ImGui::GetColorU32(Lite::gold), tag);
+                    Lite::ShadowText(draw_list, {card_max.x - tag_width - 10.f * scale, card_min.y + (card_height - line_height) / 2.f}, ImGui::GetColorU32(Lite::gold), tag);
                 }
-                ImGui::SetCursorScreenPos({row_pos.x, row_max.y});
+                ImGui::SetCursorScreenPos({window_x + style.WindowPadding.x, card_max.y + card_gap});
                 ImGui::Dummy({0.f, 0.f});
                 ImGui::PopID();
             }
 
-            ImGui::Dummy({0.f, 4.f});
-            ImGui::Checkbox("Rester ici (même avant-poste)", &settings.travel_to_same_location_after_rerolling);
-            ImGui::Checkbox("Garder le groupe", &settings.rejoin_party_after_rerolling);
-            ImGui::Dummy({0.f, 2.f});
+            ImGui::Dummy({0.f, 2.f * scale});
+            ImGui::Checkbox("Rejoindre mon lieu actuel", &settings.travel_to_same_location_after_rerolling);
 
-            const auto in_explorable = GW::Map::GetInstanceType() == GW::Constants::InstanceType::Explorable;
-            const auto has_selection = !selected_name.empty();
-            const auto selected_utf8 = TextUtils::WStringToString(selected_name);
-            const auto play_label = !has_selection ? std::string("Choisis un personnage")
-                                    : in_explorable ? std::format("Quitter la zone et jouer {}", selected_utf8)
-                                    : std::format("Jouer {}", selected_utf8);
-            const auto button_width = right_edge - style.WindowPadding.x;
-            ImGui::BeginDisabled(!has_selection);
-            if (has_selection) {
-                Lite::PushActionButtonStyle();
-            }
-            auto play = ImGui::Button(play_label.c_str(), {button_width, ImGui::GetFrameHeight() * 1.3f});
-            if (has_selection) {
-                Lite::PopActionButtonStyle();
-            }
-            ImGui::EndDisabled();
-            const auto window_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-            if (window_focused && has_selection && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
-                play = true;
-            }
-            if (in_explorable && has_selection) {
-                ImGui::PushTextWrapPos(right_edge);
-                ImGui::TextColored(ImVec4(0.91f, 0.55f, 0.45f, 1.f), "Tu es en zone : ta progression sera perdue.");
-                ImGui::PopTextWrapPos();
-            }
-            const auto hint = "Entrée pour jouer · Échap pour fermer";
-            ImGui::SetCursorPosX((width - ImGui::CalcTextSize(hint).x) / 2.f);
-            ImGui::TextColored(Lite::muted, "%s", hint);
-            if (play && has_selection) {
+            if (clicked_name) {
                 const auto stay_here = settings.travel_to_same_location_after_rerolling;
-                auto keep_party = settings.travel_to_same_location_after_rerolling && settings.rejoin_party_after_rerolling;
+                auto keep_party = stay_here && settings.rejoin_party_after_rerolling;
                 if (settings.rejoin_party_after_rerolling && !keep_party) {
                     const auto party = GetPlayerParty();
                     if (party && party->players.size() > 1) {
                         keep_party = true;
                     }
                 }
-                const auto name_to_play = selected_name;
+                const std::wstring name_to_play = clicked_name;
                 visible = false;
-                selected_name.clear();
                 Reroll(name_to_play.c_str(), stay_here || keep_party, keep_party);
             }
-            if (window_focused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 visible = false;
             }
         }
-        Lite::EndPanelFrame(header_bottom);
+        Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
     }
     ImGui::End();
     Lite::PopPanelStyle();

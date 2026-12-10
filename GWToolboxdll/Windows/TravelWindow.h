@@ -31,6 +31,8 @@ public:
     [[nodiscard]] const char* Name() const override { return "Travel"; }
     [[nodiscard]] const char* Icon() const override { return ICON_FA_GLOBE_EUROPE; }
 
+    static IDirect3DTexture9** PlaceImage(GW::Constants::MapID map_id);
+
     struct Settings {
         bool close_on_travel = false;
         bool collapse_on_travel = false;

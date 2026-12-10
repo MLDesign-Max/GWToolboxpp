@@ -902,6 +902,11 @@ void TravelWindow::Initialize()
     }
 }
 
+IDirect3DTexture9** TravelWindow::PlaceImage(const GW::Constants::MapID map_id)
+{
+    return PlaceTexture(map_id);
+}
+
 void TravelWindow::Terminate()
 {
     ToolboxWindow::Terminate();
