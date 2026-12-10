@@ -28,6 +28,9 @@ namespace Lite {
     bool GameSquareButton(const char* id, const char* icon, bool red, float size);
     bool GhostSquareButton(const char* id, const char* icon, float size);
     void FadedImage(ImDrawList* draw_list, IDirect3DTexture9* texture, const ImVec2& min, const ImVec2& max, int alpha, float rounding);
+    void SectionLabel(const char* text);
+    bool SwitchRow(const char* label, bool* value, const char* help = nullptr, float width = 0.f);
+    bool Chip(const char* label, bool on);
     void ShadowText(ImDrawList* draw_list, const ImVec2& pos, ImU32 color, const char* text, const char* text_end = nullptr);
 }
 
@@ -45,7 +48,30 @@ public:
     [[nodiscard]] const char* Name() const override { return "Quick Bar"; }
     [[nodiscard]] const char* Icon() const override { return ICON_FA_TOOLBOX; }
 
+    struct Shortcut {
+        int key = 0;
+        bool ctrl = false;
+        bool shift = false;
+        bool alt = false;
+    };
+    struct Shortcuts {
+        Shortcut travel = {'T', true, false, false};
+        Shortcut today = {'J', true, false, false};
+        Shortcut chest = {'B', true, false, false};
+        Shortcut character = {'R', true, false, false};
+        Shortcut armory = {};
+        Shortcut settings_window = {};
+    };
+
     void Draw(IDirect3DDevice9* pDevice) override;
+    bool WndProc(UINT Message, WPARAM wParam, LPARAM lParam) override;
+    void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
+    void SaveSettings(SettingsDoc& doc) override;
+    void DrawShortcutSettings();
+
+private:
+    Shortcuts shortcuts;
+    Shortcut* capturing = nullptr;
 };
 
 class TodayWidget : public ToolboxWidget {

@@ -75,6 +75,7 @@ public:
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
     void SaveSettings(SettingsDoc& doc) override;
     void DrawSettingsInternal() override;
+    void DrawLiteSettings();
 
     void Update(float delta) override;
 };

@@ -27,6 +27,7 @@ public:
     void SetDrawCenter(const bool b) { draw_center_ = b; }
 
     void DrawSettings();
+    void DrawLiteSettings();
     void RegisterSettings(ToolboxModule* module);
     void LoadSettings(const SettingsDoc& doc, const ToolboxIni* legacy, const char* section);
     void SaveSettings(SettingsDoc& doc, const char* section) const;

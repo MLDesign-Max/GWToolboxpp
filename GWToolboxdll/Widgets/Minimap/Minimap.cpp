@@ -33,6 +33,7 @@
 #include <GWCA/Utilities/MemoryPatcher.h>
 #include <GWCA/Utilities/Scanner.h>
 #include <ImGuiAddons.h>
+#include <Widgets/LiteWidgets.h>
 #include <Logger.h>
 #include <Utils/AoeEffects.h>
 #include <Utils/GuiUtils.h>
@@ -1037,6 +1038,39 @@ void CHAT_CMD_FUNC(Minimap::OnFlagHeroCmd)
         return;
     }
     GW::PartyMgr::FlagHero(f_hero, GW::GamePos(x, y, 0)); // "/flag 5 -2913.41 3004.78"
+}
+
+void Minimap::DrawLiteSettings()
+{
+    Lite::SectionLabel("AFFICHAGE");
+    if (ImGui::BeginTable("##minimap_display", 2, ImGuiTableFlags_SizingStretchSame)) {
+        ImGui::TableNextColumn();
+        if (Lite::SwitchRow("Coller à la boussole du jeu", &snap_to_compass)) {
+            compass_position_dirty = true;
+        }
+        ImGui::TableNextColumn();
+        Lite::SwitchRow("Rotation de la carte", &rotate_minimap);
+        ImGui::TableNextColumn();
+        if (Lite::SwitchRow("Masquer la boussole du jeu", &hide_compass_when_minimap_draws)) {
+            GW::GameThread::Enqueue(OverrideCompassVisibility);
+        }
+        ImGui::TableNextColumn();
+        Lite::SwitchRow("Toutes les quêtes sur la carte", &render_all_quests);
+        ImGui::EndTable();
+    }
+    is_movable = is_resizable = !snap_to_compass;
+
+    Lite::SectionLabel("CERCLES DE PORTÉE");
+    range_renderer.DrawLiteSettings();
+
+    Lite::SectionLabel("CLIC À TRAVERS LA MINICARTE");
+    if (Lite::Chip("En zone", mouse_clickthrough_in_explorable)) {
+        mouse_clickthrough_in_explorable = !mouse_clickthrough_in_explorable;
+    }
+    ImGui::SameLine(0.f, 6.f * ImGui::FontScale());
+    if (Lite::Chip("En avant-poste", mouse_clickthrough_in_outpost)) {
+        mouse_clickthrough_in_outpost = !mouse_clickthrough_in_outpost;
+    }
 }
 
 void Minimap::DrawSettingsInternal()

@@ -24,6 +24,7 @@ public:
 
     // The "Enable the following features" checkboxes as {name, description}, for settings search
     static const std::vector<std::pair<const char*, const char*>>& GetOptionalModuleToggles();
+    static bool LiteModuleSwitch(ToolboxModule& module, const char* label, const char* help = nullptr);
 
     void Update(float delta) override;
 

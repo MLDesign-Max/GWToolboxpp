@@ -15,6 +15,7 @@
 #include <Widgets/Minimap/Minimap.h>
 
 #include <ImGuiAddons.h>
+#include <Widgets/LiteWidgets.h>
 
 namespace {
     constexpr float BTN_WIDTH = 20.0f;
@@ -235,6 +236,67 @@ void RangeRenderer::DrawSettings()
         ImGui::TreePop();
     }
 
+    if (changed) {
+        Invalidate();
+    }
+}
+
+void RangeRenderer::DrawLiteSettings()
+{
+    const auto scale = ImGui::FontScale();
+    const auto preview = 150.f * scale;
+    const auto ring_space = 22.f * scale;
+    const auto avail = ImGui::GetContentRegionAvail().x;
+    const auto list_width = avail - preview - 18.f * scale;
+    const auto top = ImGui::GetCursorScreenPos();
+    const auto draw_list = ImGui::GetWindowDrawList();
+    const auto visible_color = [](const Color color) {
+        return (color & ~IM_COL32_A_MASK) | (std::max<Color>((color >> IM_COL32_A_SHIFT) & 0xFF, 200) << IM_COL32_A_SHIFT);
+    };
+    const auto french_label = [](const std::string& label) -> std::string {
+        if (label == "Compass") return "Boussole";
+        if (label == "Spirit Extended") return "Esprits (étendue)";
+        if (label == "Spirit") return "Esprits";
+        if (label == "Cast") return "Portée des sorts";
+        if (label == "Aggro") return "Aggro";
+        return label;
+    };
+    bool changed = false;
+    ImGui::PushID("lite_ranges");
+    for (size_t i = 0; i < circles_.size(); i++) {
+        auto& circle = circles_[i];
+        ImGui::PushID(static_cast<int>(i));
+        const auto row = ImGui::GetCursorScreenPos();
+        const auto ring_center = ImVec2(row.x + 7.f * scale, row.y + 14.f * scale);
+        draw_list->AddCircle(ring_center, 6.f * scale, visible_color(circle.color), 0, 2.f * scale);
+        ImGui::SetCursorScreenPos({row.x + ring_space, row.y});
+        changed |= Lite::SwitchRow(french_label(circle.label).c_str(), &circle.visible, nullptr, list_width - ring_space);
+        ImGui::SetCursorScreenPos({row.x, ImGui::GetCursorScreenPos().y});
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+    const auto list_bottom = ImGui::GetCursorScreenPos().y;
+
+    const auto radius = preview / 2.f;
+    const auto center = ImVec2(top.x + avail - radius, top.y + radius);
+    draw_list->AddCircleFilled(center, radius, IM_COL32(0, 0, 0, 115));
+    draw_list->AddCircle(center, radius, IM_COL32(233, 205, 132, 128), 0, 1.f);
+    for (const auto& circle : circles_) {
+        if (!circle.visible || circle.radius <= 0.f) {
+            continue;
+        }
+        const auto ring_radius = std::min(circle.radius / GW::Constants::Range::Compass, 1.f) * (radius - 4.f * scale);
+        draw_list->AddCircle(center, ring_radius, visible_color(circle.color), 0, std::max(1.f, circle.line_thickness) * scale);
+    }
+    const auto arrow = 6.f * scale;
+    draw_list->AddTriangleFilled({center.x, center.y - arrow}, {center.x + arrow * 0.8f, center.y + arrow}, {center.x - arrow * 0.8f, center.y + arrow}, IM_COL32(241, 233, 216, 255));
+    const auto caption = "Aperçu";
+    const auto caption_width = ImGui::CalcTextSize(caption).x;
+    draw_list->AddText({center.x - caption_width / 2.f, center.y + radius + 4.f * scale}, ImGui::GetColorU32(Lite::muted), caption);
+
+    const auto preview_bottom = center.y + radius + ImGui::GetTextLineHeight() + 8.f * scale;
+    ImGui::SetCursorScreenPos({top.x, std::max(list_bottom, preview_bottom)});
+    ImGui::Dummy({0.f, 0.f});
     if (changed) {
         Invalidate();
     }

@@ -20,6 +20,7 @@
 
 #include <GWToolbox.h>
 #include <Utils/TextUtils.h>
+#include <Widgets/LiteWidgets.h>
 
 //#define PRINT_CHAT_PACKETS
 
@@ -1013,5 +1014,138 @@ void ChatFilter::Update(const float)
         timer_parse_authors = 0;
         ParseBuffer(byauthor_buf, byauthor_words, Pattern::Fallback::Exact);
         byauthor_filedirty = true;
+    }
+}
+
+void ChatFilter::DrawLiteSettings()
+{
+    const auto scale = ImGui::FontScale();
+    const auto two_columns = [](std::initializer_list<std::pair<const char*, bool*>> rows) {
+        if (ImGui::BeginTable("##columns", 2, ImGuiTableFlags_SizingStretchSame)) {
+            for (const auto& [label, value] : rows) {
+                ImGui::TableNextColumn();
+                Lite::SwitchRow(label, value);
+            }
+            ImGui::EndTable();
+        }
+    };
+
+    Lite::SectionLabel("MASQUER LE BUTIN");
+    ImGui::PushID("loot");
+    two_columns({
+        {"Objet rare pour toi", &settings.self_drop_rare},
+        {"Objet commun pour toi", &settings.self_drop_common},
+        {"Objet rare pour un allié", &settings.ally_drop_rare},
+        {"Objet commun pour un allié", &settings.ally_drop_common},
+        {"Un allié ramasse un rare", &settings.ally_pickup_rare},
+        {"Un allié ramasse un commun", &settings.ally_pickup_common},
+    });
+    ImGui::PopID();
+
+    Lite::SectionLabel("MASQUER LES MESSAGES DU JEU");
+    ImGui::PushID("game");
+    two_columns({
+        {"« Vous jouez depuis… »", &settings.you_have_been_playing_for},
+        {"Gain de faction", &settings.faction_gain},
+        {"Inventaire plein", &settings.inventory_is_full},
+        {"Points de compétence", &settings.skill_points},
+        {"Faveur des dieux", &settings.favor},
+        {"Messages de récupération", &settings.salvage_messages},
+    });
+    ImGui::PopID();
+
+    Lite::SectionLabel("MASQUER LES MESSAGES CONTENANT");
+    std::vector<std::string> words;
+    {
+        std::string_view rest = bycontent_word_buf;
+        while (!rest.empty()) {
+            const auto end = rest.find('\n');
+            auto word = rest.substr(0, end);
+            while (!word.empty() && (word.back() == '\r' || word.back() == ' ')) {
+                word.remove_suffix(1);
+            }
+            if (!word.empty()) {
+                words.emplace_back(word);
+            }
+            if (end == std::string_view::npos) {
+                break;
+            }
+            rest.remove_prefix(end + 1);
+        }
+    }
+    const auto write_words = [](const std::vector<std::string>& list) {
+        std::string joined;
+        for (const auto& word : list) {
+            joined += word;
+            joined += '\n';
+        }
+        strncpy_s(bycontent_word_buf, joined.c_str(), _TRUNCATE);
+        settings.messagebycontent = !list.empty();
+        timer_parse_filters = GetTickCount();
+    };
+    const auto chips_right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const auto chip_gap = 6.f * scale;
+    const auto next_chip = [&](const char* label, const bool first) {
+        if (first) {
+            return;
+        }
+        ImGui::SameLine(0.f, chip_gap);
+        if (ImGui::GetCursorScreenPos().x + ImGui::CalcTextSize(label, nullptr, true).x + 20.f * scale > chips_right) {
+            ImGui::NewLine();
+        }
+    };
+    std::optional<size_t> removed;
+    for (size_t i = 0; i < words.size(); i++) {
+        const auto chip = std::format("{} " ICON_FA_TIMES "##word{}", words[i], i);
+        next_chip(chip.c_str(), i == 0);
+        if (Lite::Chip(chip.c_str(), false)) {
+            removed = i;
+        }
+        Lite::Tooltip("Retirer ce mot");
+    }
+    static char new_word[64] = "";
+    static bool adding = false;
+    next_chip("+ ajouter", words.empty());
+    if (adding) {
+        ImGui::SetNextItemWidth(140.f * scale);
+        if (ImGui::IsWindowAppearing() || !ImGui::IsAnyItemActive()) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        if (ImGui::InputTextWithHint("##new_word", "mot à masquer", new_word, sizeof(new_word), ImGuiInputTextFlags_EnterReturnsTrue)) {
+            if (new_word[0]) {
+                words.emplace_back(new_word);
+                write_words(words);
+            }
+            new_word[0] = 0;
+            adding = false;
+        }
+        if (ImGui::IsItemDeactivated() && !ImGui::IsItemDeactivatedAfterEdit()) {
+            adding = false;
+        }
+    }
+    else if (Lite::Chip("+ ajouter", false)) {
+        adding = true;
+    }
+    if (removed) {
+        words.erase(words.begin() + static_cast<std::ptrdiff_t>(*removed));
+        write_words(words);
+    }
+
+    Lite::SectionLabel("CANAUX À FILTRER");
+    const std::pair<const char*, bool*> channels[] = {
+        {"Local", &settings.filter_channel_local},
+        {"Guilde", &settings.filter_channel_guild},
+        {"Équipe", &settings.filter_channel_team},
+        {"Commerce", &settings.filter_channel_trade},
+        {"Alliance", &settings.filter_channel_alliance},
+        {"Emotes", &settings.filter_channel_emotes},
+    };
+    for (size_t i = 0; i < std::size(channels); i++) {
+        if (i) {
+            ImGui::SameLine(0.f, chip_gap);
+        }
+        if (Lite::Chip(channels[i].first, *channels[i].second)) {
+            *channels[i].second = !*channels[i].second;
+        }
     }
 }

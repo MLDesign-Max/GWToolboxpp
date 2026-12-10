@@ -11,6 +11,19 @@
 #include <Modules/ToolboxTheme.h>
 #include <Modules/Updater.h>
 #include <Windows/SettingsWindow.h>
+#include <Windows/HotkeysWindow.h>
+#include <Modules/ChatFilter.h>
+#include <Modules/CodeOptimiserModule.h>
+#include <Modules/FpsFix.h>
+#include <Modules/KeyboardLanguageFix.h>
+#include <Modules/MouseFix.h>
+#include <Modules/QuestModule.h>
+#include <Modules/ToastNotifications.h>
+#include <Widgets/LiteWidgets.h>
+#include <Widgets/Minimap/Minimap.h>
+#include <Widgets/PartyDamage.h>
+#include <Widgets/TimerWidget.h>
+#include <Widgets/VanquishWidget.h>
 #include <ToolboxWidget.h>
 #include <ToolboxWindow.h>
 
@@ -349,6 +362,151 @@ void SettingsWindow::Terminate()
     }
 }
 
+void SettingsWindow::DrawLite()
+{
+    const auto scale = ImGui::FontScale();
+    const auto width = 640.f * scale;
+    const auto& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos({(io.DisplaySize.x - width) / 2.f, 60.f * scale}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
+    Lite::PushPanelStyle();
+    if (ImGui::Begin("Settings##lite", GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse))) {
+        Lite::BeginPanelFrame();
+        const auto& style = ImGui::GetStyle();
+        const auto square = ImGui::GetFrameHeight();
+        const auto ghost = square - 4.f * scale;
+        const auto content_width = ImGui::GetContentRegionAvail().x;
+        Lite::DrawImage(Lite::Image("quickbar", "settings.png"), square);
+        ImGui::SameLine(0.f, 6.f * scale);
+        ImGui::AlignTextToFramePadding();
+        Lite::GoldTitle("Réglages");
+        ImGui::SameLine(style.WindowPadding.x + content_width - ghost);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - ghost) / 2.f);
+        if (Lite::GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
+            visible = false;
+        }
+        Lite::Tooltip("Fermer");
+        Lite::GoldDivider();
+
+        constexpr const char* tabs[] = {"Raccourcis", "Filtre du chat", "Minicarte", "Widgets", "Avancé"};
+        const auto tab_width = 170.f * scale;
+        const auto tab_height = 36.f * scale;
+        const auto body_top = ImGui::GetCursorScreenPos();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        for (int i = 0; i < static_cast<int>(std::size(tabs)); i++) {
+            const auto pos = ImGui::GetCursorScreenPos();
+            ImGui::PushID(i);
+            if (ImGui::InvisibleButton("##tab", {tab_width, tab_height})) {
+                lite_tab = i;
+            }
+            const auto hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const auto active = lite_tab == i;
+            const auto end = ImVec2(pos.x + tab_width, pos.y + tab_height);
+            if (active) {
+                draw_list->AddRectFilledMultiColor(pos, end, IM_COL32(184, 135, 62, 77), IM_COL32(184, 135, 62, 0), IM_COL32(184, 135, 62, 0), IM_COL32(184, 135, 62, 77));
+                draw_list->AddRectFilled(pos, {pos.x + 2.f * scale, end.y}, IM_COL32(233, 205, 132, 255));
+            }
+            else if (hovered) {
+                draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 16));
+            }
+            draw_list->AddText({pos.x + 14.f * scale, pos.y + (tab_height - ImGui::GetTextLineHeight()) / 2.f}, active ? ImGui::GetColorU32(Lite::gold) : IM_COL32(241, 233, 216, 255), tabs[i]);
+        }
+        const auto tabs_bottom = ImGui::GetCursorScreenPos().y;
+
+        const auto column_x = body_top.x + tab_width + 16.f * scale;
+        ImGui::SetCursorScreenPos({column_x, body_top.y});
+        ImGui::BeginGroup();
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12.f * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.66f, 0.5f, 0.25f, 1.f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.f, 0.f, 0.f, 0.5f));
+        ImGui::SetNextItemWidth(-1.f);
+        if (ImGui::InputTextWithHint("##lite_search", ICON_FA_SEARCH "  Chercher un réglage", search_buf, sizeof(search_buf)) && search_buf[0]) {
+            show_full_settings = true;
+        }
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(2);
+
+        switch (lite_tab) {
+            case 0:
+                QuickBarWidget::Instance().DrawShortcutSettings();
+                Lite::SectionLabel("AUTRES RACCOURCIS");
+                if (Lite::Chip("Tous les raccourcis de la Toolbox", false)) {
+                    HotkeysWindow::Instance().visible = true;
+                }
+                break;
+            case 1:
+                ChatFilter::Instance().DrawLiteSettings();
+                break;
+            case 2:
+                Minimap::Instance().DrawLiteSettings();
+                break;
+            case 3: {
+                Lite::SectionLabel("AFFICHER ET VERROUILLER");
+                const std::tuple<ToolboxUIElement*, const char*, const char*> widgets[] = {
+                    {&QuickBarWidget::Instance(), "Barre rapide", "Coffre, Voyager, Aujourd'hui, Armurerie, personnage, réglages"},
+                    {&TodayWidget::Instance(), "Aujourd'hui", "Zaishen du jour et Nicholas"},
+                    {&PartyDamage::Instance(), "Dégâts du groupe", "Pourcentage et trait doré à côté du groupe"},
+                    {&VanquishWidget::Instance(), "Suivi de Vanquish", "Ennemis tués et restants"},
+                    {&TimerWidget::Instance(), "Chrono", "Temps passé en zone"},
+                    {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},
+                };
+                const auto lock_size = 22.f * scale;
+                for (const auto& [element, label, help] : widgets) {
+                    ImGui::PushID(label);
+                    const auto row = ImGui::GetCursorScreenPos();
+                    const auto row_width = ImGui::GetContentRegionAvail().x;
+                    Lite::SwitchRow(label, &element->visible, help, row_width - lock_size - 10.f * scale);
+                    const auto row_bottom = ImGui::GetCursorScreenPos().y;
+                    const auto locked = element->lock_move;
+                    ImGui::SetCursorScreenPos({row.x + row_width - lock_size, row.y + (row_bottom - style.ItemSpacing.y - row.y - lock_size) / 2.f});
+                    if (Lite::GhostSquareButton("##lock", locked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, lock_size)) {
+                        element->lock_move = element->lock_size = !locked;
+                    }
+                    Lite::Tooltip(locked ? "Verrouillé : clic pour pouvoir le déplacer" : "Déplaçable : clic pour le verrouiller");
+                    ImGui::SetCursorScreenPos({row.x, row_bottom});
+                    ImGui::PopID();
+                }
+                break;
+            }
+            case 4:
+                Lite::SectionLabel("CONFORT ET PERFORMANCES");
+                ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
+                ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Le jeu bloque à 90 images/s, même si ton écran va plus haut");
+                ToolboxSettings::LiteModuleSwitch(CodeOptimiserModule::Instance(), "Optimiser le jeu", "Accélère certaines fonctions internes de Guild Wars");
+                ToolboxSettings::LiteModuleSwitch(KeyboardLanguageFix::Instance(), "Bloquer le clavier anglais", "Empêche le jeu d'ajouter le clavier en-US à Windows");
+                Lite::SectionLabel("NOTIFICATIONS ET QUÊTES");
+                ToolboxSettings::LiteModuleSwitch(ToastNotifications::Instance(), "Notifications Windows", "Quand il se passe quelque chose en jeu et que la fenêtre est en arrière-plan");
+                ToolboxSettings::LiteModuleSwitch(QuestModule::Instance(), "Améliorations du journal de quêtes");
+                ImGui::TextColored(Lite::muted, "Certains changements demandent de relancer la Toolbox.");
+                Lite::SectionLabel("TOOLBOX");
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(Lite::muted, "Version %s", GWTOOLBOXDLL_VERSION);
+                ImGui::SameLine();
+                if (Lite::Chip("Ouvrir les réglages complets", false)) {
+                    show_full_settings = true;
+                }
+                break;
+            default:
+                lite_tab = 0;
+                break;
+        }
+        ImGui::Dummy({0.f, 4.f * scale});
+        ImGui::EndGroup();
+        const auto body_bottom = std::max(tabs_bottom, ImGui::GetItemRectMax().y);
+        draw_list->AddLine({column_x - 8.f * scale, body_top.y}, {column_x - 8.f * scale, body_bottom}, IM_COL32(168, 128, 63, 77));
+        ImGui::SetCursorScreenPos({body_top.x, body_bottom});
+        ImGui::Dummy({0.f, 0.f});
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::GetIO().WantTextInput) {
+            visible = false;
+        }
+        Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
+    }
+    ImGui::End();
+    Lite::PopPanelStyle();
+}
+
 void SettingsWindow::Draw(IDirect3DDevice9*)
 {
     static auto last_instance_type = GW::Constants::InstanceType::Loading;
@@ -362,12 +520,17 @@ void SettingsWindow::Draw(IDirect3DDevice9*)
     }
 
     if (!visible) {
+        show_full_settings = false;
         if (locate.HooksNeeded()) {
             locate = {};
             if (const auto ctx = ImGui::GetCurrentContext()) {
                 ctx->TestEngineHookItems = false;
             }
         }
+        return;
+    }
+    if (!show_full_settings) {
+        DrawLite();
         return;
     }
     if (pending_uncollapse) {
@@ -379,6 +542,10 @@ void SettingsWindow::Draw(IDirect3DDevice9*)
     ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(768, 768), ImGuiCond_FirstUseEver);
     if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
+        if (ImGui::Button(ICON_FA_ARROW_LEFT "  Réglages simplifiés")) {
+            show_full_settings = false;
+            search_buf[0] = 0;
+        }
         drawn_settings.clear();
         ImGui::SetNextItemWidth(-1.f);
         const bool enter_pressed = ImGui::InputTextWithHint("##settings_search", ICON_FA_SEARCH "  Search settings...", search_buf, sizeof(search_buf), ImGuiInputTextFlags_EnterReturnsTrue);

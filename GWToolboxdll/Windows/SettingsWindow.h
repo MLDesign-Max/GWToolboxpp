@@ -44,6 +44,10 @@ public:
     size_t sep_widgets = 0;
 
 private:
+    void DrawLite();
+
+    int lite_tab = 0;
+    bool show_full_settings = false;
     std::map<std::string, bool> drawn_settings{};
     bool hide_when_entering_explorable = false;
     bool pending_uncollapse = false;

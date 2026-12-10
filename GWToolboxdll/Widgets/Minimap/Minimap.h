@@ -78,6 +78,7 @@ public:
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
     void SaveSettings(SettingsDoc& doc) override;
     void DrawSettingsInternal() override;
+    void DrawLiteSettings();
 
     [[nodiscard]] float GetMapRotation() const;
     [[nodiscard]] GW::Vec2f ShadowstepLocation() const;

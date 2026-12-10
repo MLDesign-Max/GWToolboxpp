@@ -427,6 +427,20 @@ void ToolboxSettings::DrawSettingsInternal()
     ImGui::Spacing();
 }
 
+bool ToolboxSettings::LiteModuleSwitch(ToolboxModule& module, const char* label, const char* help)
+{
+    const auto found = std::ranges::find_if(optional_modules, [&module](const auto& m) { return m.toolbox_module == &module; });
+    if (found == optional_modules.end() || !Lite::SwitchRow(label, &found->enabled, help)) {
+        return false;
+    }
+    GWToolbox::SaveSettings();
+    const auto toggle = &*found;
+    GW::GameThread::Enqueue([toggle] {
+        GWToolbox::ToggleModule(*toggle->toolbox_module, toggle->enabled);
+    });
+    return true;
+}
+
 void ToolboxSettings::DrawFreezeSetting() {}
 
 void ToolboxSettings::Initialize()
