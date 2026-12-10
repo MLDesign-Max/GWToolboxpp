@@ -17,6 +17,7 @@ PROFESSIONS = {"warrior": "8/87/Warrior", "ranger": "e/e8/Ranger", "monk": "5/53
 FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
 SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
+UI_FILES = {"xunlaichest": "Wooden chest.jpg", "goldzaishencoin": "Gold Zaishen Coin.png", "wikilogo": "Logo.png", "compass": "Compass.png", "passagescroll": "Passage Scroll to the Deep.png", "mappiece": "Map Piece (top left).png", "scrollofreturn": "Scroll of Return.png", "explorerscompass": "Explorer's Compass.png", "storagebox": "Storage.png"}
 
 
 def get(url):
@@ -135,6 +136,19 @@ def main(out_dir):
             time.sleep(1.5)
             with open(target, "wb") as file:
                 file.write(get(f"https://wiki.guildwars.com/images/{path}-tango-icon-48.png"))
+
+    ui_dir = os.path.join(out_dir, "ui")
+    os.makedirs(ui_dir, exist_ok=True)
+    data = api({"action": "query", "titles": "|".join("File:" + name for name in UI_FILES.values()), "prop": "imageinfo", "iiprop": "url"})
+    url_by_title = {page["title"]: page["imageinfo"][0]["url"] for page in data["query"]["pages"].values() if "imageinfo" in page}
+    for key, name in UI_FILES.items():
+        url = url_by_title.get("File:" + name)
+        if not url:
+            print(f"ui missing: {name}")
+            continue
+        time.sleep(1.5)
+        with open(os.path.join(ui_dir, key + os.path.splitext(url)[1].lower()), "wb") as file:
+            file.write(get(url))
 
     for code in FLAGS:
         with open(os.path.join(flags_dir, code + ".png"), "wb") as file:

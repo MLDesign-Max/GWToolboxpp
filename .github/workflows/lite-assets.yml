@@ -26,6 +26,6 @@ jobs:
       - run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add resources/lite/places resources/lite/flags resources/lite/professions resources/lite/places_missing.txt
+          git add resources/lite/places resources/lite/flags resources/lite/professions resources/lite/ui resources/lite/places_missing.txt
           git commit -m "Lite : images des lieux et drapeaux" || exit 0
           git push
