@@ -18,6 +18,7 @@ FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
 SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
 UI_FILES = {"xunlaichest": "Wooden chest.jpg", "goldzaishencoin": "Gold Zaishen Coin.png", "compass": "Compass.png", "passagescroll": "Passage Scroll to the Deep.png", "maptravel": "Map Travel Icon.png", "areamap": "Area Map icon.png", "mappiece": "Map Piece.jpg", "asuragate": "Asura Gate map icon.jpg"}
+UI_FILES.update({"armor_elitekurzick_mask": "Assassin Elite Kurzick Mask m.png", "armor_elitekurzick_guise": "Assassin Elite Kurzick Guise m.png", "armor_elitekurzick_gloves": "Assassin Elite Kurzick Gloves m.png", "armor_elitekurzick_leggings": "Assassin Elite Kurzick Leggings m.png", "armor_elitekurzick_shoes": "Assassin Elite Kurzick Shoes m.png", "armor_obsidian_mask": "Assassin Obsidian Mask m.png", "armor_obsidian_guise": "Assassin Obsidian Guise m.png", "armor_obsidian_gloves": "Assassin Obsidian Gloves m.png", "armor_obsidian_leggings": "Assassin Obsidian Leggings m.png", "armor_obsidian_shoes": "Assassin Obsidian Shoes m.png", "armor_eliteluxon_mask": "Assassin Elite Luxon Mask m.png", "armor_eliteluxon_guise": "Assassin Elite Luxon Guise m.png", "armor_eliteluxon_gloves": "Assassin Elite Luxon Gloves m.png", "armor_eliteluxon_leggings": "Assassin Elite Luxon Leggings m.png", "armor_eliteluxon_shoes": "Assassin Elite Luxon Shoes m.png", "armor_eliteexotic_mask": "Assassin Elite Exotic Mask m.png", "armor_eliteexotic_guise": "Assassin Elite Exotic Guise m.png", "armor_eliteexotic_gloves": "Assassin Elite Exotic Gloves m.png", "armor_eliteexotic_leggings": "Assassin Elite Exotic Leggings m.png", "armor_eliteexotic_shoes": "Assassin Elite Exotic Shoes m.png", "armor_imperial_mask": "Assassin Imperial Mask m.png", "armor_imperial_guise": "Assassin Imperial Guise m.png", "armor_imperial_gloves": "Assassin Imperial Gloves m.png", "armor_imperial_leggings": "Assassin Imperial Leggings m.png", "armor_imperial_shoes": "Assassin Imperial Shoes m.png", "armor_seitung_mask": "Assassin Seitung Mask m.png", "armor_seitung_guise": "Assassin Seitung Guise m.png", "armor_seitung_gloves": "Assassin Seitung Gloves m.png", "armor_seitung_leggings": "Assassin Seitung Leggings m.png", "armor_seitung_shoes": "Assassin Seitung Shoes m.png", "armor_body_elitekurzick": "Male Assassin Elite Kurzick armor.jpg"})
 UI_URLS = {"wikilogo.png": "https://wiki.guildwars.com/images/Logo.png"}
 
 
@@ -140,10 +141,15 @@ def main(out_dir):
 
     ui_dir = os.path.join(out_dir, "ui")
     os.makedirs(ui_dir, exist_ok=True)
-    data = api({"action": "query", "titles": "|".join("File:" + name for name in UI_FILES.values()), "prop": "imageinfo", "iiprop": "url"})
-    url_by_title = {page["title"]: page["imageinfo"][0]["url"] for page in data["query"]["pages"].values() if "imageinfo" in page}
+    names = list(UI_FILES.values())
+    url_by_title = {}
+    for start in range(0, len(names), 40):
+        data = api({"action": "query", "titles": "|".join("File:" + name for name in names[start:start + 40]), "prop": "imageinfo", "iiprop": "url"})
+        url_by_title.update({page["title"]: page["imageinfo"][0]["url"] for page in data["query"]["pages"].values() if "imageinfo" in page})
     for key, name in UI_FILES.items():
         url = url_by_title.get("File:" + name)
+        if os.path.exists(os.path.join(ui_dir, key + os.path.splitext(name)[1].lower())):
+            continue
         if not url:
             print(f"ui missing: {name}")
             continue
