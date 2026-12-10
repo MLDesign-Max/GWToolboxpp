@@ -62,7 +62,7 @@ public:
         bool show_healing = false;
         bool show_dps = false;
         bool show_condition_dps = false;
-        // Distance away from the party window on the x axis; used with snap to party window
+        bool lite_style = true;
         int user_offset = 0;
     };
 

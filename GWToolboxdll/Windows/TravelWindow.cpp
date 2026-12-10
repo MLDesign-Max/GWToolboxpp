@@ -621,7 +621,7 @@ namespace {
         {"Français", GW::Constants::District::EuropeFrench, "fr.png"},
         {"Anglais", GW::Constants::District::EuropeEnglish, "gb.png"},
         {"Amérique", GW::Constants::District::American, "us.png"},
-        {"Inter.", GW::Constants::District::International, nullptr},
+        {"International", GW::Constants::District::International, nullptr},
     };
 
     constexpr DistrictChoice other_districts[] = {
@@ -708,53 +708,148 @@ namespace {
         ImGui::Dummy(size);
     }
 
-    bool Chip(const char* label, IDirect3DTexture9** flag, const char* icon, const bool selected)
+    void ChipText(ImDrawList* draw_list, const ImVec2& pos, const float height, const char* icon, const ImU32 icon_color, const char* label, const ImU32 label_color, const float padding)
     {
         const auto& style = ImGui::GetStyle();
+        auto x = pos.x + padding;
+        if (icon) {
+            draw_list->AddText({x, pos.y + (height - ImGui::GetTextLineHeight()) / 2.f}, icon_color, icon);
+            x += ImGui::CalcTextSize(icon).x + style.ItemInnerSpacing.x;
+        }
+        draw_list->AddText({x, pos.y + (height - ImGui::GetTextLineHeight()) / 2.f}, label_color, label);
+    }
+
+    float ChipWidth(const char* icon, const char* label)
+    {
+        const auto padding = 10.f * ImGui::FontScale();
+        const auto icon_width = icon ? ImGui::CalcTextSize(icon).x + ImGui::GetStyle().ItemInnerSpacing.x : 0.f;
+        return padding * 2.f + icon_width + ImGui::CalcTextSize(label).x;
+    }
+
+    bool FavouriteChip(const char* label)
+    {
         const auto height = ImGui::GetFrameHeight();
-        const auto flag_size = ImVec2(height * 0.75f, height * 0.5f);
-        const auto padding = 7.f * ImGui::FontScale();
-        const auto gap = 5.f * ImGui::FontScale();
-        const auto text_size = ImGui::CalcTextSize(label);
-        const auto has_flag = flag != nullptr;
-        const auto icon_width = icon ? ImGui::CalcTextSize(icon).x : 0.f;
-        const auto lead = has_flag ? flag_size.x + gap : icon ? icon_width + gap : 0.f;
-        const auto size = ImVec2(padding * 2.f + lead + text_size.x, height);
+        const auto size = ImVec2(ChipWidth(ICON_FA_STAR, label), height);
         const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + size.x, pos.y + size.y);
         const auto clicked = ImGui::InvisibleButton(label, size);
         const auto hovered = ImGui::IsItemHovered();
         const auto draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddRectFilled(pos, end, hovered ? IM_COL32(74, 61, 43, 220) : IM_COL32(0, 0, 0, 115), height / 2.f);
+        draw_list->AddRect(pos, end, hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 128, 63, 180), height / 2.f);
+        ChipText(draw_list, pos, height, ICON_FA_STAR, IM_COL32(233, 205, 132, 255), label, IM_COL32(241, 233, 216, 255), 10.f * ImGui::FontScale());
+        return clicked;
+    }
+
+    bool AddPlaceChip(const char* label)
+    {
+        const auto height = ImGui::GetFrameHeight();
+        const auto size = ImVec2(ChipWidth(ICON_FA_PLUS, label), height);
+        const auto pos = ImGui::GetCursorScreenPos();
         const auto end = ImVec2(pos.x + size.x, pos.y + size.y);
+        const auto clicked = ImGui::InvisibleButton(label, size);
+        const auto hovered = ImGui::IsItemHovered();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        if (hovered) {
+            draw_list->AddRectFilled(pos, end, IM_COL32(184, 135, 62, 40), 3.f);
+        }
+        const auto dash = 4.f * ImGui::FontScale();
+        const auto color = IM_COL32(168, 128, 63, 255);
+        for (auto x = pos.x; x < end.x; x += dash * 2.f) {
+            const auto dash_end = std::min(x + dash, end.x);
+            draw_list->AddLine({x, pos.y}, {dash_end, pos.y}, color);
+            draw_list->AddLine({x, end.y - 1.f}, {dash_end, end.y - 1.f}, color);
+        }
+        for (auto y = pos.y; y < end.y; y += dash * 2.f) {
+            const auto dash_end = std::min(y + dash, end.y);
+            draw_list->AddLine({pos.x, y}, {pos.x, dash_end}, color);
+            draw_list->AddLine({end.x - 1.f, y}, {end.x - 1.f, dash_end}, color);
+        }
+        ChipText(draw_list, pos, height, ICON_FA_PLUS, IM_COL32(233, 205, 132, 255), label, IM_COL32(233, 205, 132, 255), 10.f * ImGui::FontScale());
+        return clicked;
+    }
+
+    bool RoundChip(const char* label, const bool selected)
+    {
+        const auto height = ImGui::GetFrameHeight();
+        const auto size = ImVec2(std::max(height * 1.25f, ImGui::CalcTextSize(label).x + 16.f * ImGui::FontScale()), height);
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + size.x, pos.y + size.y);
+        const auto clicked = ImGui::InvisibleButton(label, size);
+        const auto hovered = ImGui::IsItemHovered();
+        const auto draw_list = ImGui::GetWindowDrawList();
         if (selected) {
-            draw_list->AddRectFilledMultiColor(pos, end, IM_COL32(143, 50, 36, 255), IM_COL32(143, 50, 36, 255), IM_COL32(92, 26, 18, 255), IM_COL32(92, 26, 18, 255));
+            draw_list->AddRectFilled(pos, end, IM_COL32(217, 179, 106, 255), height / 2.f);
         }
         else {
-            draw_list->AddRectFilledMultiColor(pos, end, IM_COL32(74, 61, 43, 255), IM_COL32(74, 61, 43, 255), IM_COL32(42, 34, 25, 255), IM_COL32(42, 34, 25, 255));
+            draw_list->AddRectFilled(pos, end, hovered ? IM_COL32(74, 61, 43, 220) : IM_COL32(0, 0, 0, 115), height / 2.f);
+            draw_list->AddRect(pos, end, IM_COL32(168, 128, 63, 153), height / 2.f);
         }
-        if (hovered) {
-            draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 24));
+        const auto text_size = ImGui::CalcTextSize(label);
+        draw_list->AddText({pos.x + (size.x - text_size.x) / 2.f, pos.y + (height - text_size.y) / 2.f}, selected ? IM_COL32(26, 18, 8, 255) : IM_COL32(232, 220, 194, 255), label);
+        return clicked;
+    }
+
+    bool DistrictRow(const DistrictChoice& choice, const bool selected, const float width)
+    {
+        const auto height = ImGui::GetFrameHeight() + 4.f * ImGui::FontScale();
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + width, pos.y + height);
+        const auto clicked = ImGui::InvisibleButton(choice.label, {width, height});
+        const auto draw_list = ImGui::GetWindowDrawList();
+        if (selected) {
+            Lite::GradientRect(draw_list, pos, end, {{0.f, 72}, {1.f, 10}}, IM_COL32(184, 135, 62, 0), true);
+            draw_list->AddRectFilled(pos, {pos.x + 2.f, end.y}, IM_COL32(217, 179, 106, 255));
         }
-        draw_list->AddRect(pos, end, selected ? IM_COL32(184, 135, 62, 255) : IM_COL32(110, 83, 40, 255), 3.f);
-        auto x = pos.x + padding;
-        if (has_flag) {
-            const auto flag_pos = ImVec2(x, pos.y + (height - flag_size.y) / 2.f);
-            if (*flag) {
+        else if (ImGui::IsItemHovered()) {
+            draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 20));
+        }
+        const auto flag_size = ImVec2(18.f * ImGui::FontScale(), 12.f * ImGui::FontScale());
+        const auto padding = 10.f * ImGui::FontScale();
+        const auto flag_pos = ImVec2(pos.x + padding, pos.y + (height - flag_size.y) / 2.f);
+        if (choice.flag) {
+            if (const auto flag = Lite::Image("flags", choice.flag); flag && *flag) {
                 draw_list->AddImage(*flag, flag_pos, {flag_pos.x + flag_size.x, flag_pos.y + flag_size.y});
             }
-            x += flag_size.x + gap;
         }
-        else if (icon) {
-            draw_list->AddText({x, pos.y + style.FramePadding.y}, IM_COL32(232, 220, 194, 255), icon);
-            x += icon_width + gap;
+        else {
+            draw_list->AddText({flag_pos.x + 2.f, pos.y + (height - ImGui::GetTextLineHeight()) / 2.f}, IM_COL32(232, 220, 194, 255), ICON_FA_GLOBE);
         }
-        draw_list->AddText({x, pos.y + style.FramePadding.y}, selected ? IM_COL32(248, 233, 198, 255) : IM_COL32(232, 220, 194, 255), label);
+        draw_list->AddText({flag_pos.x + flag_size.x + padding * 0.8f, pos.y + (height - ImGui::GetTextLineHeight()) / 2.f}, selected ? IM_COL32(248, 233, 198, 255) : IM_COL32(232, 220, 194, 255), choice.label);
         return clicked;
+    }
+
+    const DistrictChoice* FindDistrictChoice(const GW::Constants::District district_to_find)
+    {
+        for (const auto& choice : main_districts) {
+            if (choice.district == district_to_find) {
+                return &choice;
+            }
+        }
+        for (const auto& choice : other_districts) {
+            if (choice.district == district_to_find) {
+                return &choice;
+            }
+        }
+        return nullptr;
+    }
+
+    std::string DistrictCode(const DistrictChoice* choice)
+    {
+        if (!choice) {
+            return "Actuel";
+        }
+        if (!choice->flag) {
+            return "INT";
+        }
+        std::string code = {static_cast<char>(toupper(choice->flag[0])), static_cast<char>(toupper(choice->flag[1]))};
+        return code == "GB" ? "EN" : code;
     }
 
     void SectionLabel(const char* text)
     {
         ImGui::Dummy({0.f, 2.f});
-        Lite::GoldTitle(text);
+        ImGui::TextColored(Lite::muted, "%s", text);
     }
 
     std::vector<SearchableArea*> FindPlaces(const std::string& query)
@@ -850,9 +945,10 @@ void TravelWindow::Draw(IDirect3DDevice9*)
         return;
     }
     const auto scale = ImGui::FontScale();
-    const auto width = 500.f * scale;
+    const auto width = 480.f * scale;
+    const auto& io = ImGui::GetIO();
     Lite::PushPanelStyle();
-    ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos({io.DisplaySize.x / 2.f, 64.f * scale}, ImGuiCond_Appearing, {0.5f, 0.f});
     ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
     if (to_minimize) {
         visible = false;
@@ -863,31 +959,83 @@ void TravelWindow::Draw(IDirect3DDevice9*)
         const auto& style = ImGui::GetStyle();
         const auto square = ImGui::GetFrameHeight();
         const auto right_edge = width - style.WindowPadding.x;
-
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(Lite::gold, ICON_FA_MAP_MARKER_ALT);
-        ImGui::SameLine();
-        Lite::GoldTitle("Voyager");
-        const auto escape_width = ImGui::CalcTextSize("Échap").x;
-        ImGui::SameLine(right_edge - square - escape_width - style.ItemSpacing.x);
-        ImGui::TextColored(Lite::muted, "Échap");
-        ImGui::SameLine(right_edge - square);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
-        if (ImGui::Button(ICON_FA_TIMES "##close", {square, square})) {
-            visible = false;
-        }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar();
-        const auto header_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
-        ImGui::Dummy({0.f, 2.f});
-
+        const auto window_pos = ImGui::GetWindowPos();
+        const auto draw_list = ImGui::GetWindowDrawList();
         const auto window_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if (window_focused && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             visible = false;
         }
+        const auto pre_searing = GW::Map::IsPreSearing();
+        auto region_map = GW::Map::GetMapID();
+        auto submitted = false;
+        ImVec2 district_menu_pos = {0.f, 0.f};
 
-        if (GW::Map::IsPreSearing()) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(Lite::gold, ICON_FA_SEARCH);
+        ImGui::SameLine();
+        const auto escape_width = ImGui::CalcTextSize("Échap").x;
+        if (pre_searing) {
+            Lite::GoldTitle("Voyager");
+            ImGui::SameLine(right_edge - escape_width);
+            ImGui::TextColored(Lite::muted, "Échap");
+        }
+        else {
+            const auto choice = FindDistrictChoice(district);
+            const auto code = DistrictCode(choice);
+            const auto region_text = district_number ? std::format("· {}", district_number) : std::string("· Auto");
+            const auto flag_size = ImVec2(18.f * scale, 12.f * scale);
+            const auto pad = 6.f * scale;
+            const auto control_width = pad + flag_size.x + pad + ImGui::CalcTextSize(code.c_str()).x + pad + ImGui::CalcTextSize(region_text.c_str()).x + pad + ImGui::CalcTextSize(ICON_FA_CARET_DOWN).x + pad;
+            const auto input_width = right_edge - ImGui::GetCursorPosX() - control_width - escape_width - style.ItemSpacing.x * 3.f - 1.f;
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            ImGui::SetNextItemWidth(input_width);
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.f, 0.f, 0.f, 0.f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.f, 0.f, 0.f, 0.f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+            submitted = ImGui::InputTextWithHint("##search", "Où aller ?", search_text, sizeof(search_text), ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor(3);
+            ImGui::SameLine();
+            const auto control_pos = ImGui::GetCursorScreenPos();
+            const auto control_end = ImVec2(control_pos.x + control_width, control_pos.y + square);
+            draw_list->AddLine({control_pos.x - style.ItemSpacing.x * 0.5f, control_pos.y + 3.f}, {control_pos.x - style.ItemSpacing.x * 0.5f, control_end.y - 3.f}, IM_COL32(168, 128, 63, 153));
+            if (ImGui::InvisibleButton("##district", {control_width, square})) {
+                ImGui::OpenPopup("district_menu");
+            }
+            const auto menu_open = ImGui::IsPopupOpen("district_menu");
+            if (menu_open || ImGui::IsItemHovered()) {
+                draw_list->AddRectFilled(control_pos, control_end, IM_COL32(184, 135, 62, menu_open ? 64 : 32), 3.f);
+            }
+            Lite::Tooltip("District et région d'arrivée");
+            auto x = control_pos.x + pad;
+            const auto text_y = control_pos.y + (square - ImGui::GetTextLineHeight()) / 2.f;
+            const auto flag_y = control_pos.y + (square - flag_size.y) / 2.f;
+            if (choice && choice->flag) {
+                if (const auto flag = Lite::Image("flags", choice->flag); flag && *flag) {
+                    draw_list->AddImage(*flag, {x, flag_y}, {x + flag_size.x, flag_y + flag_size.y});
+                }
+            }
+            else {
+                draw_list->AddText({x + 2.f, text_y}, IM_COL32(232, 220, 194, 255), ICON_FA_GLOBE);
+            }
+            x += flag_size.x + pad;
+            draw_list->AddText({x, text_y}, IM_COL32(241, 233, 216, 255), code.c_str());
+            x += ImGui::CalcTextSize(code.c_str()).x + pad;
+            draw_list->AddText({x, text_y}, IM_COL32(163, 157, 146, 255), region_text.c_str());
+            x += ImGui::CalcTextSize(region_text.c_str()).x + pad;
+            draw_list->AddText({x, text_y}, IM_COL32(203, 191, 166, 255), ICON_FA_CARET_DOWN);
+            district_menu_pos = {control_pos.x, control_end.y + style.WindowPadding.y + 4.f * scale};
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Lite::muted, "Échap");
+        }
+        const auto header_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f + 2.f * scale;
+        ImGui::Dummy({0.f, 4.f * scale});
+
+        if (pre_searing) {
             TravelButton(GW::Constants::MapID::Ascalon_City_pre_searing, 0);
             TravelButton(GW::Constants::MapID::Ashford_Abbey_outpost, 1);
             TravelButton(GW::Constants::MapID::Foibles_Fair_outpost, 0);
@@ -896,11 +1044,6 @@ void TravelWindow::Draw(IDirect3DDevice9*)
             TravelButton(GW::Constants::MapID::Piken_Square_pre_Searing_outpost, 1);
         }
         else {
-            if (ImGui::IsWindowAppearing()) {
-                ImGui::SetKeyboardFocusHere();
-            }
-            ImGui::SetNextItemWidth(-1.f);
-            const auto submitted = ImGui::InputTextWithHint("##search", ICON_FA_SEARCH "  Avant-poste, ville ou zone…", search_text, sizeof(search_text), ImGuiInputTextFlags_EnterReturnsTrue);
             const auto query = SanitiseForSearch(TextUtils::StringToWString(search_text));
             if (query != last_search) {
                 last_search = query;
@@ -920,9 +1063,8 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                 Travel(search_results[selected_result]->map_id, district, district_number);
             }
 
-            auto region_map = GW::Map::GetMapID();
             if (query.empty()) {
-                SectionLabel("Suggéré aujourd'hui");
+                SectionLabel("SUGGÉRÉ AUJOURD'HUI");
                 const auto nicholas = DailyQuests::GetNicholasTheTraveller().quest;
                 const auto mission = DailyQuests::GetZaishenMission().quest;
                 const auto vanquish = DailyQuests::GetZaishenVanquish().quest;
@@ -931,9 +1073,9 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     {"Mission", mission},
                     {"Vanquish", vanquish},
                 };
-                const auto gap = 8.f * scale;
+                const auto gap = 10.f * scale;
                 const auto card_width = (right_edge - style.WindowPadding.x - gap * 2.f) / 3.f;
-                const auto image_size = ImVec2(card_width, 84.f * scale);
+                const auto image_size = ImVec2(card_width, 78.f * scale);
                 auto first = true;
                 for (const auto& [tag, quest] : suggestions) {
                     if (!quest) {
@@ -947,7 +1089,6 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     ImGui::BeginGroup();
                     const auto card_pos = ImGui::GetCursorScreenPos();
                     DrawPlaceImage(quest->map_id, image_size);
-                    const auto draw_list = ImGui::GetWindowDrawList();
                     const auto tag_size = ImGui::CalcTextSize(tag);
                     draw_list->AddRectFilled({card_pos.x + 4.f, card_pos.y + 4.f}, {card_pos.x + 12.f + tag_size.x, card_pos.y + 6.f + tag_size.y}, IM_COL32(0, 0, 0, 170), 3.f);
                     draw_list->AddText({card_pos.x + 8.f, card_pos.y + 5.f}, ImGui::GetColorU32(Lite::gold), tag);
@@ -957,7 +1098,7 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     ImGui::PopClipRect();
                     ImGui::EndGroup();
                     if (ImGui::IsItemHovered()) {
-                        draw_list->AddRect(card_pos, {card_pos.x + card_width, ImGui::GetItemRectMax().y}, IM_COL32(217, 179, 106, 255), 3.f);
+                        draw_list->AddRect(card_pos, {card_pos.x + card_width, card_pos.y + image_size.y}, IM_COL32(233, 205, 132, 255), 2.f);
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     }
                     if (ImGui::IsItemClicked()) {
@@ -966,14 +1107,12 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     ImGui::PopID();
                 }
 
-                ImGui::Dummy({0.f, 2.f});
-                Lite::GoldDivider();
-                SectionLabel("Favoris");
+                ImGui::Dummy({0.f, 4.f * scale});
+                SectionLabel("FAVORIS");
                 const auto chip_spacing = 6.f * scale;
                 auto line_x = 0.f;
                 const auto line_width = right_edge - style.WindowPadding.x;
-                auto place_chip = [&](const char* label) {
-                    const auto chip_width = ImGui::CalcTextSize(label).x + 14.f * scale;
+                auto place_chip = [&](const float chip_width) {
                     if (line_x > 0.f && line_x + chip_spacing + chip_width <= line_width) {
                         ImGui::SameLine(0.f, chip_spacing);
                         line_x += chip_spacing + chip_width;
@@ -988,9 +1127,9 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                         continue;
                     }
                     const auto name = GetMapName(dest.map_id);
-                    place_chip(name);
+                    place_chip(ChipWidth(ICON_FA_STAR, name));
                     ImGui::PushID(static_cast<int>(i));
-                    if (Chip(name, nullptr, nullptr, false)) {
+                    if (FavouriteChip(name)) {
                         const auto use_own = dest.district != GW::Constants::District::Current;
                         Travel(dest.map_id, use_own ? dest.district : district, use_own ? dest.district_number : district_number);
                     }
@@ -1006,35 +1145,37 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                 const auto can_add_current = GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost
                                              && std::ranges::none_of(user_destinations, [current_map](const UserDestEntry& dest) { return dest.map_id == current_map; });
                 if (can_add_current) {
-                    place_chip("+ Lieu actuel");
-                    if (Chip("+ Lieu actuel", nullptr, nullptr, false)) {
+                    place_chip(ChipWidth(ICON_FA_PLUS, "Lieu actuel"));
+                    if (AddPlaceChip("Lieu actuel")) {
                         user_destinations.push_back({current_map});
                     }
+                    Lite::Tooltip("Ajouter le lieu où tu es aux favoris");
                 }
             }
             else {
-                SectionLabel(result_count ? std::format("{} résultat{}", result_count, result_count > 1 ? "s" : "").c_str() : "Aucun lieu trouvé");
+                SectionLabel(result_count ? std::format("{} RÉSULTAT{}", result_count, result_count > 1 ? "S" : "").c_str() : "AUCUN LIEU TROUVÉ");
                 const auto thumb = ImVec2(72.f * scale, 42.f * scale);
-                const auto row_height = thumb.y + 8.f * scale;
+                const auto row_height = thumb.y + 12.f * scale;
                 for (int i = 0; i < result_count; i++) {
                     const auto area = search_results[i];
                     ImGui::PushID(i);
                     const auto row_pos = ImGui::GetCursorScreenPos();
-                    const auto row_end = ImVec2(ImGui::GetWindowPos().x + width - 2.f, row_pos.y + row_height);
+                    const auto row_start = ImVec2(window_pos.x, row_pos.y);
+                    const auto row_end = ImVec2(window_pos.x + width, row_pos.y + row_height);
                     if (i == selected_result) {
-                        ImGui::GetWindowDrawList()->AddRectFilled({ImGui::GetWindowPos().x + 2.f, row_pos.y}, row_end, IM_COL32(184, 135, 62, 56));
-                        ImGui::GetWindowDrawList()->AddRectFilled({ImGui::GetWindowPos().x + 2.f, row_pos.y}, {ImGui::GetWindowPos().x + 4.f, row_end.y}, IM_COL32(217, 179, 106, 255));
+                        Lite::GradientRect(draw_list, row_start, row_end, {{0.f, 72}, {1.f, 12}}, IM_COL32(184, 135, 62, 0), true);
+                        draw_list->AddRectFilled(row_start, {row_start.x + 2.f, row_end.y}, IM_COL32(217, 179, 106, 255));
                     }
-                    ImGui::SetCursorScreenPos({row_pos.x, row_pos.y + 4.f * scale});
+                    ImGui::SetCursorScreenPos({row_pos.x, row_pos.y + 6.f * scale});
                     DrawPlaceImage(area->map_id, thumb);
-                    ImGui::SameLine();
+                    ImGui::SameLine(0.f, 12.f * scale);
                     ImGui::BeginGroup();
                     ImGui::TextUnformatted(GetMapName(area->map_id));
                     ImGui::TextColored(Lite::muted, "%s", PlaceKind(area->map_id));
                     ImGui::EndGroup();
                     const auto favourite = std::ranges::find_if(user_destinations, [area](const UserDestEntry& dest) { return dest.map_id == area->map_id; });
                     const auto is_favourite = favourite != user_destinations.end();
-                    const auto buttons_pos = ImVec2(ImGui::GetWindowPos().x + right_edge - square * 2.f - 4.f, row_pos.y + (row_height - square) / 2.f);
+                    const auto buttons_pos = ImVec2(window_pos.x + right_edge - square * 2.f - 4.f, row_pos.y + (row_height - square) / 2.f);
                     ImGui::SetCursorScreenPos(buttons_pos);
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
@@ -1048,14 +1189,12 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                         }
                     }
                     ImGui::PopStyleColor(2);
+                    ImGui::PopStyleVar();
                     Lite::Tooltip(is_favourite ? "Retirer des favoris" : "Ajouter aux favoris");
                     ImGui::SetCursorScreenPos({buttons_pos.x + square + 4.f, buttons_pos.y});
-                    Lite::PushActionButtonStyle();
-                    if (ImGui::Button(ICON_FA_ARROW_RIGHT "##go", {square, square})) {
+                    if (Lite::GameSquareButton("##go", ICON_FA_ARROW_RIGHT, true, square)) {
                         Travel(area->map_id, district, district_number);
                     }
-                    Lite::PopActionButtonStyle();
-                    ImGui::PopStyleVar();
                     Lite::Tooltip("Y aller");
                     ImGui::SetCursorScreenPos(row_pos);
                     if (ImGui::InvisibleButton("##row", {right_edge - square * 2.f - 12.f - style.WindowPadding.x, row_height})) {
@@ -1070,64 +1209,9 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                 }
                 if (result_count) {
                     region_map = search_results[selected_result]->map_id;
-                    ImGui::TextColored(Lite::muted, "Flèches pour choisir · Entrée pour partir · l'étoile ajoute aux favoris");
+                    ImGui::TextColored(Lite::muted, "Entrée pour partir · flèches pour choisir");
                 }
             }
-
-            ImGui::Dummy({0.f, 4.f});
-            const auto band_top = ImGui::GetCursorScreenPos().y;
-            const auto window_x = ImGui::GetWindowPos().x;
-            ImGui::GetWindowDrawList()->AddLine({window_x + 2.f, band_top}, {window_x + width - 2.f, band_top}, IM_COL32(110, 83, 40, 255));
-            ImGui::Dummy({0.f, 4.f});
-            const auto label_width = std::max(ImGui::CalcTextSize("DISTRICT").x, ImGui::CalcTextSize("RÉGION").x) + 14.f * scale;
-            const auto chip_spacing = 5.f * scale;
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(Lite::muted, "DISTRICT");
-            ImGui::SameLine(label_width);
-            for (const auto& choice : main_districts) {
-                if (Chip(choice.label, choice.flag ? Lite::Image("flags", choice.flag) : nullptr, choice.flag ? nullptr : ICON_FA_GLOBE, district == choice.district)) {
-                    district = choice.district;
-                    district_number = 0;
-                }
-                ImGui::SameLine(0.f, chip_spacing);
-            }
-            const auto other = std::ranges::find(other_districts, district, &DistrictChoice::district);
-            const auto other_selected = other != std::end(other_districts);
-            const auto other_label = other_selected ? std::format("{} " ICON_FA_CARET_DOWN, other->label) : std::string("Autres " ICON_FA_CARET_DOWN);
-            if (Chip(other_label.c_str(), other_selected ? Lite::Image("flags", other->flag) : nullptr, nullptr, other_selected)) {
-                ImGui::OpenPopup("other_districts");
-            }
-            if (ImGui::BeginPopup("other_districts")) {
-                for (const auto& choice : other_districts) {
-                    if (Chip(choice.label, Lite::Image("flags", choice.flag), nullptr, district == choice.district)) {
-                        district = choice.district;
-                        district_number = 0;
-                        ImGui::CloseCurrentPopup();
-                    }
-                }
-                ImGui::EndPopup();
-            }
-
-            const auto region = district == GW::Constants::District::Current ? GW::Map::GetRegion() : GW::Map::RegionFromDistrict(district);
-            const auto language = district == GW::Constants::District::Current ? GW::Map::GetLanguage() : GW::Map::LanguageFromDistrict(district);
-            const auto known = known_region_counts.find({static_cast<uint32_t>(region_map), static_cast<uint32_t>(region), static_cast<uint32_t>(language)});
-            const auto region_count = known != known_region_counts.end() ? known->second : 0;
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(Lite::muted, "RÉGION");
-            ImGui::SameLine(label_width);
-            if (Chip("Auto", nullptr, nullptr, district_number == 0)) {
-                district_number = 0;
-            }
-            for (int number = 1; number <= region_count; number++) {
-                ImGui::SameLine(0.f, chip_spacing);
-                const auto label = std::to_string(number);
-                if (Chip(label.c_str(), nullptr, nullptr, district_number == static_cast<uint32_t>(number))) {
-                    district_number = static_cast<uint32_t>(number);
-                }
-            }
-            ImGui::SameLine(0.f, chip_spacing * 2.f);
-            ImGui::TextColored(Lite::muted, "%s", region_count ? "vues ici la dernière fois" : "les numéros apparaissent quand on les connaît");
-            ImGui::Dummy({0.f, 2.f});
         }
         if (pending_map_travel.map_id != GW::Constants::MapID::None && IsValidOutpost(pending_map_travel.map_id)) {
             const auto abort_str = std::format("Arrêter de réessayer le voyage vers {}", GetMapName(pending_map_travel.map_id));
@@ -1135,7 +1219,87 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                 pending_map_travel.map_id = GW::Constants::MapID::None;
             }
         }
-        Lite::EndPanelFrame(header_bottom);
+        ImGui::Dummy({0.f, 4.f * scale});
+
+        if (!pre_searing) {
+            ImGui::SetNextWindowPos(district_menu_pos, ImGuiCond_Always);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.04f, 0.03f, 0.02f, 0.9f));
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 8.f * scale});
+            if (ImGui::BeginPopup("district_menu")) {
+                static bool show_other_districts = false;
+                const auto menu_width = 250.f * scale;
+                const auto inset = 12.f * scale;
+                ImGui::SetCursorPosX(inset);
+                ImGui::TextColored(Lite::muted, "DISTRICT");
+                auto pick = [&](const DistrictChoice& choice) {
+                    if (DistrictRow(choice, district == choice.district, menu_width)) {
+                        district = choice.district;
+                        district_number = 0;
+                    }
+                };
+                for (const auto& choice : main_districts) {
+                    pick(choice);
+                }
+                const auto other_selected = std::ranges::any_of(other_districts, [this](const DistrictChoice& choice) { return choice.district == district; });
+                const auto expanded = show_other_districts || other_selected;
+                ImGui::SetCursorPosX(inset);
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
+                if (ImGui::Button(expanded ? "Autres langues " ICON_FA_CARET_UP : "Autres langues " ICON_FA_CARET_RIGHT)) {
+                    show_other_districts = !show_other_districts;
+                }
+                ImGui::PopStyleColor();
+                if (expanded) {
+                    for (const auto& choice : other_districts) {
+                        pick(choice);
+                    }
+                }
+                ImGui::Dummy({0.f, 2.f});
+                const auto divider_y = ImGui::GetCursorScreenPos().y;
+                const auto menu_x = ImGui::GetWindowPos().x;
+                Lite::GradientRect(ImGui::GetWindowDrawList(), {menu_x + inset, divider_y}, {menu_x + menu_width - inset, divider_y + 1.f}, {{0.f, 0}, {0.5f, 255}, {1.f, 0}}, IM_COL32(233, 205, 132, 0), true);
+                ImGui::Dummy({0.f, 6.f * scale});
+                const auto region = district == GW::Constants::District::Current ? GW::Map::GetRegion() : GW::Map::RegionFromDistrict(district);
+                const auto language = district == GW::Constants::District::Current ? GW::Map::GetLanguage() : GW::Map::LanguageFromDistrict(district);
+                const auto known = known_region_counts.find({static_cast<uint32_t>(region_map), static_cast<uint32_t>(region), static_cast<uint32_t>(language)});
+                const auto region_count = known != known_region_counts.end() ? known->second : 0;
+                ImGui::SetCursorPosX(inset);
+                ImGui::TextColored(Lite::muted, "RÉGION");
+                ImGui::SetCursorPosX(inset);
+                if (RoundChip("Auto", district_number == 0)) {
+                    district_number = 0;
+                }
+                for (int number = 1; number <= region_count; number++) {
+                    ImGui::SameLine(0.f, 6.f * scale);
+                    const auto label = std::to_string(number);
+                    if (RoundChip(label.c_str(), district_number == static_cast<uint32_t>(number))) {
+                        district_number = static_cast<uint32_t>(number);
+                    }
+                }
+                if (!region_count) {
+                    ImGui::SetCursorPosX(inset);
+                    ImGui::PushTextWrapPos(menu_width - inset);
+                    ImGui::TextColored(Lite::muted, "Les numéros apparaissent une fois le lieu visité.");
+                    ImGui::PopTextWrapPos();
+                }
+                ImGui::Dummy({menu_width, 2.f});
+                ImGui::EndPopup();
+            }
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor();
+        }
+
+        draw_list->ChannelsSetCurrent(0);
+        draw_list->PushClipRectFullScreen();
+        const auto window_end = ImVec2(window_pos.x + width, window_pos.y + ImGui::GetWindowHeight());
+        const auto black = IM_COL32(10, 8, 6, 0);
+        Lite::GradientRect(draw_list, window_pos, {window_end.x, header_bottom}, {{0.f, 0}, {0.18f, 178}, {0.82f, 178}, {1.f, 0}}, black, true);
+        Lite::GradientRect(draw_list, {window_pos.x, header_bottom - 1.f}, {window_end.x, header_bottom}, {{0.f, 0}, {0.2f, 255}, {0.8f, 255}, {1.f, 0}}, IM_COL32(217, 179, 106, 0), true);
+        if (window_end.y > header_bottom + 1.f) {
+            Lite::GradientRect(draw_list, {window_pos.x, header_bottom}, window_end, {{0.f, 204}, {0.85f, 168}, {1.f, 77}}, black, false);
+        }
+        draw_list->PopClipRect();
+        draw_list->ChannelsMerge();
     }
     ImGui::End();
     Lite::PopPanelStyle();

@@ -21,6 +21,11 @@ namespace Lite {
     std::string LettersKey(const std::wstring& english_name);
     IDirect3DTexture9** ItemImage(const std::wstring& english_name);
     void DrawImage(IDirect3DTexture9** texture, float size);
+    void GradientRect(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, std::initializer_list<std::pair<float, int>> alpha_stops, ImU32 color, bool horizontal);
+    void EndVeilFrame(std::initializer_list<std::pair<float, int>> alpha_stops);
+    bool GameSquareButton(const char* id, const char* icon, bool red, float size);
+    bool GhostSquareButton(const char* id, const char* icon, float size);
+    void ShadowText(ImDrawList* draw_list, const ImVec2& pos, ImU32 color, const char* text, const char* text_end = nullptr);
 }
 
 class QuickBarWidget : public ToolboxWidget {

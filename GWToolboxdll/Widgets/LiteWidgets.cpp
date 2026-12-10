@@ -72,11 +72,91 @@ namespace Lite {
         const auto left = ImGui::GetWindowPos().x + 12.f;
         const auto right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 12.f;
         const auto middle = (left + right) / 2.f;
-        const auto clear = IM_COL32(168, 128, 63, 0);
-        const auto bronze = IM_COL32(168, 128, 63, 255);
-        draw_list->AddRectFilledMultiColor({left, pos.y}, {middle, pos.y + 1.f}, clear, bronze, bronze, clear);
-        draw_list->AddRectFilledMultiColor({middle, pos.y}, {right, pos.y + 1.f}, bronze, clear, clear, bronze);
+        const auto clear = IM_COL32(233, 205, 132, 0);
+        const auto bright = IM_COL32(233, 205, 132, 255);
+        draw_list->AddRectFilledMultiColor({left, pos.y}, {middle, pos.y + 1.f}, clear, bright, bright, clear);
+        draw_list->AddRectFilledMultiColor({middle, pos.y}, {right, pos.y + 1.f}, bright, clear, clear, bright);
         ImGui::Dummy({0.f, 1.f});
+    }
+
+    void GradientRect(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, const std::initializer_list<std::pair<float, int>> alpha_stops, const ImU32 color, const bool horizontal)
+    {
+        const auto with_alpha = [color](const int alpha) {
+            return (color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(std::clamp(alpha, 0, 255)) << IM_COL32_A_SHIFT);
+        };
+        const std::pair<float, int>* previous = nullptr;
+        for (const auto& stop : alpha_stops) {
+            if (previous) {
+                const auto from = with_alpha(previous->second);
+                const auto to = with_alpha(stop.second);
+                if (horizontal) {
+                    const ImVec2 start = {min.x + (max.x - min.x) * previous->first, min.y};
+                    const ImVec2 end = {min.x + (max.x - min.x) * stop.first, max.y};
+                    draw_list->AddRectFilledMultiColor(start, end, from, to, to, from);
+                }
+                else {
+                    const ImVec2 start = {min.x, min.y + (max.y - min.y) * previous->first};
+                    const ImVec2 end = {max.x, min.y + (max.y - min.y) * stop.first};
+                    draw_list->AddRectFilledMultiColor(start, end, from, from, to, to);
+                }
+            }
+            previous = &stop;
+        }
+    }
+
+    void EndVeilFrame(const std::initializer_list<std::pair<float, int>> alpha_stops)
+    {
+        const auto draw_list = ImGui::GetWindowDrawList();
+        draw_list->ChannelsSetCurrent(0);
+        draw_list->PushClipRectFullScreen();
+        const auto min = ImGui::GetWindowPos();
+        const auto max = ImVec2(min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight());
+        GradientRect(draw_list, min, max, alpha_stops, IM_COL32(10, 8, 6, 0), true);
+        draw_list->PopClipRect();
+        draw_list->ChannelsMerge();
+    }
+
+    bool GameSquareButton(const char* id, const char* icon, const bool red, const float size)
+    {
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + size, pos.y + size);
+        const auto clicked = ImGui::InvisibleButton(id, {size, size});
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto top = red ? IM_COL32(184, 64, 42, 255) : IM_COL32(90, 74, 51, 255);
+        const auto bottom = red ? IM_COL32(122, 32, 20, 255) : IM_COL32(44, 35, 24, 255);
+        draw_list->AddRectFilled({pos.x + 1.f, pos.y + 2.f}, {end.x + 1.f, end.y + 2.f}, IM_COL32(0, 0, 0, 120), 3.f);
+        draw_list->AddRectFilledMultiColor(pos, end, top, top, bottom, bottom);
+        if (ImGui::IsItemActive()) {
+            draw_list->AddRectFilled(pos, end, IM_COL32(0, 0, 0, 60));
+        }
+        else if (ImGui::IsItemHovered()) {
+            draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 30));
+        }
+        draw_list->AddLine({pos.x + 1.f, pos.y + 1.f}, {end.x - 1.f, pos.y + 1.f}, IM_COL32(255, 220, 180, 64));
+        draw_list->AddRect(pos, end, red ? IM_COL32(217, 179, 106, 255) : IM_COL32(140, 110, 60, 255), 3.f);
+        const auto icon_size = ImGui::CalcTextSize(icon);
+        draw_list->AddText({pos.x + (size - icon_size.x) / 2.f, pos.y + (size - icon_size.y) / 2.f}, red ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 226, 189, 255), icon);
+        return clicked;
+    }
+
+    bool GhostSquareButton(const char* id, const char* icon, const float size)
+    {
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + size, pos.y + size);
+        const auto clicked = ImGui::InvisibleButton(id, {size, size});
+        const auto hovered = ImGui::IsItemHovered();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddRectFilled(pos, end, hovered ? IM_COL32(40, 33, 25, 200) : IM_COL32(0, 0, 0, 128), 2.f);
+        draw_list->AddRect(pos, end, hovered ? IM_COL32(233, 205, 132, 200) : IM_COL32(203, 191, 166, 115), 2.f);
+        const auto icon_size = ImGui::CalcTextSize(icon);
+        draw_list->AddText({pos.x + (size - icon_size.x) / 2.f, pos.y + (size - icon_size.y) / 2.f}, IM_COL32(232, 220, 194, 255), icon);
+        return clicked;
+    }
+
+    void ShadowText(ImDrawList* draw_list, const ImVec2& pos, const ImU32 color, const char* text, const char* text_end)
+    {
+        draw_list->AddText({pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 220), text, text_end);
+        draw_list->AddText(pos, color, text, text_end);
     }
 
     ImFont* TitleFont()
@@ -338,6 +418,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         const auto visibility = std::min(1.f - (1.f - appear) * (1.f - appear) * (1.f - appear), disappear);
         const auto slide = (1.f - visibility) * 40.f * toast_scale;
         PushPanelStyle();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {14.f * toast_scale, 10.f * toast_scale});
         ImGui::SetNextWindowPos({io.DisplaySize.x - 24.f * toast_scale + slide, io.DisplaySize.y - 230.f * toast_scale}, ImGuiCond_Always, {1.f, 1.f});
         ImGui::SetNextWindowSize({320.f * toast_scale, 0.f}, ImGuiCond_Always);
         constexpr auto toast_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
@@ -354,21 +435,24 @@ void TodayWidget::Draw(IDirect3DDevice9*)
             ImGui::TextUnformatted(item_name.data(), item_name.data() + item_name.size());
             const size_t per_trade = toast_item->quantity;
             const auto trades = per_trade ? toast_quantity / per_trade : 0;
-            const auto stock_line = trades ? std::format("{} en stock · {} échange{} prêt{} ({} par échange)", toast_quantity, trades, trades > 1 ? "s" : "", trades > 1 ? "s" : "", per_trade)
+            const auto stock_line = trades ? std::format("{} en stock · {} échange{} prêt{}", toast_quantity, trades, trades > 1 ? "s" : "", trades > 1 ? "s" : "")
                                            : std::format("{} en stock · encore {} pour un échange", toast_quantity, per_trade - toast_quantity);
             ImGui::TextColored(muted, "%s", stock_line.c_str());
             ImGui::EndGroup();
+            const auto draw_list = ImGui::GetWindowDrawList();
             const auto window_pos = ImGui::GetWindowPos();
-            const auto window_size = ImGui::GetWindowSize();
+            const auto window_end = ImVec2(window_pos.x + ImGui::GetWindowWidth(), window_pos.y + ImGui::GetWindowHeight());
             const auto remaining = std::max(0.f, 1.f - toast_age / 6000.f);
-            ImGui::GetWindowDrawList()->AddRectFilled({window_pos.x + 2.f, window_pos.y + window_size.y - 5.f}, {window_pos.x + 2.f + (window_size.x - 4.f) * remaining, window_pos.y + window_size.y - 2.f}, IM_COL32(217, 179, 106, 255));
-            EndPanelFrame();
-            for (auto& vertex : ImGui::GetWindowDrawList()->VtxBuffer) {
+            const auto line_start = window_end.x - (window_end.x - window_pos.x) * remaining;
+            EndVeilFrame({{0.f, 0}, {0.3f, 184}, {1.f, 184}});
+            GradientRect(draw_list, {line_start, window_end.y - 2.f}, window_end, {{0.f, 0}, {0.3f, 230}, {1.f, 255}}, IM_COL32(233, 205, 132, 0), true);
+            for (auto& vertex : draw_list->VtxBuffer) {
                 const auto alpha = static_cast<float>((vertex.col >> IM_COL32_A_SHIFT) & 0xFF) * visibility;
                 vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha) << IM_COL32_A_SHIFT);
             }
         }
         ImGui::End();
+        ImGui::PopStyleVar();
         PopPanelStyle();
     }
     if (!visible) {
@@ -376,14 +460,17 @@ void TodayWidget::Draw(IDirect3DDevice9*)
     }
     PushPanelStyle();
     const auto scale = ImGui::FontScale();
-    const auto width = 390.f * scale;
+    const auto width = 360.f * scale;
     ImGui::SetNextWindowPos({20.f, 300.f}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize({width, 0.f}, ImGuiCond_Always);
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize) & ~ImGuiWindowFlags_NoMove)) {
         BeginPanelFrame();
         const auto& style = ImGui::GetStyle();
         const auto square = ImGui::GetFrameHeight();
+        const auto ghost = square - 4.f * scale;
         const auto right_edge = width - style.WindowPadding.x;
+        const auto window_x = ImGui::GetWindowPos().x;
+        const auto draw_list = ImGui::GetWindowDrawList();
         const auto mission = DailyQuests::GetZaishenMission();
         const auto hours_left = std::max<time_t>(0, mission.next_rollover - time(nullptr)) / 3600;
         DrawImage(Image("items", "goldzaishencoin.png"), square);
@@ -392,34 +479,30 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         GoldTitle("Aujourd'hui");
         ImGui::SameLine();
         ImGui::TextColored(muted, "rotation dans %d h", static_cast<int>(hours_left));
-        ImGui::SameLine(right_edge - square * 2 - 2.f);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, style.FramePadding.y});
-        if (ImGui::Button(collapsed ? ICON_FA_CHEVRON_DOWN "##fold" : ICON_FA_CHEVRON_UP "##fold", {square, square})) {
+        ImGui::SameLine(right_edge - ghost * 2.f - 3.f * scale);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - ghost) / 2.f);
+        if (GhostSquareButton("##fold", collapsed ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_UP, ghost)) {
             collapsed = !collapsed;
         }
         Tooltip(collapsed ? "Déplier" : "Replier");
-        ImGui::SameLine(0.f, 2.f);
-        if (ImGui::Button(ICON_FA_TIMES "##close", {square, square})) {
+        ImGui::SameLine(0.f, 3.f * scale);
+        if (GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
             visible = false;
         }
-        Tooltip("Masquer (la barre rapide le réaffiche)");
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
-        const auto header_bottom = collapsed ? 0.f : ImGui::GetCursorScreenPos().y - style.ItemSpacing.y * 0.5f;
+        Tooltip("Fermer (le bouton Aujourd'hui de la barre rapide le rouvre)");
         if (!collapsed) {
             ImGui::Dummy({0.f, 2.f});
-            const auto row_inset = 6.f * scale;
-            ImGui::Indent(row_inset);
+            GoldDivider();
+            ImGui::Dummy({0.f, 2.f});
             const std::pair<const char*, DailyQuests::DailyQuestResult> rows[] = {
-                {"Mission", mission},
-                {"Prime", DailyQuests::GetZaishenBounty()},
-                {"Combat", DailyQuests::GetZaishenCombat()},
-                {"Vanquish", DailyQuests::GetZaishenVanquish()},
+                {"MISSION", mission},
+                {"PRIME", DailyQuests::GetZaishenBounty()},
+                {"COMBAT", DailyQuests::GetZaishenCombat()},
+                {"VANQUISH", DailyQuests::GetZaishenVanquish()},
             };
-            const auto label_width = row_inset + 72.f * scale;
-            const auto buttons_x = right_edge - square * 2 - 4.f;
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, style.FramePadding.y});
+            const auto label_width = 76.f * scale;
+            const auto button_size = square - 2.f * scale;
+            const auto buttons_x = right_edge - button_size * 2.f - 4.f * scale;
             for (const auto& [label, result] : rows) {
                 const auto quest = result.quest;
                 if (!quest) {
@@ -429,35 +512,46 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(muted, "%s", label);
                 ImGui::SameLine(label_width);
-                ImGui::PushTextWrapPos(buttons_x - 4.f);
+                const auto name_pos = ImGui::GetCursorScreenPos();
+                ImGui::PushClipRect(name_pos, {window_x + buttons_x - 6.f * scale, name_pos.y + square}, true);
+                ImGui::AlignTextToFramePadding();
                 ImGui::TextUnformatted(quest->GetQuestName());
-                ImGui::PopTextWrapPos();
+                ImGui::PopClipRect();
                 Tooltip(quest->GetMapName());
                 ImGui::SameLine(buttons_x);
-                if (ImGui::Button(ICON_FA_FLAG "##take", {square, square})) {
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - button_size) / 2.f);
+                if (GameSquareButton("##take", ICON_FA_FLAG, false, button_size)) {
                     TravelWindow::Instance().Travel(quest->GetQuestGiverOutpost());
                 }
                 Tooltip("Aller prendre la quête");
-                ImGui::SameLine(0.f, 4.f);
-                PushActionButtonStyle();
-                if (ImGui::Button(ICON_FA_ARROW_RIGHT "##go", {square, square})) {
+                ImGui::SameLine(0.f, 4.f * scale);
+                if (GameSquareButton("##go", ICON_FA_ARROW_RIGHT, true, button_size)) {
                     TravelWindow::Instance().TravelNearest(quest->map_id);
                 }
-                PopActionButtonStyle();
                 Tooltip("Y aller (avant-poste le plus proche)");
                 ImGui::PopID();
             }
-            ImGui::PopStyleVar();
 
+            ImGui::Dummy({0.f, 2.f});
             GoldDivider();
+            ImGui::Dummy({0.f, 4.f});
             const auto nicholas_now = DailyQuests::GetNicholasTheTraveller();
             const auto nicholas = static_cast<DailyQuests::NicholasCycleData*>(nicholas_now.quest);
             if (nicholas) {
-                const auto icon_size = 44.f * scale;
-                DrawImage(ItemImage(nicholas->GetWikiName()), icon_size);
-                ImGui::SameLine();
+                const auto slot_size = 44.f * scale;
+                const auto slot_pos = ImGui::GetCursorScreenPos();
+                const auto slot_end = ImVec2(slot_pos.x + slot_size, slot_pos.y + slot_size);
+                draw_list->AddRectFilled(slot_pos, slot_end, IM_COL32(0, 0, 0, 115), 3.f);
+                draw_list->AddRect(slot_pos, slot_end, IM_COL32(110, 83, 40, 255), 3.f);
+                const auto item_texture = ItemImage(nicholas->GetWikiName());
+                if (item_texture && *item_texture) {
+                    const auto inset = 6.f * scale;
+                    draw_list->AddImage(*item_texture, {slot_pos.x + inset, slot_pos.y + inset}, {slot_end.x - inset, slot_end.y - inset});
+                }
+                ImGui::Dummy({slot_size, slot_size});
+                ImGui::SameLine(0.f, 10.f * scale);
                 ImGui::BeginGroup();
-                GoldTitle("Nicholas, cette semaine");
+                ImGui::TextColored(muted, "NICHOLAS, CETTE SEMAINE");
                 ImGui::TextUnformatted(nicholas->GetQuestName());
                 if (const auto collected = nicholas->GetCollectedQuantity()) {
                     ImGui::TextColored(muted, "%s · %u en stock", nicholas->GetMapName(), static_cast<unsigned>(collected));
@@ -466,45 +560,49 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     ImGui::TextColored(muted, "%s", nicholas->GetMapName());
                 }
                 ImGui::EndGroup();
-                const auto farm_width = 80.f * scale;
+                const auto farm_label = "Farmer " ICON_FA_ARROW_RIGHT;
+                const auto farm_width = ImGui::CalcTextSize(farm_label).x + 20.f * scale;
                 ImGui::SameLine(right_edge - farm_width);
+                ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, slot_pos.y + (slot_size - square) / 2.f});
                 PushActionButtonStyle();
-                if (ImGui::Button("Farmer " ICON_FA_ARROW_RIGHT, {farm_width, 0.f})) {
+                if (ImGui::Button(farm_label, {farm_width, 0.f})) {
                     TravelWindow::Instance().TravelNearest(nicholas->map_id);
                 }
                 PopActionButtonStyle();
+                ImGui::SetCursorScreenPos({slot_pos.x, std::max(slot_end.y, ImGui::GetItemRectMax().y) + style.ItemSpacing.y});
+                ImGui::Dummy({0.f, 0.f});
 
                 constexpr time_t week = 7 * 24 * 3600;
                 const auto next_week = DailyQuests::GetNicholasTheTraveller(time(nullptr) + week);
                 if (const auto next_item = static_cast<DailyQuests::NicholasCycleData*>(next_week.quest)) {
-                    const auto line_y = ImGui::GetCursorScreenPos().y + 1.f;
-                    const auto window_x = ImGui::GetWindowPos().x;
-                    ImGui::GetWindowDrawList()->AddLine({window_x + 2.f, line_y}, {window_x + width - 2.f, line_y}, IM_COL32(140, 110, 60, 90));
-                    ImGui::Dummy({0.f, 3.f});
-                    const auto row_start = ImGui::GetCursorScreenPos();
+                    ImGui::Dummy({0.f, 4.f * scale});
+                    const auto pill_pos = ImGui::GetCursorScreenPos();
+                    const auto pill_size = ImVec2(right_edge - ImGui::GetCursorPosX(), square);
+                    const auto pill_end = ImVec2(pill_pos.x + pill_size.x, pill_pos.y + pill_size.y);
+                    ImGui::InvisibleButton("##next_weeks", pill_size);
+                    const auto hovered = ImGui::IsItemHovered();
+                    draw_list->AddRectFilled(pill_pos, pill_end, hovered ? IM_COL32(184, 135, 62, 56) : IM_COL32(0, 0, 0, 102), 3.f);
+                    draw_list->AddRect(pill_pos, pill_end, hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 128, 63, 153), 3.f);
+                    const auto pad = 8.f * scale;
+                    const auto text_y = pill_pos.y + (square - ImGui::GetTextLineHeight()) / 2.f;
+                    auto x = pill_pos.x + pad;
+                    draw_list->AddText({x, text_y}, IM_COL32(203, 191, 166, 255), "ENSUITE");
+                    x += ImGui::CalcTextSize("ENSUITE").x + pad;
                     const auto row_icon = ImGui::GetTextLineHeight() * 1.25f;
-                    const auto date = FormatMonday(nicholas_now.next_rollover);
-                    const auto date_width = ImGui::CalcTextSize(date.c_str()).x;
-                    const auto date_x = right_edge - row_inset - date_width;
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextColored(muted, "ENSUITE");
-                    ImGui::SameLine(label_width);
-                    DrawImage(ItemImage(next_item->GetWikiName()), row_icon);
-                    ImGui::SameLine();
-                    const auto with_map = std::format("{} · {}", next_item->GetQuestName(), next_item->GetMapName());
-                    const auto text_start = ImGui::GetCursorScreenPos();
-                    const auto text_end_x = ImGui::GetWindowPos().x + date_x - 10.f * scale;
-                    const auto text = ImGui::CalcTextSize(with_map.c_str()).x <= text_end_x - text_start.x ? with_map.c_str() : next_item->GetQuestName();
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::PushClipRect(text_start, {text_end_x, text_start.y + square}, true);
-                    ImGui::TextUnformatted(text);
-                    ImGui::PopClipRect();
-                    ImGui::SameLine(date_x);
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextColored(muted, "%s", date.c_str());
-                    if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(row_start, {window_x + width, ImGui::GetItemRectMax().y})) {
+                    const auto next_texture = ItemImage(next_item->GetWikiName());
+                    if (next_texture && *next_texture) {
+                        const auto icon_y = pill_pos.y + (square - row_icon) / 2.f;
+                        draw_list->AddImage(*next_texture, {x, icon_y}, {x + row_icon, icon_y + row_icon});
+                    }
+                    x += row_icon + pad * 0.75f;
+                    const auto more = "+3 semaines " ICON_FA_CHEVRON_RIGHT;
+                    const auto more_x = pill_end.x - pad - ImGui::CalcTextSize(more).x;
+                    draw_list->AddText({more_x, text_y}, IM_COL32(233, 205, 132, 255), more);
+                    const ImVec4 name_clip = {x, pill_pos.y, more_x - pad, pill_end.y};
+                    draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {x, text_y}, IM_COL32(241, 233, 216, 255), next_item->GetQuestName(), nullptr, 0.f, &name_clip);
+                    if (hovered) {
                         ImGui::BeginTooltip();
-                        GoldTitle("Nicholas, prochaines semaines");
+                        ImGui::TextColored(muted, "NICHOLAS, PROCHAINES SEMAINES");
                         for (int week_offset = 1; week_offset <= 3; week_offset++) {
                             const auto result = DailyQuests::GetNicholasTheTraveller(time(nullptr) + week * week_offset);
                             const auto item = static_cast<DailyQuests::NicholasCycleData*>(result.quest);
@@ -526,9 +624,8 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     }
                 }
             }
-            ImGui::Unindent(row_inset);
         }
-        EndPanelFrame(header_bottom);
+        EndVeilFrame({{0.f, 184}, {0.75f, 140}, {1.f, 0}});
     }
     ImGui::End();
     PopPanelStyle();

@@ -18,6 +18,7 @@
 #include <Modules/ToolboxSettings.h>
 #include <Utils/TextUtils.h>
 #include <Utils/ToolboxUtils.h>
+#include <Widgets/LiteWidgets.h>
 #include <Widgets/PartyDamage.h>
 
 #include <cmath>
@@ -694,10 +695,12 @@ void PartyDamage::Draw(IDirect3DDevice9*)
     else {
         window_x = party_health_bars_position.top_left.x - user_offset_x - width;
         if (window_x < 0 || settings.user_offset < 0) {
-            // Right placement
             window_x = party_health_bars_position.bottom_right.x + user_offset_x;
         }
     }
+
+    const auto lite_rows = settings.lite_style && settings.show_damage && !settings.overlay_party_window && !settings.show_healing;
+    const auto lite_on_left = window_x < party_health_bars_position.top_left.x;
 
     const float cond_h = settings.show_condition_dps ? ImGui::GetTextLineHeight() + 6.0f : 0.0f;
 
@@ -742,56 +745,85 @@ void PartyDamage::Draw(IDirect3DDevice9*)
 
             const ImVec2 damage_top_left = {window_x, health_bar_pos->top_left.y};
             const ImVec2 damage_bottom_right = {damage_top_left.x + width, health_bar_pos->bottom_right.y};
-            draw_list->AddRectFilled(damage_top_left, damage_bottom_right, settings.color_background);
-
-            const auto x = damage_top_left.x;
-
-            const float damage_float = static_cast<float>(entry->damage);
-            DrawGradientBar(draw_list, x, width, damage_top_left.y, damage_bottom_right.y, settings.bars_left, max > 0 ? damage_float / max : 0, damage_col_from, damage_col_to);
-
-            if (settings.show_damage && entry->recent_damage) {
-                DrawGradientBar(draw_list, x, width, damage_bottom_right.y - 6, damage_bottom_right.y, settings.bars_left, max_recent > 0 ? static_cast<float>(entry->recent_damage) / max_recent : 0, damage_recent_from, damage_recent_to);
+            if (lite_rows) {
+                const auto share = max > 0 ? static_cast<float>(entry->damage) / static_cast<float>(max) : 0.f;
+                if (share > 0.f) {
+                    const auto bar_left = health_bar_pos->top_left.x;
+                    const auto bar_width = health_bar_pos->bottom_right.x - bar_left;
+                    draw_list->PushClipRectFullScreen();
+                    Lite::GradientRect(draw_list, {bar_left, health_bar_pos->bottom_right.y - 2.f}, {bar_left + bar_width * share, health_bar_pos->bottom_right.y}, {{0.f, 140}, {1.f, 255}}, IM_COL32(233, 205, 132, 0), true);
+                    draw_list->PopClipRect();
+                }
+                const auto is_top_dealer = max > 0 && entry->damage == max;
+                const auto text_color = entry->damage == 0 ? IM_COL32(203, 191, 166, 140) : is_top_dealer ? IM_COL32(233, 205, 132, 255) : IM_COL32(232, 220, 194, 235);
+                if (entry->damage == 0) {
+                    snprintf(buffer, buffer_size, "%s", "-");
+                }
+                else if (settings.show_dps) {
+                    const auto dps = combat_time == 0 ? 0 : static_cast<uint32_t>(std::llround(static_cast<double>(entry->damage) * 1000.0 / static_cast<double>(combat_time)));
+                    snprintf(buffer, buffer_size, "%u/s", dps);
+                }
+                else {
+                    snprintf(buffer, buffer_size, "%.0f%%", GetPercentageOfTotal(entry->damage));
+                }
+                const auto text_width = ImGui::CalcTextSize(buffer).x;
+                const auto row_height = damage_bottom_right.y - damage_top_left.y;
+                const auto text_y = damage_top_left.y + (row_height - ImGui::GetTextLineHeight()) / 2;
+                const auto gap = 6.f;
+                const auto text_x = lite_on_left ? damage_bottom_right.x - text_width - gap : damage_top_left.x + gap;
+                Lite::ShadowText(draw_list, {text_x, text_y}, text_color, buffer);
             }
+            else {
+                draw_list->AddRectFilled(damage_top_left, damage_bottom_right, settings.color_background);
 
-            if (settings.show_healing && entry->recent_healing) {
-                DrawGradientBar(draw_list, x, width, damage_top_left.y, damage_top_left.y + 6, settings.bars_left, max_recent_healing > 0 ? static_cast<float>(entry->recent_healing) / max_recent_healing : 0, healing_from, healing_to);
-            }
+                const auto x = damage_top_left.x;
 
-            const auto row_height = damage_bottom_right.y - damage_top_left.y;
-            const auto text_height = ImGui::GetTextLineHeight();
-            const auto text_y = damage_top_left.y + (row_height - text_height) / 2;
+                const float damage_float = static_cast<float>(entry->damage);
+                DrawGradientBar(draw_list, x, width, damage_top_left.y, damage_bottom_right.y, settings.bars_left, max > 0 ? damage_float / max : 0, damage_col_from, damage_col_to);
 
-            if (settings.show_damage && entry->damage > 0) {
-                FormatValueString(buffer, buffer_size, damage_float);
-                draw_list->AddText(ImVec2(x + ImGui::GetStyle().ItemSpacing.x, text_y), IM_COL32(255, 255, 255, 255), buffer);
+                if (settings.show_damage && entry->recent_damage) {
+                    DrawGradientBar(draw_list, x, width, damage_bottom_right.y - 6, damage_bottom_right.y, settings.bars_left, max_recent > 0 ? static_cast<float>(entry->recent_damage) / max_recent : 0, damage_recent_from, damage_recent_to);
+                }
 
-                if (!settings.show_healing) {
-                    const float perc_of_total = GetPercentageOfTotal(entry->damage);
-                    snprintf(buffer, buffer_size, "%.1f %%", perc_of_total);
-                    draw_list->AddText(ImVec2(x + width / 2, text_y), IM_COL32(255, 255, 255, 255), buffer);
+                if (settings.show_healing && entry->recent_healing) {
+                    DrawGradientBar(draw_list, x, width, damage_top_left.y, damage_top_left.y + 6, settings.bars_left, max_recent_healing > 0 ? static_cast<float>(entry->recent_healing) / max_recent_healing : 0, healing_from, healing_to);
+                }
+
+                const auto row_height = damage_bottom_right.y - damage_top_left.y;
+                const auto text_height = ImGui::GetTextLineHeight();
+                const auto text_y = damage_top_left.y + (row_height - text_height) / 2;
+
+                if (settings.show_damage && entry->damage > 0) {
+                    FormatValueString(buffer, buffer_size, damage_float);
+                    draw_list->AddText(ImVec2(x + ImGui::GetStyle().ItemSpacing.x, text_y), IM_COL32(255, 255, 255, 255), buffer);
+
+                    if (!settings.show_healing) {
+                        const float perc_of_total = GetPercentageOfTotal(entry->damage);
+                        snprintf(buffer, buffer_size, "%.1f %%", perc_of_total);
+                        draw_list->AddText(ImVec2(x + width / 2, text_y), IM_COL32(255, 255, 255, 255), buffer);
+                    }
+                }
+
+                if (settings.show_dps && settings.show_damage && entry->damage > 0) {
+                    const uint32_t dps = combat_time == 0 ? 0 : static_cast<uint32_t>(std::llround(static_cast<double>(entry->damage) * 1000.0 / static_cast<double>(combat_time)));
+                    snprintf(buffer, buffer_size, "%d/s", dps);
+                    const float dps_text_x = x + width * 0.75f;
+                    draw_list->AddText(ImVec2(dps_text_x, text_y), IM_COL32(255, 255, 255, 255), buffer);
+                }
+
+                if (settings.show_healing && entry->healing > 0) {
+                    FormatValueString(buffer, buffer_size, static_cast<float>(entry->healing));
+
+                    const float heal_text_x = settings.show_damage ? x + width / 2 : x + ImGui::GetStyle().ItemSpacing.x;
+                    draw_list->AddText(ImVec2(heal_text_x, text_y), settings.color_healing, buffer);
+
+                    if (!settings.show_damage) {
+                        const float perc_of_total_heal = GetPercentageOfTotalHealing(entry->healing);
+                        snprintf(buffer, buffer_size, "%.1f %%", perc_of_total_heal);
+                        draw_list->AddText(ImVec2(x + width / 2, text_y), settings.color_healing, buffer);
+                    }
                 }
             }
-
-            if (settings.show_dps && settings.show_damage && entry->damage > 0) {
-                const uint32_t dps = combat_time == 0 ? 0 : static_cast<uint32_t>(std::llround(static_cast<double>(entry->damage) * 1000.0 / static_cast<double>(combat_time)));
-                snprintf(buffer, buffer_size, "%d/s", dps);
-                const float dps_text_x = x + width * 0.75f;
-                draw_list->AddText(ImVec2(dps_text_x, text_y), IM_COL32(255, 255, 255, 255), buffer);
-            }
-
-            if (settings.show_healing && entry->healing > 0) {
-                FormatValueString(buffer, buffer_size, static_cast<float>(entry->healing));
-
-                const float heal_text_x = settings.show_damage ? x + width / 2 : x + ImGui::GetStyle().ItemSpacing.x;
-                draw_list->AddText(ImVec2(heal_text_x, text_y), settings.color_healing, buffer);
-
-                if (!settings.show_damage) {
-                    const float perc_of_total_heal = GetPercentageOfTotalHealing(entry->healing);
-                    snprintf(buffer, buffer_size, "%.1f %%", perc_of_total_heal);
-                    draw_list->AddText(ImVec2(x + width / 2, text_y), settings.color_healing, buffer);
-                }
-            }
-
 
             if (settings.print_by_click && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsMouseInRect(damage_top_left, damage_bottom_right) && ImGui::IsKeyDown(ImGuiKey_LeftCtrl)) {
                 WriteDamageOf(this_agent_party_index, this_agent_party_index + 1);
@@ -889,6 +921,8 @@ void PartyDamage::DrawSettingsInternal()
     ImGui::Checkbox("Show DPS", &settings.show_dps);
     ImGui::NextSpacedElement();
     ImGui::Checkbox("Show Condition DPS", &settings.show_condition_dps);
+    ImGui::NextSpacedElement();
+    ImGui::CheckboxWithHelp("Lite style", &settings.lite_style, "Percent beside the party window and a gold line under each health bar.\nNot used on top of health bars or with healing shown.");
 
     ImGui::StartSpacedElements(292.f);
     ImGui::NextSpacedElement();
