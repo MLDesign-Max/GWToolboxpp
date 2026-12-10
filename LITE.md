@@ -84,11 +84,12 @@ Pour chaque étape : 1) maquette ou ajustement sur le canevas, validée par Maxi
 
 Fait : finitions des widgets, Voyager façon recherche, Vanquish, alerte Nicholas, sans cadre, barre rapide.
 
-Maquettes proposées le 10 décembre (ligne du bas du canevas), en attente du choix de Maxime :
-1. **Coffre** : recherche (résultats groupés coffre / personnages) et **prêt pour Nicholas** (6 semaines, stock comparé à la demande, Farmer). S'appuie sur `AccountInventoryWindow` et `DailyQuests`.
-2. **Changer de personnage** : menu sans cadre sous la barre rapide, en liste ou en cartes avec l'image du lieu. S'appuie sur `RerollWindow`.
-3. **Réglages regroupés** : une fenêtre, onglets à gauche ou en haut (Raccourcis, Filtre du chat, Minicarte, Widgets, Avancé), recherche de réglage.
-4. **Armurerie restylée** : panneau à droite ou bandeau sous le personnage, aperçu en jeu, teintures.
+Validé le 11 décembre (rangée y=6960 du canevas) et codé sur la branche :
+1. **Coffre** : le bouton ouvre seulement la fenêtre du coffre (déjà le cas en 8.34.14). Pas de panneau de recherche.
+2. **Changer de personnage en cartes** : contour 1 px dessiné à l'intérieur, doré pour le perso actuel, image du lieu en fondu à droite (`TravelWindow::PlaceImage`, `Lite::FadedImage`). Un clic sur une carte joue le personnage.
+3. **Prêt pour Nicholas** : compté sur les 5 cadeaux de la semaine (5 points dorés, `stock / quantité × 5`). « ✓ 5 / 5 » seulement quand les 5 sont couverts, sinon « manque N ». Même règle dans l'alerte. Le stock vient de l'inventaire et du coffre (`InventoryManager::CountItemsByName`).
+4. **Armurerie** : une ligne par pièce (icône recolorée par le jeu, nom, 4 emplacements de teinture), palette des 12 teintures en popup, clic droit pour vider, « Même teinture partout », bandeau des armures (tenue complète d'un clic), « Revenir à mon armure ». Pas de « = résultat » : le jeu mélange les teintures lui-même.
+5. **Réglages à gauche** : validé (Raccourcis, Filtre du chat, Minicarte sur 2 colonnes avec aperçu des cercles, Widgets avec cadenas, Avancé). Reste à coder.
 
 Ensuite : **La semaine** (calendrier des Zaishen et du bonus hebdomadaire, optionnel), puis **Entretien** (mises à jour officielles, nettoyage).
 
