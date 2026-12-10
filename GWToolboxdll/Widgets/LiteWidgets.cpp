@@ -331,8 +331,13 @@ void TodayWidget::Draw(IDirect3DDevice9*)
     if (toast_item) {
         const auto toast_scale = ImGui::FontScale();
         const auto& io = ImGui::GetIO();
+        const auto toast_age = static_cast<float>(TIMER_DIFF(toast_started));
+        const auto appear = std::clamp(toast_age / 250.f, 0.f, 1.f);
+        const auto disappear = std::clamp((6000.f - toast_age) / 300.f, 0.f, 1.f);
+        const auto visibility = std::min(1.f - (1.f - appear) * (1.f - appear) * (1.f - appear), disappear);
+        const auto slide = (1.f - visibility) * 40.f * toast_scale;
         PushPanelStyle();
-        ImGui::SetNextWindowPos({io.DisplaySize.x - 24.f * toast_scale, io.DisplaySize.y - 230.f * toast_scale}, ImGuiCond_Always, {1.f, 1.f});
+        ImGui::SetNextWindowPos({io.DisplaySize.x - 24.f * toast_scale + slide, io.DisplaySize.y - 230.f * toast_scale}, ImGuiCond_Always, {1.f, 1.f});
         ImGui::SetNextWindowSize({320.f * toast_scale, 0.f}, ImGuiCond_Always);
         constexpr auto toast_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
         if (ImGui::Begin("##nicholas_pickup", nullptr, toast_flags)) {
@@ -354,9 +359,13 @@ void TodayWidget::Draw(IDirect3DDevice9*)
             ImGui::EndGroup();
             const auto window_pos = ImGui::GetWindowPos();
             const auto window_size = ImGui::GetWindowSize();
-            const auto remaining = 1.f - static_cast<float>(TIMER_DIFF(toast_started)) / 6000.f;
+            const auto remaining = std::max(0.f, 1.f - toast_age / 6000.f);
             ImGui::GetWindowDrawList()->AddRectFilled({window_pos.x + 2.f, window_pos.y + window_size.y - 5.f}, {window_pos.x + 2.f + (window_size.x - 4.f) * remaining, window_pos.y + window_size.y - 2.f}, IM_COL32(217, 179, 106, 255));
             EndPanelFrame();
+            for (auto& vertex : ImGui::GetWindowDrawList()->VtxBuffer) {
+                const auto alpha = static_cast<float>((vertex.col >> IM_COL32_A_SHIFT) & 0xFF) * visibility;
+                vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha) << IM_COL32_A_SHIFT);
+            }
         }
         ImGui::End();
         PopPanelStyle();
