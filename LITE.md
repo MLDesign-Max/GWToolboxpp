@@ -9,6 +9,8 @@ Ce document permet de reprendre le projet dans une nouvelle conversation. Le ten
 - **Forme** : des **petits widgets en overlay**, posés dans les zones libres de l'interface du jeu (pas un grand panneau central). Les outils ponctuels (Voyager, Réglages…) s'ouvrent par raccourci ou bouton, puis se referment.
 - **Style** : **« Fidèle à Guild Wars »**, choisi parmi 4 styles comparés : fonds bruns sombres, cadres bronze, titres dorés, boutons d'action rouges, barres rouges et dorées, ombre sous le texte.
 - **Langue** : interface en français. Les noms de lieux, de quêtes et d'objets viennent du jeu, donc dans la langue du client.
+- **Sans cadre** (validé le 10 décembre) : plus de cadre bronze sur les widgets. Fond `rgba(10,8,6)` à **80 %**, coins arrondis de **8 px**, bords fondus à 40 % (Aujourd'hui, gauche et droite) ou 20 % (alerte, gauche). Voyager : barre et bloc pleins à 80 %. Barre rapide : fond à 40 %.
+- **Barre rapide** : icônes de Maxime en 24 px (coffre Xunlai, portail asura pour Voyager, pièce Zaishen pour Aujourd'hui, casque pour l'Armurerie, sac pour les Réglages), 8 px d'écart, filets dorés autour du choix du personnage. Survol : icône éclaircie de 20 % sans halo. Fenêtre ouverte : trait doré sous l'icône. Fichiers dans `resources/lite/quickbar/`.
 - **Méthode** : **maquette d'abord, code ensuite.** Ne rien implémenter qui n'a pas été validé sur une maquette.
 - **Limites** : pas d'automatisation de gameplay, seulement des fonctions déjà présentes dans GWToolbox (risque de sanction ArenaNet).
 - **Rythme** : une conversation par grosse étape du plan (section 6).
@@ -23,19 +25,20 @@ Ce document permet de reprendre le projet dans une nouvelle conversation. Le ten
   - Les autres lignes (Moderne, Hybride, Carnet) sont des styles écartés, gardés pour mémoire.
 - Projet d'origine : https://github.com/gwdevhub/GWToolboxpp
 
-## 3. État actuel (version 8.34.6, 9 décembre 2026)
+## 3. État actuel (version 8.34.14, 10 décembre 2026)
 
 Testé en jeu par Maxime :
 - Seuls ses modules sont chargés : Travel, Daily Quests, Reroll, Armory, Hotkeys, Info, Chat Filter, Minimap et cercles de portée, Timer, Party Damage, Vanquish, Account Inventory, Item Drops, Toasts, correctifs souris/clavier/FPS, Login.
-- Thème Guild Wars appliqué à toutes les fenêtres (fond brun, bordure bronze, boutons bruns).
-- **Barre rapide** (haut gauche) : coffre (ouvrir/fermer), Voyager, Aujourd'hui, Armurerie, Changer de personnage, Réglages. Bouton rouge si la fenêtre est ouverte.
-- **Widget Aujourd'hui** : pièce Zaishen, 4 Zaishen du jour (prendre la quête / y aller), Nicholas de la semaine (icône, zone, stock, Farmer). Repliable, masquable, déplaçable.
-- Icônes : fonctionnent (objets de Nicholas et pièce Zaishen).
+- **Barre rapide** sans cadre avec les icônes de Maxime (8.34.14).
+- **Aujourd'hui** sans cadre : 4 Zaishen avec boutons carrés façon jeu (drapeau brun = prendre la quête, flèche rouge = y aller), Nicholas (libellé, objet, zone et stock, Farmer), pastille « Ensuite » avec infobulle des 3 semaines suivantes. Replier et fermer en petits carrés gris.
+- **Voyager** sans cadre : barre de recherche en haut au centre, suggestions du jour, favoris, résultats, district et région dans la barre.
+- **Alerte Nicholas** quand on ramasse l'objet de la semaine (vérifie l'inventaire toutes les 500 ms), avec un trait doré qui se retire.
+- **Dégâts** : style Lite (pourcentage à côté de la fenêtre du groupe, trait doré sous chaque barre de vie), case « Lite style » dans les réglages du widget.
+- **Suivi de Vanquish** sans cadre.
 
-Retours de Maxime encore ouverts :
-- Le **cadre du widget paraît sans bordure** par rapport à la maquette : renforcer le cadre bronze (à vérifier sur capture).
-- Le bouton **« Semaines »** (popup des semaines suivantes de Nicholas) n'a pas été validé en maquette et son utilité n'est pas claire. À redessiner (peut-être sur une seule ligne) ou à retirer.
-- Maxime a cru voir une mise à jour de la Toolbox officielle. Le 9 décembre, le dépôt officiel était toujours en 8.34, la base de notre fork. Si un message de mise à jour apparaît, demander une capture.
+Idées notées :
+- Dégâts : la barre du meilleur joueur est toujours pleine (calcul relatif au meilleur). À revoir plus tard.
+- Flou derrière les fonds : faisable (copie de l'image du jeu + shader), mis de côté.
 
 ## 4. Fonctionnement technique
 
@@ -79,20 +82,15 @@ Pour intégrer une nouvelle version officielle : ajouter `gwdevhub/GWToolboxpp` 
 
 Pour chaque étape : 1) maquette ou ajustement sur le canevas, validée par Maxime ; 2) code ; 3) release ; 4) test en jeu ; 5) mise à jour de ce document.
 
-1. **Finitions des widgets existants**
-   - Cadre bronze plus visible (épaisseur, dégradé du fond, coins), d'après une capture comparée à la maquette.
-   - Bouton « Semaines » : maquette d'une version sur une ligne, ou suppression.
-   - Titres dorés : choisir une police libre à distribuer (type Cinzel) et l'intégrer au chargeur de polices, ou garder la police actuelle.
-   - Infobulles et positions par défaut.
-2. **Voyager façon recherche** (Ctrl+T) : champ de recherche, suggestions du jour (zone de Nicholas, avant-postes des Zaishen), favoris, choix du district (Europe · Français par défaut). Remplace la grille de boutons actuelle.
-3. **Changer de personnage** : menu déroulant sous la barre rapide (icône de profession, nom, lieu). S'appuie sur `RerollWindow`.
-4. **Nicholas détaillé** : fiche avec portrait, image de la zone, objet, Farmer, semaines suivantes. Maquette existante à revalider, en lien avec la décision sur « Semaines ».
-5. **En jeu** : suivi de Vanquish (tués/restants, chrono) sous la cible, et alerte quand on ramasse un objet de Nicholas. S'appuie sur `VanquishWidget` et `ItemDrops`.
-6. **Coffre** : recherche, et « prêt pour Nicholas » (stock comparé à la demande). S'appuie sur `AccountInventoryWindow`.
-7. **Armurerie** restylée (aperçu sur le personnage en jeu, pas sur une image).
-8. **Réglages regroupés** : une fenêtre avec onglets Raccourcis, Filtre du chat, Minicarte, Widgets.
-9. **La semaine** : vue calendrier des Zaishen et du bonus hebdomadaire (optionnelle, à confirmer).
-10. **Entretien** : intégrer les mises à jour officielles, `-image` sur la deuxième installation, nettoyage.
+Fait : finitions des widgets, Voyager façon recherche, Vanquish, alerte Nicholas, sans cadre, barre rapide.
+
+Maquettes proposées le 10 décembre (ligne du bas du canevas), en attente du choix de Maxime :
+1. **Coffre** : recherche (résultats groupés coffre / personnages) et **prêt pour Nicholas** (6 semaines, stock comparé à la demande, Farmer). S'appuie sur `AccountInventoryWindow` et `DailyQuests`.
+2. **Changer de personnage** : menu sans cadre sous la barre rapide, en liste ou en cartes avec l'image du lieu. S'appuie sur `RerollWindow`.
+3. **Réglages regroupés** : une fenêtre, onglets à gauche ou en haut (Raccourcis, Filtre du chat, Minicarte, Widgets, Avancé), recherche de réglage.
+4. **Armurerie restylée** : panneau à droite ou bandeau sous le personnage, aperçu en jeu, teintures.
+
+Ensuite : **La semaine** (calendrier des Zaishen et du bonus hebdomadaire, optionnel), puis **Entretien** (mises à jour officielles, nettoyage).
 
 ## 7. Message pour démarrer une nouvelle conversation
 
