@@ -6,6 +6,7 @@ namespace Lite {
     inline const ImVec4 gold = {0.914f, 0.804f, 0.518f, 1.f};
     inline const ImVec4 muted = {0.80f, 0.75f, 0.65f, 1.f};
     inline ImVec2 character_menu_anchor = {-1.f, -1.f};
+    inline constexpr float veil_rounding = 8.f;
 
     void PushPanelStyle();
     void PopPanelStyle();
@@ -22,6 +23,7 @@ namespace Lite {
     IDirect3DTexture9** ItemImage(const std::wstring& english_name);
     void DrawImage(IDirect3DTexture9** texture, float size);
     void GradientRect(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, std::initializer_list<std::pair<float, int>> alpha_stops, ImU32 color, bool horizontal);
+    void RoundedVeil(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, std::initializer_list<std::pair<float, int>> alpha_stops, ImU32 color, bool horizontal, float rounding, ImDrawFlags corners);
     void EndVeilFrame(std::initializer_list<std::pair<float, int>> alpha_stops);
     bool GameSquareButton(const char* id, const char* icon, bool red, float size);
     bool GhostSquareButton(const char* id, const char* icon, float size);

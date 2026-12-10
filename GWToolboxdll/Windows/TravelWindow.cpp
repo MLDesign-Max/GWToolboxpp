@@ -1293,11 +1293,12 @@ void TravelWindow::Draw(IDirect3DDevice9*)
         draw_list->PushClipRectFullScreen();
         const auto window_end = ImVec2(window_pos.x + width, window_pos.y + ImGui::GetWindowHeight());
         const auto black = IM_COL32(10, 8, 6, 0);
-        Lite::GradientRect(draw_list, window_pos, {window_end.x, header_bottom}, {{0.f, 0}, {0.12f, 225}, {0.88f, 225}, {1.f, 0}}, black, true);
-        Lite::GradientRect(draw_list, {window_pos.x, header_bottom - 1.f}, {window_end.x, header_bottom}, {{0.f, 0}, {0.2f, 255}, {0.8f, 255}, {1.f, 0}}, IM_COL32(217, 179, 106, 0), true);
-        if (window_end.y > header_bottom + 1.f) {
-            Lite::GradientRect(draw_list, {window_pos.x, header_bottom}, window_end, {{0.f, 225}, {0.88f, 225}, {1.f, 0}}, black, false);
+        const auto has_body = window_end.y > header_bottom + 1.f;
+        Lite::RoundedVeil(draw_list, window_pos, {window_end.x, header_bottom}, {{0.f, 204}, {1.f, 204}}, black, true, Lite::veil_rounding, has_body ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll);
+        if (has_body) {
+            Lite::RoundedVeil(draw_list, {window_pos.x, header_bottom}, window_end, {{0.f, 204}, {1.f, 204}}, black, false, Lite::veil_rounding, ImDrawFlags_RoundCornersBottom);
         }
+        Lite::GradientRect(draw_list, {window_pos.x, header_bottom - 1.f}, {window_end.x, header_bottom}, {{0.f, 0}, {0.2f, 255}, {0.8f, 255}, {1.f, 0}}, IM_COL32(217, 179, 106, 0), true);
         draw_list->PopClipRect();
         draw_list->ChannelsMerge();
     }

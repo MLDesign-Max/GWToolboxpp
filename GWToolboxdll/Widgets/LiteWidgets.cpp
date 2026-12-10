@@ -104,6 +104,72 @@ namespace Lite {
         }
     }
 
+    float StopAlpha(const std::initializer_list<std::pair<float, int>> alpha_stops, const float t)
+    {
+        const std::pair<float, int>* previous = nullptr;
+        for (const auto& stop : alpha_stops) {
+            if (t <= stop.first) {
+                if (!previous || stop.first <= previous->first) {
+                    return static_cast<float>(stop.second);
+                }
+                const auto mix = (t - previous->first) / (stop.first - previous->first);
+                return static_cast<float>(previous->second) + (static_cast<float>(stop.second - previous->second)) * mix;
+            }
+            previous = &stop;
+        }
+        return previous ? static_cast<float>(previous->second) : 0.f;
+    }
+
+    void RoundedVeil(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, const std::initializer_list<std::pair<float, int>> alpha_stops, const ImU32 color, const bool horizontal, const float rounding, const ImDrawFlags corners)
+    {
+        const auto length = horizontal ? max.x - min.x : max.y - min.y;
+        if (length <= 0.f) {
+            return;
+        }
+        const auto cap = std::min(rounding, length / 2.f);
+        const auto opaque = color | IM_COL32_A_MASK;
+        const auto draw_cap = [&](const ImVec2& cap_min, const ImVec2& cap_max, const ImDrawFlags cap_corners) {
+            const auto first_vertex = draw_list->VtxBuffer.Size;
+            draw_list->AddRectFilled(cap_min, cap_max, opaque, cap, cap_corners ? cap_corners : ImDrawFlags_RoundCornersNone);
+            for (auto i = first_vertex; i < draw_list->VtxBuffer.Size; i++) {
+                auto& vertex = draw_list->VtxBuffer[i];
+                const auto t = std::clamp(((horizontal ? vertex.pos.x - min.x : vertex.pos.y - min.y)) / length, 0.f, 1.f);
+                const auto alpha = static_cast<float>((vertex.col >> IM_COL32_A_SHIFT) & 0xFF) * StopAlpha(alpha_stops, t) / 255.f;
+                vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha) << IM_COL32_A_SHIFT);
+            }
+        };
+        const auto with_alpha = [color](const float alpha) {
+            return (color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(std::clamp(alpha, 0.f, 255.f)) << IM_COL32_A_SHIFT);
+        };
+        if (horizontal) {
+            draw_cap(min, {min.x + cap, max.y}, corners & ImDrawFlags_RoundCornersLeft);
+            draw_cap({max.x - cap, min.y}, max, corners & ImDrawFlags_RoundCornersRight);
+        }
+        else {
+            draw_cap(min, {max.x, min.y + cap}, corners & ImDrawFlags_RoundCornersTop);
+            draw_cap({min.x, max.y - cap}, max, corners & ImDrawFlags_RoundCornersBottom);
+        }
+        const auto start = cap / length;
+        const auto end = 1.f - cap / length;
+        std::vector<float> cuts = {start};
+        for (const auto& stop : alpha_stops) {
+            if (stop.first > start && stop.first < end) {
+                cuts.push_back(stop.first);
+            }
+        }
+        cuts.push_back(end);
+        for (size_t i = 1; i < cuts.size(); i++) {
+            const auto from = with_alpha(StopAlpha(alpha_stops, cuts[i - 1]));
+            const auto to = with_alpha(StopAlpha(alpha_stops, cuts[i]));
+            if (horizontal) {
+                draw_list->AddRectFilledMultiColor({min.x + length * cuts[i - 1], min.y}, {min.x + length * cuts[i], max.y}, from, to, to, from);
+            }
+            else {
+                draw_list->AddRectFilledMultiColor({min.x, min.y + length * cuts[i - 1]}, {max.x, min.y + length * cuts[i]}, from, from, to, to);
+            }
+        }
+    }
+
     void EndVeilFrame(const std::initializer_list<std::pair<float, int>> alpha_stops)
     {
         const auto draw_list = ImGui::GetWindowDrawList();
@@ -111,7 +177,7 @@ namespace Lite {
         draw_list->PushClipRectFullScreen();
         const auto min = ImGui::GetWindowPos();
         const auto max = ImVec2(min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight());
-        GradientRect(draw_list, min, max, alpha_stops, IM_COL32(10, 8, 6, 0), true);
+        RoundedVeil(draw_list, min, max, alpha_stops, IM_COL32(10, 8, 6, 0), true, veil_rounding, ImDrawFlags_RoundCornersAll);
         draw_list->PopClipRect();
         draw_list->ChannelsMerge();
     }
@@ -323,12 +389,41 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
     if (!visible) {
         return;
     }
+    const auto scale = ImGui::FontScale();
     PushPanelStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f * scale, 5.f * scale});
     ImGui::SetNextWindowPos({60.f, 8.f}, ImGuiCond_FirstUseEver);
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize) & ~ImGuiWindowFlags_NoMove)) {
         BeginPanelFrame();
-        const auto button_size = 34.f * ImGui::FontScale();
-        if (ImGui::Button(ICON_FA_BOX "##chest", {button_size, button_size})) {
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto slot = 28.f * scale;
+        const auto icon_size = 24.f * scale;
+        const auto gap = 8.f * scale;
+        const auto separator = [&] {
+            ImGui::SameLine(0.f, gap);
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto top = pos.y + (slot - 20.f * scale) / 2.f;
+            GradientRect(draw_list, {pos.x, top}, {pos.x + 1.f, top + 20.f * scale}, {{0.f, 0}, {0.5f, 180}, {1.f, 0}}, IM_COL32(217, 179, 106, 0), false);
+            ImGui::Dummy({1.f, slot});
+        };
+        const auto image_button = [&](const char* id, const char* file, const bool is_open, const char* tooltip) {
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto clicked = ImGui::InvisibleButton(id, {slot, slot});
+            const auto lit = is_open || ImGui::IsItemHovered();
+            const auto texture = Image("quickbar", file);
+            const auto inset = (slot - icon_size) / 2.f;
+            if (texture && *texture) {
+                const auto tint = lit ? IM_COL32_WHITE : IM_COL32(213, 213, 213, 255);
+                draw_list->AddImage(*texture, {pos.x + inset, pos.y + inset}, {pos.x + inset + icon_size, pos.y + inset + icon_size}, {0.f, 0.f}, {1.f, 1.f}, tint);
+            }
+            if (is_open) {
+                GradientRect(draw_list, {pos.x + 3.f * scale, pos.y + slot}, {pos.x + slot - 3.f * scale, pos.y + slot + 2.f}, {{0.f, 0}, {0.25f, 255}, {0.75f, 255}, {1.f, 0}}, IM_COL32(233, 205, 132, 0), true);
+            }
+            Tooltip(tooltip);
+            return clicked;
+        };
+
+        if (image_button("##chest", "chest.png", false, "Ouvrir / fermer le coffre Xunlai")) {
             GW::GameThread::Enqueue([] {
                 if (const auto frame = GW::UI::GetFrameByLabel(L"InvAccount")) {
                     GW::UI::DestroyUIComponent(frame);
@@ -338,69 +433,65 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
                 }
             });
         }
-        Tooltip("Ouvrir / fermer le coffre Xunlai");
-
-        ToolboxUIElement* windows[] = {&TravelWindow::Instance(), &TodayWidget::Instance(), &ArmoryWindow::Instance(), &SettingsWindow::Instance()};
-        const char* labels[] = {"Voyager", "Afficher / masquer Aujourd'hui", "Armurerie", "Réglages"};
-        for (size_t i = 0; i < _countof(windows); i++) {
-            ImGui::SameLine(0.f, 3.f);
-            if (windows[i] == &SettingsWindow::Instance()) {
-                auto& reroll = RerollWindow::Instance();
-                const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
-                const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
-                const auto chip_name = current_name ? TextUtils::WStringToString(current_name) : std::string("Personnages");
-                const auto icon = current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
-                const auto scale = ImGui::FontScale();
-                const auto padding = 6.f * scale;
-                const auto gap = 6.f * scale;
-                const auto icon_size = button_size - 10.f * scale;
-                const auto caret = reroll.visible ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
-                const auto name_size = ImGui::CalcTextSize(chip_name.c_str());
-                const auto caret_size = ImGui::CalcTextSize(caret);
-                const auto chip_width = padding + (icon ? icon_size + gap : 0.f) + name_size.x + gap + caret_size.x + padding;
-                const auto chip_pos = ImGui::GetCursorScreenPos();
-                const auto chip_end = ImVec2(chip_pos.x + chip_width, chip_pos.y + button_size);
-                if (ImGui::InvisibleButton("##character", {chip_width, button_size})) {
-                    reroll.ToggleVisible();
-                }
-                const auto draw_list = ImGui::GetWindowDrawList();
-                draw_list->AddRectFilledMultiColor(chip_pos, chip_end, IM_COL32(74, 61, 43, 255), IM_COL32(74, 61, 43, 255), IM_COL32(42, 34, 25, 255), IM_COL32(42, 34, 25, 255));
-                if (ImGui::IsItemHovered()) {
-                    draw_list->AddRectFilled(chip_pos, chip_end, IM_COL32(255, 232, 180, 24));
-                }
-                draw_list->AddRect(chip_pos, chip_end, reroll.visible ? IM_COL32(217, 179, 106, 255) : IM_COL32(110, 83, 40, 255), 3.f);
-                auto x = chip_pos.x + padding;
-                if (icon) {
-                    const auto icon_y = chip_pos.y + (button_size - icon_size) / 2.f;
-                    if (*icon) {
-                        draw_list->AddImage(*icon, {x, icon_y}, {x + icon_size, icon_y + icon_size});
-                    }
-                    x += icon_size + gap;
-                }
-                draw_list->AddText({x, chip_pos.y + (button_size - name_size.y) / 2.f}, IM_COL32(241, 233, 216, 255), chip_name.c_str());
-                x += name_size.x + gap;
-                draw_list->AddText({x, chip_pos.y + (button_size - caret_size.y) / 2.f}, reroll.visible ? ImGui::GetColorU32(gold) : IM_COL32(203, 191, 166, 255), caret);
-                Tooltip("Changer de personnage");
-                character_menu_anchor = {chip_pos.x, chip_end.y + ImGui::GetStyle().WindowPadding.y + 6.f};
-                ImGui::SameLine(0.f, 3.f);
+        const std::tuple<ToolboxUIElement*, const char*, const char*> windows[] = {
+            {&TravelWindow::Instance(), "portal.png", "Voyager"},
+            {&TodayWidget::Instance(), "coin.png", "Afficher / masquer Aujourd'hui"},
+            {&ArmoryWindow::Instance(), "armory.png", "Armurerie"},
+        };
+        for (const auto& [window, file, tooltip] : windows) {
+            ImGui::SameLine(0.f, gap);
+            if (image_button(file, file, window->visible, tooltip)) {
+                window->ToggleVisible();
             }
-            ImGui::PushID(static_cast<int>(i));
-            const auto is_open = windows[i]->visible;
-            if (is_open) {
-                PushActionButtonStyle();
-            }
-            if (ImGui::Button(windows[i]->Icon(), {button_size, button_size})) {
-                windows[i]->ToggleVisible();
-            }
-            if (is_open) {
-                PopActionButtonStyle();
-            }
-            Tooltip(labels[i]);
-            ImGui::PopID();
         }
-        EndPanelFrame();
+        separator();
+
+        ImGui::SameLine(0.f, gap);
+        auto& reroll = RerollWindow::Instance();
+        const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
+        const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
+        const auto chip_name = current_name ? TextUtils::WStringToString(current_name) : std::string("Personnages");
+        const auto profession_icon = current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
+        const auto profession_size = 18.f * scale;
+        const auto inner_gap = 5.f * scale;
+        const auto caret = reroll.visible ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
+        const auto name_size = ImGui::CalcTextSize(chip_name.c_str());
+        const auto caret_size = ImGui::CalcTextSize(caret);
+        const auto chip_width = (profession_icon ? profession_size + inner_gap : 0.f) + name_size.x + inner_gap + caret_size.x;
+        const auto chip_pos = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##character", {chip_width, slot})) {
+            reroll.ToggleVisible();
+        }
+        const auto chip_lit = reroll.visible || ImGui::IsItemHovered();
+        auto x = chip_pos.x;
+        if (profession_icon) {
+            const auto icon_y = chip_pos.y + (slot - profession_size) / 2.f;
+            if (*profession_icon) {
+                draw_list->AddImage(*profession_icon, {x, icon_y}, {x + profession_size, icon_y + profession_size});
+            }
+            x += profession_size + inner_gap;
+        }
+        ShadowText(draw_list, {x, chip_pos.y + (slot - name_size.y) / 2.f}, chip_lit ? IM_COL32(255, 250, 240, 255) : IM_COL32(232, 220, 194, 255), chip_name.c_str());
+        x += name_size.x + inner_gap;
+        ShadowText(draw_list, {x, chip_pos.y + (slot - caret_size.y) / 2.f}, reroll.visible ? ImGui::GetColorU32(gold) : IM_COL32(203, 191, 166, 255), caret);
+        Tooltip("Changer de personnage");
+        character_menu_anchor = {chip_pos.x, chip_pos.y + slot + ImGui::GetStyle().WindowPadding.y + 6.f * scale};
+        separator();
+
+        ImGui::SameLine(0.f, gap);
+        if (image_button("##settings", "settings.png", SettingsWindow::Instance().visible, "Réglages")) {
+            SettingsWindow::Instance().ToggleVisible();
+        }
+
+        draw_list->ChannelsSetCurrent(0);
+        draw_list->PushClipRectFullScreen();
+        const auto min = ImGui::GetWindowPos();
+        RoundedVeil(draw_list, min, {min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight()}, {{0.f, 102}, {1.f, 102}}, IM_COL32(10, 8, 6, 0), true, veil_rounding, ImDrawFlags_RoundCornersAll);
+        draw_list->PopClipRect();
+        draw_list->ChannelsMerge();
     }
     ImGui::End();
+    ImGui::PopStyleVar();
     PopPanelStyle();
 }
 
@@ -443,9 +534,10 @@ void TodayWidget::Draw(IDirect3DDevice9*)
             const auto window_pos = ImGui::GetWindowPos();
             const auto window_end = ImVec2(window_pos.x + ImGui::GetWindowWidth(), window_pos.y + ImGui::GetWindowHeight());
             const auto remaining = std::max(0.f, 1.f - toast_age / 6000.f);
-            const auto line_start = window_end.x - (window_end.x - window_pos.x) * remaining;
-            EndVeilFrame({{0.f, 0}, {0.12f, 225}, {1.f, 225}});
-            GradientRect(draw_list, {line_start, window_end.y - 2.f}, window_end, {{0.f, 0}, {0.3f, 230}, {1.f, 255}}, IM_COL32(233, 205, 132, 0), true);
+            const auto line_end = window_end.x - veil_rounding;
+            const auto line_start = line_end - (line_end - window_pos.x - veil_rounding) * remaining;
+            EndVeilFrame({{0.f, 51}, {0.12f, 204}, {1.f, 204}});
+            GradientRect(draw_list, {line_start, window_end.y - 2.f}, {line_end, window_end.y}, {{0.f, 0}, {0.3f, 230}, {1.f, 255}}, IM_COL32(233, 205, 132, 0), true);
             for (auto& vertex : draw_list->VtxBuffer) {
                 const auto alpha = static_cast<float>((vertex.col >> IM_COL32_A_SHIFT) & 0xFF) * visibility;
                 vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha) << IM_COL32_A_SHIFT);
@@ -628,7 +720,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 }
             }
         }
-        EndVeilFrame({{0.f, 225}, {0.88f, 225}, {1.f, 0}});
+        EndVeilFrame({{0.f, 102}, {0.12f, 204}, {0.88f, 204}, {1.f, 102}});
     }
     ImGui::End();
     PopPanelStyle();
