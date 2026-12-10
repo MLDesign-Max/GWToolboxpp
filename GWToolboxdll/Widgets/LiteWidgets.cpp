@@ -372,6 +372,28 @@ namespace Lite {
         strftime(buffer, sizeof(buffer), "lun. %d/%m", &local);
         return buffer;
     }
+
+    constexpr auto gifts_per_week = DailyQuests::NICHOLAS_TRADES_PER_ROTATION;
+
+    size_t GiftsCovered(const DailyQuests::NicholasCycleData* item, const size_t stock)
+    {
+        return item && item->quantity ? std::min<size_t>(stock / item->quantity, gifts_per_week) : 0;
+    }
+
+    void GiftPips(const size_t gifts, const float scale)
+    {
+        const auto pip = 7.f * scale;
+        const auto gap = 3.f * scale;
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto line = ImGui::GetTextLineHeight();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        for (size_t i = 0; i < gifts_per_week; i++) {
+            const auto center = ImVec2(pos.x + pip / 2.f + static_cast<float>(i) * (pip + gap), pos.y + line / 2.f);
+            draw_list->AddCircleFilled(center, pip / 2.f, i < gifts ? IM_COL32(233, 205, 132, 255) : IM_COL32(0, 0, 0, 128));
+            draw_list->AddCircle(center, pip / 2.f - 0.5f, IM_COL32(233, 205, 132, 140), 0, 1.f);
+        }
+        ImGui::Dummy({pip * static_cast<float>(gifts_per_week) + gap * static_cast<float>(gifts_per_week - 1), line});
+    }
 }
 
 using namespace Lite;
@@ -556,10 +578,8 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 item_name.remove_prefix(first_letter);
             }
             ImGui::TextUnformatted(item_name.data(), item_name.data() + item_name.size());
-            const size_t per_trade = toast_item->quantity;
-            const auto trades = per_trade ? toast_quantity / per_trade : 0;
-            const auto stock_line = trades ? std::format("{} en stock · {} échange{} prêt{}", toast_quantity, trades, trades > 1 ? "s" : "", trades > 1 ? "s" : "")
-                                           : std::format("{} en stock · encore {} pour un échange", toast_quantity, per_trade - toast_quantity);
+            const auto gifts = GiftsCovered(toast_item, toast_quantity);
+            const auto stock_line = std::format("{} / {} · {} cadeau{} sur {}", toast_quantity, toast_item->quantity * gifts_per_week, gifts, gifts > 1 ? "x" : "", gifts_per_week);
             ImGui::TextColored(muted, "%s", stock_line.c_str());
             ImGui::EndGroup();
             const auto draw_list = ImGui::GetWindowDrawList();
@@ -680,12 +700,14 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 ImGui::BeginGroup();
                 ImGui::TextColored(muted, "NICHOLAS, CETTE SEMAINE");
                 ImGui::TextUnformatted(nicholas->GetQuestName());
-                if (const auto collected = nicholas->GetCollectedQuantity()) {
-                    ImGui::TextColored(muted, "%s · %u en stock", nicholas->GetMapName(), static_cast<unsigned>(collected));
-                }
-                else {
-                    ImGui::TextColored(muted, "%s", nicholas->GetMapName());
-                }
+                const auto collected = nicholas->GetCollectedQuantity();
+                const auto gifts = GiftsCovered(nicholas, collected);
+                ImGui::BeginGroup();
+                GiftPips(gifts, scale);
+                ImGui::SameLine(0.f, 6.f * scale);
+                ImGui::TextColored(muted, "%u / %u · %s", static_cast<unsigned>(collected), nicholas->quantity * gifts_per_week, nicholas->GetMapName());
+                ImGui::EndGroup();
+                Tooltip(std::format("{} cadeau{} sur {}", gifts, gifts > 1 ? "x" : "", gifts_per_week).c_str());
                 ImGui::EndGroup();
                 const auto farm_label = "Farmer " ICON_FA_ARROW_RIGHT;
                 const auto farm_width = ImGui::CalcTextSize(farm_label).x + 20.f * scale;
@@ -729,24 +751,40 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {x, text_y}, IM_COL32(241, 233, 216, 255), next_item->GetQuestName(), nullptr, 0.f, &name_clip);
                     if (hovered) {
                         ImGui::BeginTooltip();
-                        ImGui::TextColored(muted, "NICHOLAS, PROCHAINES SEMAINES");
+                        ImGui::TextColored(muted, "NICHOLAS, PROCHAINES SEMAINES · %u CADEAUX PAR SEMAINE", gifts_per_week);
+                        const auto tooltip_icon = 24.f * scale;
+                        const auto tooltip_width = 340.f * scale;
+                        const auto tooltip_left = ImGui::GetCursorPosX();
                         for (int week_offset = 1; week_offset <= 3; week_offset++) {
                             const auto result = DailyQuests::GetNicholasTheTraveller(time(nullptr) + week * week_offset);
                             const auto item = static_cast<DailyQuests::NicholasCycleData*>(result.quest);
                             if (!item) {
                                 continue;
                             }
-                            DrawImage(ItemImage(item->GetWikiName()), row_icon);
-                            ImGui::SameLine();
-                            ImGui::AlignTextToFramePadding();
-                            ImGui::Text("%s · %s", item->GetQuestName(), item->GetMapName());
-                            if (const auto collected = item->GetCollectedQuantity()) {
-                                ImGui::SameLine();
-                                ImGui::TextColored(muted, "(%u en stock)", static_cast<unsigned>(collected));
-                            }
-                            ImGui::SameLine();
-                            ImGui::TextColored(muted, "%s", FormatMonday(result.next_rollover - week).c_str());
+                            const auto stock = item->GetCollectedQuantity();
+                            const auto needed = item->quantity * gifts_per_week;
+                            const auto covered = GiftsCovered(item, stock);
+                            ImGui::PushID(week_offset);
+                            const auto row_top = ImGui::GetCursorPosY();
+                            ImGui::SetCursorPosY(row_top + (ImGui::GetTextLineHeight() * 2.f + 3.f * scale - tooltip_icon) / 2.f);
+                            DrawImage(ItemImage(item->GetWikiName()), tooltip_icon);
+                            ImGui::SameLine(0.f, 8.f * scale);
+                            ImGui::SetCursorPosY(row_top);
+                            ImGui::BeginGroup();
+                            ImGui::TextUnformatted(item->GetQuestName());
+                            GiftPips(covered, scale);
+                            ImGui::SameLine(0.f, 6.f * scale);
+                            ImGui::TextColored(muted, "%s · %u / %u", FormatMonday(result.next_rollover - week).c_str(), static_cast<unsigned>(stock), needed);
+                            ImGui::EndGroup();
+                            const auto status = covered >= gifts_per_week ? std::format("{} {} / {}", ICON_FA_CHECK, gifts_per_week, gifts_per_week)
+                                                                          : std::format("manque {}", needed - std::min<size_t>(stock, needed));
+                            ImGui::SameLine(tooltip_left + tooltip_width - ImGui::CalcTextSize(status.c_str()).x);
+                            ImGui::SetCursorPosY(row_top + (ImGui::GetTextLineHeight() + 3.f * scale) / 2.f);
+                            ImGui::TextColored(covered >= gifts_per_week ? gold : muted, "%s", status.c_str());
+                            ImGui::SetCursorPosY(row_top + std::max(tooltip_icon, ImGui::GetTextLineHeight() * 2.f + 3.f * scale) + 6.f * scale);
+                            ImGui::PopID();
                         }
+                        ImGui::TextColored(muted, "Stock de ton inventaire et de ton coffre.");
                         ImGui::EndTooltip();
                     }
                 }
