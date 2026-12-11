@@ -263,6 +263,25 @@ namespace Lite {
         ImGui::TextColored(muted, "%s", text);
     }
 
+    ImVec2 SwitchSize()
+    {
+        const auto scale = ImGui::FontScale();
+        return {28.f * scale, 15.f * scale};
+    }
+
+    void DrawSwitch(ImDrawList* draw_list, const ImVec2& min, const bool on)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto track = SwitchSize();
+        const auto max = ImVec2(min.x + track.x, min.y + track.y);
+        const auto rounding = track.y / 2.f;
+        draw_list->AddRectFilled(min, max, on ? IM_COL32(214, 176, 104, 255) : IM_COL32(0, 0, 0, 128), rounding);
+        draw_list->AddRect(min, max, on ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 128, 63, 153), rounding, 0, 1.f);
+        const auto knob_radius = 5.f * scale;
+        const auto knob_x = on ? max.x - 2.f * scale - knob_radius : min.x + 2.f * scale + knob_radius;
+        draw_list->AddCircleFilled({knob_x, min.y + track.y / 2.f}, knob_radius, on ? IM_COL32(26, 18, 8, 255) : IM_COL32(140, 126, 102, 255));
+    }
+
     bool SwitchRow(const char* label, bool* value, const char* help, const float row_width)
     {
         const auto scale = ImGui::FontScale();
@@ -279,21 +298,15 @@ namespace Lite {
             *value = !*value;
         }
         const auto draw_list = ImGui::GetWindowDrawList();
-        const auto track = ImVec2(28.f * scale, 15.f * scale);
+        const auto track = SwitchSize();
         const auto track_min = ImVec2(pos.x + width - track.x - 2.f * scale, pos.y + (height - track.y) / 2.f);
-        const auto track_max = ImVec2(track_min.x + track.x, track_min.y + track.y);
         const auto text_top = pos.y + (height - text_height) / 2.f;
         const ImVec4 clip = {pos.x, pos.y, track_min.x - 8.f * scale, pos.y + height};
         draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {pos.x, text_top}, hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), label, nullptr, 0.f, &clip);
         if (help) {
             draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.88f, {pos.x, text_top + line + 2.f * scale}, ImGui::GetColorU32(muted), help, nullptr, 0.f, &clip);
         }
-        const auto rounding = track.y / 2.f;
-        draw_list->AddRectFilled(track_min, track_max, *value ? IM_COL32(214, 176, 104, 255) : IM_COL32(0, 0, 0, 128), rounding);
-        draw_list->AddRect(track_min, track_max, *value ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 128, 63, 153), rounding, 0, 1.f);
-        const auto knob_radius = 5.f * scale;
-        const auto knob_x = *value ? track_max.x - 2.f * scale - knob_radius : track_min.x + 2.f * scale + knob_radius;
-        draw_list->AddCircleFilled({knob_x, track_min.y + track.y / 2.f}, knob_radius, *value ? IM_COL32(26, 18, 8, 255) : IM_COL32(140, 126, 102, 255));
+        DrawSwitch(draw_list, track_min, *value);
         return clicked;
     }
 

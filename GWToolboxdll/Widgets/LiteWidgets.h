@@ -29,6 +29,8 @@ namespace Lite {
     bool GhostSquareButton(const char* id, const char* icon, float size);
     void FadedImage(ImDrawList* draw_list, IDirect3DTexture9* texture, const ImVec2& min, const ImVec2& max, int alpha, float rounding);
     void SectionLabel(const char* text);
+    ImVec2 SwitchSize();
+    void DrawSwitch(ImDrawList* draw_list, const ImVec2& min, bool on);
     bool SwitchRow(const char* label, bool* value, const char* help = nullptr, float width = 0.f);
     bool Chip(const char* label, bool on);
     void ShadowText(ImDrawList* draw_list, const ImVec2& pos, ImU32 color, const char* text, const char* text_end = nullptr);

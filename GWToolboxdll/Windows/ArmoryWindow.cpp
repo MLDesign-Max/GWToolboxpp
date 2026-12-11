@@ -1316,40 +1316,87 @@ namespace GWArmory {
             }
         }
 
-        ImGui::SetNextWindowSizeConstraints({0.f, 0.f}, {440.f * scale, 360.f * scale});
-        if (ImGui::BeginPopup("pieces")) {
-            ImGui::TextColored(Lite::muted, "%s", LiteSlotName(slot));
-            const auto cell = 48.f * scale;
-            const auto per_row = 7;
-            int shown = 0;
+        const auto window = ImGui::GetCurrentWindow();
+        ImGui::SetNextWindowPos({window->Pos.x, icon_max.y + 4.f * scale}, ImGuiCond_Appearing);
+        ImGui::SetNextWindowSize({window->Size.x, 0.f}, ImGuiCond_Always);
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.04f, 0.03f, 0.02f, 0.94f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.91f, 0.8f, 0.52f, 0.45f));
+        const auto popup_open = ImGui::BeginPopup("pieces");
+        ImGui::PopStyleColor(2);
+        if (popup_open) {
+            std::vector<std::pair<Armor*, IDirect3DTexture9**>> choices;
             for (const auto piece : combo_list_states[slot].pieces) {
                 bool image_failed = false;
                 const auto texture = GetArmorPieceImage(piece->model_file_id, piece->interaction, ChosenDyes(player_piece), &image_failed);
-                if (!texture || (!*texture && !image_failed)) {
-                    continue;
+                if (texture && (*texture || image_failed)) {
+                    choices.emplace_back(piece, texture);
                 }
-                ImGui::PushID(piece->label);
-                if (shown % per_row) {
-                    ImGui::SameLine(0.f, 4.f * scale);
+            }
+            const auto header_pos = ImGui::GetCursorScreenPos();
+            const auto header_width = ImGui::GetContentRegionAvail().x;
+            ImGui::TextColored(Lite::muted, "%s · %d pièces", LiteSlotName(slot), static_cast<int>(choices.size()));
+            const auto cell = ImVec2(56.f * scale, 52.f * scale);
+            const auto gap = 6.f * scale;
+            const auto scrollbar = 4.f * scale;
+            const auto columns = std::max(1, static_cast<int>((header_width - scrollbar - 8.f * scale + gap) / (cell.x + gap)));
+            const auto rows = (static_cast<int>(choices.size()) + columns - 1) / columns;
+            constexpr auto visible_rows = 3;
+            const auto grid_height = rows > visible_rows ? (cell.y + gap) * (visible_rows + 0.5f) : (cell.y + gap) * static_cast<float>(rows);
+            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, scrollbar);
+            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, scrollbar / 2.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, gap});
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0.f, 0.f, 0.f, 0.5f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(0.72f, 0.53f, 0.24f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(0.91f, 0.8f, 0.52f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(0.91f, 0.8f, 0.52f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.f, 0.f, 0.f, 0.f));
+            const char* hovered_label = nullptr;
+            if (ImGui::BeginChild("grid", {0.f, grid_height})) {
+                const auto grid_draw_list = ImGui::GetWindowDrawList();
+                for (int i = 0; i < static_cast<int>(choices.size()); i++) {
+                    const auto [piece, texture] = choices[i];
+                    if (i % columns) {
+                        ImGui::SameLine();
+                    }
+                    ImGui::PushID(i);
+                    const auto cell_min = ImGui::GetCursorScreenPos();
+                    const auto clicked = ImGui::InvisibleButton("##piece", cell);
+                    const auto hovered = ImGui::IsItemHovered();
+                    ImGui::PopID();
+                    const auto cell_max = ImVec2(cell_min.x + cell.x, cell_min.y + cell.y);
+                    const auto current_piece = piece->model_file_id == player_piece->model_file_id;
+                    grid_draw_list->AddRectFilled(cell_min, cell_max, current_piece ? IM_COL32(184, 135, 62, 115) : IM_COL32(0, 0, 0, 128), 6.f * scale);
+                    if (*texture) {
+                        const auto image_min = ImVec2(cell_min.x + inset, cell_min.y + inset);
+                        const auto image_max = ImVec2(cell_max.x - inset, cell_max.y - inset);
+                        const auto uv1 = ImGui::CalculateUvCrop(*texture, {image_max.x - image_min.x, image_max.y - image_min.y});
+                        grid_draw_list->AddImage(*texture, image_min, image_max, {0.f, 0.f}, uv1, hovered ? IM_COL32_WHITE : IM_COL32(220, 220, 220, 255));
+                    }
+                    const auto border = hovered ? IM_COL32(233, 205, 132, 255) : current_piece ? IM_COL32(233, 205, 132, 204) : IM_COL32(168, 128, 63, 89);
+                    grid_draw_list->AddRect({cell_min.x + 0.5f, cell_min.y + 0.5f}, {cell_max.x - 0.5f, cell_max.y - 0.5f}, border, 6.f * scale, 0, 1.f);
+                    if (hovered) {
+                        hovered_label = piece->label;
+                    }
+                    if (clicked) {
+                        ApplyPiece(slot, piece);
+                        ImGui::CloseCurrentPopup();
+                    }
                 }
-                shown++;
-                const auto bg = piece->model_file_id == player_piece->model_file_id ? ImVec4(0.72f, 0.53f, 0.24f, 0.55f) : ImVec4(0.f, 0.f, 0.f, 0.5f);
-                bool clicked;
-                if (*texture) {
-                    const auto uv1 = ImGui::CalculateUvCrop(*texture, {cell, cell});
-                    clicked = ImGui::ImageButton(*texture, {cell, cell}, {0.f, 0.f}, uv1, -1, bg, {1.f, 1.f, 1.f, 1.f});
+                const auto scroll_left = ImGui::GetScrollMaxY() - ImGui::GetScrollY();
+                if (scroll_left > 1.f) {
+                    const auto child_pos = ImGui::GetWindowPos();
+                    const auto child_size = ImGui::GetWindowSize();
+                    const auto fade_top = child_pos.y + child_size.y - 30.f * scale;
+                    const auto fade_right = child_pos.x + child_size.x - scrollbar - 4.f * scale;
+                    grid_draw_list->AddRectFilledMultiColor({child_pos.x, fade_top}, {fade_right, child_pos.y + child_size.y}, IM_COL32(10, 8, 6, 0), IM_COL32(10, 8, 6, 0), IM_COL32(10, 8, 6, 242), IM_COL32(10, 8, 6, 242));
                 }
-                else {
-                    clicked = DrawFailedIconButton({cell, cell});
-                }
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", piece->label);
-                }
-                if (clicked) {
-                    ApplyPiece(slot, piece);
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleColor(5);
+            ImGui::PopStyleVar(3);
+            if (const auto label = hovered_label ? hovered_label : current && current->label ? current->label : nullptr) {
+                const auto label_width = ImGui::CalcTextSize(label).x;
+                ImGui::GetWindowDrawList()->AddText({header_pos.x + header_width - label_width, header_pos.y}, ImGui::GetColorU32(Lite::gold), label);
             }
             ImGui::EndPopup();
         }
@@ -1393,20 +1440,24 @@ namespace GWArmory {
         Lite::GoldDivider();
 
         const auto row_top = ImGui::GetCursorScreenPos();
-        ImGui::BeginGroup();
-        ImGui::TextUnformatted("Même teinture partout");
-        ImGui::TextColored(Lite::muted, "Applique ces 4 emplacements à toutes les pièces");
-        ImGui::EndGroup();
-        const auto row_height = ImGui::GetItemRectSize().y;
-        const auto checkbox_width = ImGui::GetFrameHeight();
-        const auto slots_x = row_top.x + content_width - checkbox_width - 10.f * scale - LiteDyeSlotsWidth();
+        const auto line = ImGui::GetTextLineHeight();
+        const auto row_height = line * 2.f + 2.f * scale;
+        const auto slots_x = row_top.x + content_width - LiteDyeSlotsWidth();
+        const auto switch_size = Lite::SwitchSize();
+        if (ImGui::InvisibleButton("##same_everywhere", {slots_x - row_top.x - 10.f * scale, row_height})) {
+            use_global_color = !use_global_color;
+        }
+        const auto toggle_hovered = ImGui::IsItemHovered();
+        const auto row_draw_list = ImGui::GetWindowDrawList();
+        Lite::DrawSwitch(row_draw_list, {row_top.x, row_top.y + (row_height - switch_size.y) / 2.f}, use_global_color);
+        const auto text_x = row_top.x + switch_size.x + 10.f * scale;
+        row_draw_list->AddText({text_x, row_top.y}, toggle_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), "Même teinture partout");
+        row_draw_list->AddText({text_x, row_top.y + line + 2.f * scale}, ImGui::GetColorU32(Lite::muted), "Sur les 5 pièces");
         ImGui::SetCursorScreenPos({slots_x, row_top.y + (row_height - 18.f * scale) / 2.f});
         auto dyes = global_dyes;
         if (LiteDyeSlots("global", dyes, "Toutes les pièces")) {
             global_dyes = dyes;
         }
-        ImGui::SetCursorScreenPos({row_top.x + content_width - checkbox_width, row_top.y + (row_height - ImGui::GetFrameHeight()) / 2.f});
-        ImGui::Checkbox("##same_everywhere", &use_global_color);
         ImGui::SetCursorScreenPos({row_top.x, row_top.y + row_height + style.ItemSpacing.y});
         Lite::GoldDivider();
 
