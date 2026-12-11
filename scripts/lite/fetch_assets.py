@@ -174,6 +174,31 @@ def main(out_dir):
             with open(os.path.join(ui_dir, key + os.path.splitext(source)[1].lower()), "wb") as file:
                 file.write(get(source))
 
+    weapons_dir = os.path.join(ui_dir, "weapons")
+    os.makedirs(weapons_dir, exist_ok=True)
+    for title in WEAPON_TITLES:
+        try:
+            data = api({"action": "query", "titles": title, "prop": "images", "imlimit": "50", "redirects": "1"})
+        except Exception as error:
+            print(f"weapon images failed {title}: {error}", file=sys.stderr)
+            continue
+        files = [image["title"] for page in data["query"]["pages"].values() for image in page.get("images", []) if image["title"].lower().endswith(".png")]
+        if not files:
+            continue
+        info = api({"action": "query", "titles": "|".join(files), "prop": "imageinfo", "iiprop": "url"})
+        key = re.sub(r"[^a-z]", "", title.lower())
+        for page in info["query"]["pages"].values():
+            if "imageinfo" not in page:
+                continue
+            name = re.sub(r"[^a-z0-9]", "", page["title"].lower().removeprefix("file:").removesuffix(".png"))
+            target = os.path.join(weapons_dir, f"{key}__{name}.png")
+            if os.path.exists(target):
+                continue
+            time.sleep(1.5)
+            with open(target, "wb") as file:
+                file.write(get(page["imageinfo"][0]["url"]))
+        time.sleep(1)
+
     for code in FLAGS:
         with open(os.path.join(flags_dir, code + ".png"), "wb") as file:
             file.write(get(f"https://flagcdn.com/w40/{code}.png"))
