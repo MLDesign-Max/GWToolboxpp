@@ -25,7 +25,7 @@ Ce document permet de reprendre le projet dans une nouvelle conversation. Le ten
   - Les autres lignes (Moderne, Hybride, Carnet) sont des styles écartés, gardés pour mémoire.
 - Projet d'origine : https://github.com/gwdevhub/GWToolboxpp
 
-## 3. État actuel (version 8.34.14, 10 décembre 2026)
+## 3. État actuel (version 8.34.16, 11 décembre 2026)
 
 Testé en jeu par Maxime :
 - Seuls ses modules sont chargés : Travel, Daily Quests, Reroll, Armory, Hotkeys, Info, Chat Filter, Minimap et cercles de portée, Timer, Party Damage, Vanquish, Account Inventory, Item Drops, Toasts, correctifs souris/clavier/FPS, Login.
@@ -84,7 +84,7 @@ Pour chaque étape : 1) maquette ou ajustement sur le canevas, validée par Maxi
 
 Fait : finitions des widgets, Voyager façon recherche, Vanquish, alerte Nicholas, sans cadre, barre rapide.
 
-Validé le 11 décembre (rangée y=6960 du canevas). 1 à 4 publiés en 8.34.15, 5 codé sur la branche :
+Validé le 11 décembre (rangée y=6960 du canevas). 1 à 4 publiés en 8.34.15, 5 en 8.34.16 :
 1. **Coffre** : le bouton ouvre seulement la fenêtre du coffre (déjà le cas en 8.34.14). Pas de panneau de recherche.
 2. **Changer de personnage en cartes** : contour 1 px dessiné à l'intérieur, doré pour le perso actuel, image du lieu en fondu à droite (`TravelWindow::PlaceImage`, `Lite::FadedImage`). Un clic sur une carte joue le personnage.
 3. **Prêt pour Nicholas** : compté sur les 5 cadeaux de la semaine (5 points dorés, `stock / quantité × 5`). « ✓ 5 / 5 » seulement quand les 5 sont couverts, sinon « manque N ». Même règle dans l'alerte. Le stock vient de l'inventaire et du coffre (`InventoryManager::CountItemsByName`).
