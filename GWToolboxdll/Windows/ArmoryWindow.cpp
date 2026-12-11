@@ -1332,8 +1332,9 @@ namespace GWArmory {
         }
         draw_list->AddRect({row_pos.x + 0.5f, row_pos.y + 0.5f}, {icon_max.x - 0.5f, icon_max.y - 0.5f}, icon_hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 128, 63, 89), 6.f * scale, 0, 1.f);
         if (icon_hovered) {
-            ImGui::SetTooltip("Changer de pièce");
+            ImGui::SetTooltip(IsLiteWeaponSlot(slot) ? "Changer d'arme" : "Changer de pièce");
         }
+        const auto weapon_slot = IsLiteWeaponSlot(slot);
         if (pick) {
             lite_piece_search[0] = 0;
             lite_type_filter.reset();
@@ -1344,7 +1345,6 @@ namespace GWArmory {
         }
 
         const auto current = FindPiece(slot, player_piece->model_file_id);
-        const auto weapon_slot = IsLiteWeaponSlot(slot);
         const auto empty_name = weapon_slot ? "Aucune arme" : slot == CostumeBody || slot == CostumeHead ? "Aucun costume" : "Aucune pièce";
         const auto piece_name = current && current->label ? current->label : player_piece->model_file_id ? "Pièce actuelle" : empty_name;
         const auto type_name = player_piece->model_file_id ? LiteTypeName(player_piece->type) : nullptr;
