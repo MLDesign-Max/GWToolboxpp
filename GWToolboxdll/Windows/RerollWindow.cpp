@@ -619,7 +619,7 @@ void RerollWindow::Draw(IDirect3DDevice9*)
                     draw_list->AddRectFilled(card_min, card_max, hovered ? IM_COL32(255, 232, 180, 18) : IM_COL32(0, 0, 0, 64), card_rounding);
                 }
                 if (const auto place = TravelWindow::PlaceImage(character.map_id()); place && *place) {
-                    Lite::FadedImage(draw_list, *place, {card_max.x - image_width, card_min.y}, card_max, 191, card_rounding);
+                    Lite::FadedImage(draw_list, *place, {card_max.x - image_width, card_min.y + 1.f}, {card_max.x - 1.f, card_max.y - 1.f}, 191, card_rounding - 1.f);
                 }
                 const auto border = is_current ? IM_COL32(233, 205, 132, 255) : hovered ? IM_COL32(233, 205, 132, 153) : IM_COL32(168, 128, 63, 89);
                 draw_list->AddRect({card_min.x + 0.5f, card_min.y + 0.5f}, {card_max.x - 0.5f, card_max.y - 0.5f}, border, card_rounding, ImDrawFlags_RoundCornersAll, 1.f);

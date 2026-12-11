@@ -119,7 +119,7 @@ namespace GW {
 
         uint32_t level() const
         {
-            return ((props[7] >> 4)  & 0x3f);
+            return ((props[7] >> 4) & 0x1f);
         }
 
         bool is_pvp() const

@@ -245,11 +245,15 @@ namespace Lite {
         const auto split_u = uv0.x + (uv1.x - uv0.x) * fade_end;
         const auto first_vertex = draw_list->VtxBuffer.Size;
         draw_list->AddImage(texture, min, {split_x, max.y}, uv0, {split_u, uv1.y});
+        const auto list_flags = draw_list->Flags;
+        draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
         draw_list->AddImageRounded(texture, {split_x, min.y}, max, {split_u, uv0.y}, uv1, IM_COL32_WHITE, rounding, ImDrawFlags_RoundCornersRight);
+        draw_list->Flags = list_flags;
         for (auto i = first_vertex; i < draw_list->VtxBuffer.Size; i++) {
             auto& vertex = draw_list->VtxBuffer[i];
             const auto t = std::clamp((vertex.pos.x - min.x) / (split_x - min.x), 0.f, 1.f);
-            vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(static_cast<float>(alpha) * t) << IM_COL32_A_SHIFT);
+            const auto source_alpha = static_cast<float>((vertex.col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) / 255.f;
+            vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(static_cast<float>(alpha) * t * source_alpha) << IM_COL32_A_SHIFT);
         }
     }
 
