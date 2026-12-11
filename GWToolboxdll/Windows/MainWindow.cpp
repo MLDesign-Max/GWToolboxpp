@@ -6,6 +6,7 @@
 
 #include <Windows/MainWindow.h>
 #include <Modules/PluginModule.h>
+#include <Widgets/LiteWidgets.h>
 
 
 namespace {
@@ -40,6 +41,7 @@ void MainWindow::DrawSettingsInternal()
 {
     ImGui::CheckboxWithHelp("Close other windows when opening a new one", &settings.one_panel_at_time_only, "Only affects windows (with a title bar), not widgets");
 
+    ImGui::Checkbox("Lite menu", &settings.lite_menu);
     ImGui::Checkbox("Show Icons", &settings.show_icons);
     ImGui::Checkbox("Center-align text", &settings.center_align_text);
 }
@@ -84,6 +86,19 @@ void MainWindow::RefreshButtons()
 void MainWindow::Draw(IDirect3DDevice9*)
 {
     if (!visible) {
+        return;
+    }
+    if (settings.lite_menu) {
+        const auto scale = ImGui::FontScale();
+        ImGui::SetNextWindowSize({290.f * scale, 0.f}, ImGuiCond_Always);
+        Lite::PushPanelStyle();
+        if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse))) {
+            Lite::BeginPanelFrame();
+            QuickBarWidget::Instance().DrawToolboxMenu(GetVisiblePtr());
+            Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
+        }
+        ImGui::End();
+        Lite::PopPanelStyle();
         return;
     }
     if (pending_refresh_buttons) {

@@ -14,6 +14,7 @@
 #include <Utils/FontLoader.h>
 #include <Utils/TextUtils.h>
 #include <Utils/ToolboxUtils.h>
+#include <Defines.h>
 #include <Widgets/LiteWidgets.h>
 #include <Windows/ArmoryWindow.h>
 #include <Windows/DailyQuestsWindow.h>
@@ -743,6 +744,89 @@ void QuickBarWidget::SaveSettings(SettingsDoc& doc)
 {
     ToolboxWidget::SaveSettings(doc);
     doc.SetStruct(Name(), shortcuts);
+}
+
+void QuickBarWidget::DrawToolboxMenu(bool* open)
+{
+    const auto scale = ImGui::FontScale();
+    const auto& style = ImGui::GetStyle();
+    const auto content_width = ImGui::GetContentRegionAvail().x;
+    const auto square = ImGui::GetFrameHeight();
+    const auto ghost = square - 4.f * scale;
+    if (const auto logo = Image("quickbar", "toolbox.png"); logo && *logo) {
+        DrawImage(logo, square);
+        ImGui::SameLine(0.f, 6.f * scale);
+    }
+    ImGui::AlignTextToFramePadding();
+    GoldTitle("GWToolbox");
+    ImGui::SameLine(0.f, 8.f * scale);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(muted, "%s", GWTOOLBOXDLL_VERSION);
+    ImGui::SameLine(style.WindowPadding.x + content_width - ghost);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - ghost) / 2.f);
+    if (GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
+        *open = false;
+    }
+    Tooltip("Fermer");
+    GoldDivider();
+
+    const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
+    const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
+    const auto profession_icon = current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
+    struct Entry {
+        const char* label;
+        IDirect3DTexture9** icon;
+        const Shortcut* shortcut;
+        bool is_open;
+        void (*action)();
+    };
+    const Entry entries[] = {
+        {"Voyager", Image("quickbar", "portal.png"), &shortcuts.travel, TravelWindow::Instance().visible, [] { TravelWindow::Instance().ToggleVisible(); }},
+        {"Aujourd'hui", Image("quickbar", "coin.png"), &shortcuts.today, TodayWidget::Instance().visible, [] { TodayWidget::Instance().ToggleVisible(); }},
+        {"Coffre", Image("quickbar", "chest.png"), &shortcuts.chest, false, [] { ToggleChest(); }},
+        {"Changer de personnage", profession_icon, &shortcuts.character, RerollWindow::Instance().visible, [] { RerollWindow::Instance().ToggleVisible(); }},
+        {"Armurerie", Image("quickbar", "armory.png"), &shortcuts.armory, ArmoryWindow::Instance().visible, [] { ArmoryWindow::Instance().ToggleVisible(); }},
+        {"Réglages", Image("quickbar", "settings.png"), &shortcuts.settings_window, SettingsWindow::Instance().visible, [] { SettingsWindow::Instance().ToggleVisible(); }},
+    };
+    const auto row_height = 36.f * scale;
+    const auto icon_size = 24.f * scale;
+    const auto line = ImGui::GetTextLineHeight();
+    const auto draw_list = ImGui::GetWindowDrawList();
+    const auto left = ImGui::GetWindowPos().x;
+    const auto right = left + ImGui::GetWindowWidth();
+    for (size_t i = 0; i < std::size(entries); i++) {
+        const auto& entry = entries[i];
+        if (i + 1 == std::size(entries)) {
+            GoldDivider();
+        }
+        ImGui::PushID(static_cast<int>(i));
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto clicked = ImGui::InvisibleButton("##entry", {content_width, row_height});
+        const auto hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (entry.is_open || hovered) {
+            GradientRect(draw_list, {left, pos.y}, {right, pos.y + row_height}, {{0.f, entry.is_open ? 64 : 36}, {1.f, 10}}, IM_COL32(184, 135, 62, 0), true);
+        }
+        if (entry.is_open) {
+            draw_list->AddRectFilled({left, pos.y}, {left + 2.f * scale, pos.y + row_height}, IM_COL32(233, 205, 132, 255));
+        }
+        if (entry.icon && *entry.icon) {
+            draw_list->AddImage(*entry.icon, {pos.x, pos.y + (row_height - icon_size) / 2.f}, {pos.x + icon_size, pos.y + (row_height + icon_size) / 2.f});
+        }
+        ShadowText(draw_list, {pos.x + icon_size + 10.f * scale, pos.y + (row_height - line) / 2.f}, hovered || entry.is_open ? IM_COL32(255, 250, 240, 255) : IM_COL32(241, 233, 216, 255), entry.label);
+        if (entry.shortcut->key) {
+            const auto key_label = ShortcutName(*entry.shortcut);
+            const auto key_text = ImGui::CalcTextSize(key_label.c_str());
+            const auto key_min = ImVec2(pos.x + content_width - key_text.x - 12.f * scale, pos.y + (row_height - line - 4.f * scale) / 2.f);
+            const auto key_max = ImVec2(pos.x + content_width, key_min.y + line + 4.f * scale);
+            draw_list->AddRect(key_min, key_max, IM_COL32(168, 128, 63, 200), 3.f * scale, 0, 1.f);
+            draw_list->AddText({key_min.x + 6.f * scale, key_min.y + 2.f * scale}, IM_COL32(241, 226, 189, 255), key_label.c_str());
+        }
+        if (clicked) {
+            entry.action();
+        }
+    }
+    ImGui::Dummy({0.f, 2.f * scale});
 }
 
 void QuickBarWidget::DrawShortcutSettings()

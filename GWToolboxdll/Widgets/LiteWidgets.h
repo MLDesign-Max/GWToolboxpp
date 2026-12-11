@@ -70,6 +70,7 @@ public:
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
     void SaveSettings(SettingsDoc& doc) override;
     void DrawShortcutSettings();
+    void DrawToolboxMenu(bool* open);
 
 private:
     Shortcuts shortcuts;

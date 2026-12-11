@@ -25,7 +25,7 @@ Ce document permet de reprendre le projet dans une nouvelle conversation. Le ten
   - Les autres lignes (Moderne, Hybride, Carnet) sont des styles écartés, gardés pour mémoire.
 - Projet d'origine : https://github.com/gwdevhub/GWToolboxpp
 
-## 3. État actuel (version 8.34.17, 11 décembre 2026)
+## 3. État actuel (version 8.34.18, 11 décembre 2026)
 
 Testé en jeu par Maxime :
 - Seuls ses modules sont chargés : Travel, Daily Quests, Reroll, Armory, Hotkeys, Info, Chat Filter, Minimap et cercles de portée, Timer, Party Damage, Vanquish, Account Inventory, Item Drops, Toasts, correctifs souris/clavier/FPS, Login.
@@ -95,6 +95,10 @@ Validé le 11 décembre (rangée y=7830 du canevas), codé en 8.34.17 :
 6. **Armurerie à onglets** : Armure, Armes (main principale et secondaire, grille avec recherche et filtres par type d'arme, « Retirer »), Costume (costume et couvre-chef). « Même teinture partout » ne touche que l'armure. Bouton « Revenir à mon équipement ».
 7. **Minicarte ronde** : réglage « Style Lite » (activé par défaut) qui force la forme ronde, le terrain brun pierre, un anneau doré et les lettres N E S O, sans toucher aux couleurs enregistrées. La fenêtre reste carrée quand on l'agrandit, et un curseur Taille dans Réglages › Minicarte.
 8. **Fenêtre Toolbox** : cachée une fois à la mise à jour (`lite_hidden_once`), rouverte par l'icône Toolbox en bout de barre rapide. Sa croix la cache au lieu de quitter. « Quitter la Toolbox » est dans Réglages › Avancé, avec confirmation. `/tb` reste.
+9. **8.34.18** : la fenêtre Toolbox prend le design Lite de la maquette A (`QuickBarWidget::DrawToolboxMenu` : icônes, noms en français, raccourcis, ligne dorée pour ce qui est ouvert ; case « Lite menu » dans les réglages complets pour l'ancienne liste). Traits dorés en bas à droite de la minicarte pour l'agrandir (visibles seulement si son cadenas est ouvert).
+
+Testé en 8.34.17 : armurerie (armes, armure, costumes) OK, fenêtre Toolbox cachée et icône OK.
+Prochaine maquette : le chrono (TimerWidget), encore à l'ancien style.
 
 Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembre dans la conversation).
 

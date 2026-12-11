@@ -1087,7 +1087,9 @@ void Minimap::DrawLiteSettings()
         if (ImGui::SliderFloat("##minimap_size", &size, 120.f, 900.f, "%.0f px")) {
             pending_lite_size = size;
         }
-        ImGui::TextColored(Lite::muted, "Tu peux aussi tirer le coin bas-droit de la minicarte.");
+        ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
+        ImGui::TextWrapped("Tu peux aussi tirer les traits dorés en bas à droite de la minicarte, si son cadenas est ouvert (onglet Widgets).");
+        ImGui::PopStyleColor();
     }
 
     Lite::SectionLabel("CERCLES DE PORTÉE");
@@ -1397,11 +1399,23 @@ void Minimap::Draw(IDirect3DDevice9* device)
         OverrideCompassVisibility();
         compass_position_dirty = false;
     }
-    if (ImGui::Begin(Name(), nullptr, GetWinFlags(win_flags, true))) {
-        // window pos are already rounded by imgui, so casting is no big deal
+    const auto minimap_flags = GetWinFlags(win_flags, true);
+    if (ImGui::Begin(Name(), nullptr, minimap_flags)) {
         if (!snap_to_compass) {
             default_minimap_context.move_to(ImGui::GetWindowPos());
             default_minimap_context.resize(ImGui::GetWindowSize());
+        }
+        if (lite_theme && !snap_to_compass && !(minimap_flags & ImGuiWindowFlags_NoResize)) {
+            const auto grip_scale = ImGui::FontScale();
+            const auto corner = ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 3.f * grip_scale, ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - 3.f * grip_scale);
+            const auto grip = 16.f * grip_scale;
+            const auto grip_hovered = ImGui::IsMouseHoveringRect({corner.x - grip, corner.y - grip}, corner, false);
+            const auto grip_color = grip_hovered ? IM_COL32(241, 213, 142, 255) : IM_COL32(184, 135, 62, 170);
+            const auto grip_draw_list = ImGui::GetForegroundDrawList();
+            for (int i = 1; i <= 3; i++) {
+                const auto reach = grip * static_cast<float>(i) / 3.f;
+                grip_draw_list->AddLine({corner.x - reach, corner.y}, {corner.x, corner.y - reach}, grip_color, 1.5f * grip_scale);
+            }
         }
     }
     ImGui::End();
