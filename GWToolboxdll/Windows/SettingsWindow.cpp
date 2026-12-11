@@ -493,8 +493,8 @@ void SettingsWindow::DrawLite()
                 const auto text_y = row.y + (row_height - ImGui::GetTextLineHeight()) / 2.f;
                 draw_list->AddText({row.x + 6.f * scale, text_y}, row_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), setting.label);
                 const auto tab_name = lite_tabs[setting.tab];
-                const auto tab_width = ImGui::CalcTextSize(tab_name).x;
-                draw_list->AddText({row.x + row_width - tab_width - 6.f * scale, text_y}, ImGui::GetColorU32(Lite::muted), tab_name);
+                const auto tab_name_width = ImGui::CalcTextSize(tab_name).x;
+                draw_list->AddText({row.x + row_width - tab_name_width - 6.f * scale, text_y}, ImGui::GetColorU32(Lite::muted), tab_name);
                 if (picked) {
                     lite_tab = setting.tab;
                     search_buf[0] = 0;
