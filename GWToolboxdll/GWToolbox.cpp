@@ -193,6 +193,7 @@ namespace {
 
         GW::Render::SetResetCallback([](IDirect3DDevice9*) {
             ImGui_ImplDX9_InvalidateDeviceObjects();
+            Minimap::ReleaseDeviceObjects();
         });
 
         imgui_initialized = true;

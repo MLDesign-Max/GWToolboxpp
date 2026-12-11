@@ -84,6 +84,52 @@ namespace {
     bool lite_theme = true;
     float pending_lite_size = 0.f;
 
+    IDirect3DSurface9* own_depth_stencil = nullptr;
+
+    bool HasStencil(IDirect3DSurface9* surface)
+    {
+        D3DSURFACE_DESC desc;
+        if (!surface || FAILED(surface->GetDesc(&desc))) {
+            return false;
+        }
+        switch (desc.Format) {
+            case D3DFMT_D24S8:
+            case D3DFMT_D24FS8:
+            case D3DFMT_D24X4S4:
+            case D3DFMT_D15S1:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    IDirect3DSurface9* OwnDepthStencil(IDirect3DDevice9* device)
+    {
+        IDirect3DSurface9* target = nullptr;
+        if (FAILED(device->GetRenderTarget(0, &target)) || !target) {
+            return nullptr;
+        }
+        D3DSURFACE_DESC target_desc;
+        const auto described = SUCCEEDED(target->GetDesc(&target_desc));
+        target->Release();
+        if (!described) {
+            return nullptr;
+        }
+        if (own_depth_stencil) {
+            D3DSURFACE_DESC own_desc;
+            if (SUCCEEDED(own_depth_stencil->GetDesc(&own_desc)) && own_desc.Width == target_desc.Width && own_desc.Height == target_desc.Height &&
+                own_desc.MultiSampleType == target_desc.MultiSampleType && own_desc.MultiSampleQuality == target_desc.MultiSampleQuality) {
+                return own_depth_stencil;
+            }
+            own_depth_stencil->Release();
+            own_depth_stencil = nullptr;
+        }
+        if (FAILED(device->CreateDepthStencilSurface(target_desc.Width, target_desc.Height, D3DFMT_D24S8, target_desc.MultiSampleType, target_desc.MultiSampleQuality, TRUE, &own_depth_stencil, nullptr))) {
+            own_depth_stencil = nullptr;
+        }
+        return own_depth_stencil;
+    }
+
     void KeepSquare(ImGuiSizeCallbackData* data)
     {
         const auto side = std::max(data->DesiredSize.x, data->DesiredSize.y);
@@ -1079,18 +1125,22 @@ void Minimap::DrawLiteSettings()
         Lite::SwitchRow("Style Lite", &lite_theme, "Ronde, anneau doré, terrain brun");
         ImGui::EndTable();
     }
-    is_movable = is_resizable = !snap_to_compass;
-    if (!snap_to_compass) {
-        Lite::SectionLabel("TAILLE");
-        auto size = default_minimap_context.width();
-        ImGui::SetNextItemWidth(-1.f);
-        if (ImGui::SliderFloat("##minimap_size", &size, 120.f, 900.f, "%.0f px")) {
-            pending_lite_size = size;
+    Lite::SectionLabel("TAILLE");
+    auto size = default_minimap_context.width();
+    ImGui::SetNextItemWidth(-1.f);
+    if (ImGui::SliderFloat("##minimap_size", &size, 120.f, 900.f, "%.0f px")) {
+        pending_lite_size = size;
+        if (snap_to_compass) {
+            snap_to_compass = false;
+            compass_position_dirty = true;
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
-        ImGui::TextWrapped("Tu peux aussi tirer les traits dorés en bas à droite de la minicarte, si son cadenas est ouvert (onglet Widgets).");
-        ImGui::PopStyleColor();
     }
+    is_movable = is_resizable = !snap_to_compass;
+    ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
+    ImGui::TextWrapped("%s", snap_to_compass
+        ? "Collée à la boussole, elle prend la taille de la boussole du jeu. Bouger ce curseur la décolle."
+        : "Tu peux aussi tirer les traits dorés en bas à droite de la minicarte, si son cadenas est ouvert (onglet Widgets).");
+    ImGui::PopStyleColor();
 
     Lite::SectionLabel("CERCLES DE PORTÉE");
     range_renderer.DrawLiteSettings();
@@ -1639,8 +1689,21 @@ void Minimap::Render(IDirect3DDevice9* device, const MinimapRenderContext& conte
     device->SetScissorRect(&rect);
     device->SetRenderState(D3DRS_SCISSORTESTENABLE, true);
 
+    IDirect3DSurface9* previous_depth_stencil = nullptr;
+    auto swapped_depth_stencil = false;
+    if (context.draw_background && context.circular_map) {
+        device->GetDepthStencilSurface(&previous_depth_stencil);
+        if (!HasStencil(previous_depth_stencil)) {
+            if (const auto own = OwnDepthStencil(device)) {
+                swapped_depth_stencil = SUCCEEDED(device->SetDepthStencilSurface(own));
+            }
+        }
+    }
+
     if (context.draw_background) {
         if (context.circular_map) {
+            device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+            device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
             device->SetRenderState(D3DRS_STENCILENABLE, true);
             device->SetRenderState(D3DRS_STENCILMASK, 0xffffffff);
             device->SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
@@ -1722,10 +1785,24 @@ void Minimap::Render(IDirect3DDevice9* device, const MinimapRenderContext& conte
         device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
         device->SetRenderState(D3DRS_STENCILENABLE, false);
     }
+    if (swapped_depth_stencil) {
+        device->SetDepthStencilSurface(previous_depth_stencil);
+    }
+    if (previous_depth_stencil) {
+        previous_depth_stencil->Release();
+    }
 
     device->SetTransform(D3DTS_WORLD, &reset_world);
     device->SetTransform(D3DTS_VIEW, &reset_view);
     device->SetTransform(D3DTS_PROJECTION, &reset_projection);
+}
+
+void Minimap::ReleaseDeviceObjects()
+{
+    if (own_depth_stencil) {
+        own_depth_stencil->Release();
+        own_depth_stencil = nullptr;
+    }
 }
 
 const MinimapRenderContext& Minimap::GetRenderContext()

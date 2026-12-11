@@ -53,6 +53,7 @@ public:
 
     // Static rendering with explicit context (for multiple minimaps)
     static void Render(IDirect3DDevice9* device, const MinimapRenderContext& context);
+    static void ReleaseDeviceObjects();
 
     // True only while the Minimap module is enabled; callers reusing the pipeline (e.g. the mission map) must
     // check this first, as the render resources don't exist while the module is off.
