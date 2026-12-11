@@ -77,7 +77,7 @@ def main(out_dir):
     os.makedirs(flags_dir, exist_ok=True)
 
     chosen = {}
-    for category in CATEGORIES:
+    for category in CATEGORIES if len(os.listdir(places_dir)) < 300 else []:
         members = category_titles(category)
         print(f"{category}: {len(members)}")
         for title in members:
@@ -203,8 +203,8 @@ def main(out_dir):
         with open(os.path.join(flags_dir, code + ".png"), "wb") as file:
             file.write(get(f"https://flagcdn.com/w40/{code}.png"))
 
-    with open(os.path.join(out_dir, "places_missing.txt"), "w", encoding="utf-8") as file:
-        file.write("\n".join(sorted(missing)) + "\n")
+    with open(os.path.join(out_dir, "places_missing.txt"), "w" if missing else "a", encoding="utf-8") as file:
+        file.write("\n".join(sorted(missing)) + "\n" if missing else "")
     print(f"images: {len(os.listdir(places_dir))}, missing: {len(missing)}, not fetched (rerun to retry): {len(not_fetched)}")
 
 
