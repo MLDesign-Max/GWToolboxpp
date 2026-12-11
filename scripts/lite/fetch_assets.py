@@ -17,6 +17,7 @@ PROFESSIONS = {"warrior": "8/87/Warrior", "ranger": "e/e8/Ranger", "monk": "5/53
 FLAGS = ["fr", "gb", "us", "de", "it", "es", "pl", "ru", "kr", "tw", "jp"]
 SKIPPED_KEYS = {"outpost", "town", "mission", "explorablearea", "hiddenoutpost", "challengemission", "elitemission", "dungeon"}
 WIDTH = 220
+WEAPON_TITLES = ["Fellblade", "Crystalline Sword", "Eternal Blade", "Destroyer Sword", "Zodiac Sword", "Dragon Sword", "Bone Dragon Staff", "Zodiac Staff", "Destroyer Staff", "Chaos Axe", "Destroyer Axe", "Zodiac Axe", "Destroyer Bow", "Eternal Bow", "Zodiac Bow", "Destroyer Daggers", "Zodiac Daggers", "Destroyer Hammer", "Zodiac Hammer", "Destroyer Scythe", "Zodiac Scythe", "Destroyer Spear", "Zodiac Spear", "Destroyer Wand", "Zodiac Rod", "Tormented Shield", "Zodiac Shield", "Echovald Shield", "Destroyer Focus", "Zodiac Focus"]
 UI_FILES = {"xunlaichest": "Wooden chest.jpg", "goldzaishencoin": "Gold Zaishen Coin.png", "compass": "Compass.png", "passagescroll": "Passage Scroll to the Deep.png", "maptravel": "Map Travel Icon.png", "areamap": "Area Map icon.png", "mappiece": "Map Piece.jpg", "asuragate": "Asura Gate map icon.jpg"}
 UI_FILES.update({"armor_elitekurzick_mask": "Assassin Elite Kurzick Mask m.png", "armor_elitekurzick_guise": "Assassin Elite Kurzick Guise m.png", "armor_elitekurzick_gloves": "Assassin Elite Kurzick Gloves m.png", "armor_elitekurzick_leggings": "Assassin Elite Kurzick Leggings m.png", "armor_elitekurzick_shoes": "Assassin Elite Kurzick Shoes m.png", "armor_obsidian_mask": "Assassin Obsidian Mask m.png", "armor_obsidian_guise": "Assassin Obsidian Guise m.png", "armor_obsidian_gloves": "Assassin Obsidian Gloves m.png", "armor_obsidian_leggings": "Assassin Obsidian Leggings m.png", "armor_obsidian_shoes": "Assassin Obsidian Shoes m.png", "armor_eliteluxon_mask": "Assassin Elite Luxon Mask m.png", "armor_eliteluxon_guise": "Assassin Elite Luxon Guise m.png", "armor_eliteluxon_gloves": "Assassin Elite Luxon Gloves m.png", "armor_eliteluxon_leggings": "Assassin Elite Luxon Leggings m.png", "armor_eliteluxon_shoes": "Assassin Elite Luxon Shoes m.png", "armor_eliteexotic_mask": "Assassin Elite Exotic Mask m.png", "armor_eliteexotic_guise": "Assassin Elite Exotic Guise m.png", "armor_eliteexotic_gloves": "Assassin Elite Exotic Gloves m.png", "armor_eliteexotic_leggings": "Assassin Elite Exotic Leggings m.png", "armor_eliteexotic_shoes": "Assassin Elite Exotic Shoes m.png", "armor_imperial_mask": "Assassin Imperial Mask m.png", "armor_imperial_guise": "Assassin Imperial Guise m.png", "armor_imperial_gloves": "Assassin Imperial Gloves m.png", "armor_imperial_leggings": "Assassin Imperial Leggings m.png", "armor_imperial_shoes": "Assassin Imperial Shoes m.png", "armor_seitung_mask": "Assassin Seitung Mask m.png", "armor_seitung_guise": "Assassin Seitung Guise m.png", "armor_seitung_gloves": "Assassin Seitung Gloves m.png", "armor_seitung_leggings": "Assassin Seitung Leggings m.png", "armor_seitung_shoes": "Assassin Seitung Shoes m.png", "armor_body_elitekurzick": "Male Assassin Elite Kurzick armor.jpg"})
 UI_URLS = {"wikilogo.png": "https://wiki.guildwars.com/images/Logo.png"}
@@ -160,6 +161,18 @@ def main(out_dir):
     for file_name, url in UI_URLS.items():
         with open(os.path.join(ui_dir, file_name), "wb") as file:
             file.write(get(url))
+
+    for start in range(0, len(WEAPON_TITLES), 50):
+        data = api({"action": "query", "titles": "|".join(WEAPON_TITLES[start:start + 50]), "prop": "pageimages", "pithumbsize": "160", "redirects": "1"})
+        for page in data["query"]["pages"].values():
+            source = page.get("thumbnail", {}).get("source")
+            key = "weapon_" + re.sub(r"[^a-z]", "", page.get("title", "").lower())
+            if not source:
+                print(f"weapon missing: {page.get('title')}")
+                continue
+            time.sleep(1.5)
+            with open(os.path.join(ui_dir, key + os.path.splitext(source)[1].lower()), "wb") as file:
+                file.write(get(source))
 
     for code in FLAGS:
         with open(os.path.join(flags_dir, code + ".png"), "wb") as file:
