@@ -33,6 +33,51 @@
 
 namespace {
     char search_buf[128] = "";
+    bool focus_full_search = false;
+
+    struct LiteSetting {
+        const char* label;
+        int tab;
+        const char* keywords;
+    };
+    constexpr const char* lite_tabs[] = {"Raccourcis", "Filtre du chat", "Minicarte", "Widgets", "Avancé"};
+    constexpr LiteSetting lite_settings[] = {
+        {"Ouvrir Voyager", 0, "raccourci touche voyager voyage travel ctrl"},
+        {"Afficher / masquer Aujourd'hui", 0, "raccourci touche aujourd'hui zaishen nicholas"},
+        {"Ouvrir le coffre", 0, "raccourci touche coffre xunlai"},
+        {"Changer de personnage", 0, "raccourci touche personnage perso reroll"},
+        {"Ouvrir l'Armurerie", 0, "raccourci touche armurerie armure teinture"},
+        {"Ouvrir les Réglages", 0, "raccourci touche reglages parametres"},
+        {"Tous les raccourcis de la Toolbox", 0, "hotkeys raccourcis touches"},
+        {"Masquer le butin", 1, "butin objet rare commun drop loot chat"},
+        {"Masquer les messages du jeu", 1, "messages jeu faction points competence faveur inventaire plein chat"},
+        {"Masquer les messages contenant", 1, "mots messages contenant filtre chat"},
+        {"Canaux à filtrer", 1, "canaux local guilde equipe commerce alliance emotes chat"},
+        {"Coller à la boussole du jeu", 2, "minicarte boussole compass"},
+        {"Rotation de la carte", 2, "minicarte rotation"},
+        {"Masquer la boussole du jeu", 2, "minicarte boussole compass"},
+        {"Toutes les quêtes sur la carte", 2, "minicarte quetes"},
+        {"Cercles de portée", 2, "minicarte cercles portee aggro sorts esprits range"},
+        {"Clic à travers la minicarte", 2, "minicarte clic souris"},
+        {"Barre rapide", 3, "widget barre rapide afficher verrouiller"},
+        {"Aujourd'hui", 3, "widget aujourd'hui zaishen nicholas"},
+        {"Dégâts du groupe", 3, "widget degats groupe damage"},
+        {"Suivi de Vanquish", 3, "widget vanquish ennemis"},
+        {"Chrono", 3, "widget chrono timer temps"},
+        {"Minicarte", 3, "widget minicarte afficher"},
+        {"Corriger la caméra et la souris", 4, "camera souris mouse"},
+        {"Débloquer les images par seconde", 4, "fps images seconde"},
+        {"Optimiser le jeu", 4, "optimiser performances"},
+        {"Bloquer le clavier anglais", 4, "clavier anglais langue"},
+        {"Notifications Windows", 4, "notifications windows toast"},
+        {"Améliorations du journal de quêtes", 4, "quetes journal"},
+        {"Ouvrir les réglages complets", 4, "complets avance tous"},
+    };
+
+    bool LiteSettingMatches(const LiteSetting& setting, const std::string& query)
+    {
+        return TextUtils::ToLower(setting.label).contains(query) || std::string_view(setting.keywords).contains(query) || TextUtils::ToLower(lite_tabs[setting.tab]).contains(query);
+    }
 
     struct SearchResult {
         std::string nav_section; // SettingsName() used for NavigateToSection
@@ -388,12 +433,11 @@ void SettingsWindow::DrawLite()
         Lite::Tooltip("Fermer");
         Lite::GoldDivider();
 
-        constexpr const char* tabs[] = {"Raccourcis", "Filtre du chat", "Minicarte", "Widgets", "Avancé"};
         const auto tab_width = 170.f * scale;
         const auto tab_height = 36.f * scale;
         const auto body_top = ImGui::GetCursorScreenPos();
         const auto draw_list = ImGui::GetWindowDrawList();
-        for (int i = 0; i < static_cast<int>(std::size(tabs)); i++) {
+        for (int i = 0; i < static_cast<int>(std::size(lite_tabs)); i++) {
             const auto pos = ImGui::GetCursorScreenPos();
             ImGui::PushID(i);
             if (ImGui::InvisibleButton("##tab", {tab_width, tab_height})) {
@@ -410,7 +454,7 @@ void SettingsWindow::DrawLite()
             else if (hovered) {
                 draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 16));
             }
-            draw_list->AddText({pos.x + 14.f * scale, pos.y + (tab_height - ImGui::GetTextLineHeight()) / 2.f}, active ? ImGui::GetColorU32(Lite::gold) : IM_COL32(241, 233, 216, 255), tabs[i]);
+            draw_list->AddText({pos.x + 14.f * scale, pos.y + (tab_height - ImGui::GetTextLineHeight()) / 2.f}, active ? ImGui::GetColorU32(Lite::gold) : IM_COL32(241, 233, 216, 255), lite_tabs[i]);
         }
         const auto tabs_bottom = ImGui::GetCursorScreenPos().y;
 
@@ -422,13 +466,50 @@ void SettingsWindow::DrawLite()
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.66f, 0.5f, 0.25f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.f, 0.f, 0.f, 0.5f));
         ImGui::SetNextItemWidth(-1.f);
-        if (ImGui::InputTextWithHint("##lite_search", ICON_FA_SEARCH "  Chercher un réglage", search_buf, sizeof(search_buf)) && search_buf[0]) {
-            show_full_settings = true;
-        }
+        ImGui::InputTextWithHint("##lite_search", ICON_FA_SEARCH "  Chercher un réglage", search_buf, sizeof(search_buf));
+        const auto search_active = ImGui::IsItemActive();
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(2);
 
-        switch (lite_tab) {
+        if (search_buf[0]) {
+            const auto query = TextUtils::ToLower(search_buf);
+            Lite::SectionLabel("RÉSULTATS");
+            const auto row_height = 30.f * scale;
+            int found = 0;
+            for (const auto& setting : lite_settings) {
+                if (!LiteSettingMatches(setting, query)) {
+                    continue;
+                }
+                found++;
+                const auto row = ImGui::GetCursorScreenPos();
+                const auto row_width = ImGui::GetContentRegionAvail().x;
+                ImGui::PushID(setting.label);
+                const auto picked = ImGui::InvisibleButton("##result", {row_width, row_height});
+                const auto row_hovered = ImGui::IsItemHovered();
+                ImGui::PopID();
+                if (row_hovered) {
+                    draw_list->AddRectFilled(row, {row.x + row_width, row.y + row_height}, IM_COL32(255, 232, 180, 16), 4.f * scale);
+                }
+                const auto text_y = row.y + (row_height - ImGui::GetTextLineHeight()) / 2.f;
+                draw_list->AddText({row.x + 6.f * scale, text_y}, row_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), setting.label);
+                const auto tab_name = lite_tabs[setting.tab];
+                const auto tab_width = ImGui::CalcTextSize(tab_name).x;
+                draw_list->AddText({row.x + row_width - tab_width - 6.f * scale, text_y}, ImGui::GetColorU32(Lite::muted), tab_name);
+                if (picked) {
+                    lite_tab = setting.tab;
+                    search_buf[0] = 0;
+                }
+            }
+            if (!found) {
+                ImGui::TextColored(Lite::muted, "Aucun réglage simplifié ne correspond.");
+            }
+            Lite::SectionLabel("PLUS DE RÉGLAGES");
+            if (Lite::Chip("Chercher dans les réglages complets (en anglais)", false)) {
+                show_full_settings = true;
+                focus_full_search = true;
+            }
+        }
+        else switch (lite_tab) {
             case 0:
                 QuickBarWidget::Instance().DrawShortcutSettings();
                 Lite::SectionLabel("AUTRES RACCOURCIS");
@@ -498,7 +579,10 @@ void SettingsWindow::DrawLite()
         draw_list->AddLine({column_x - 8.f * scale, body_top.y}, {column_x - 8.f * scale, body_bottom}, IM_COL32(168, 128, 63, 77));
         ImGui::SetCursorScreenPos({body_top.x, body_bottom});
         ImGui::Dummy({0.f, 0.f});
-        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::GetIO().WantTextInput) {
+        if (search_active && search_buf[0] && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            search_buf[0] = 0;
+        }
+        else if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::GetIO().WantTextInput) {
             visible = false;
         }
         Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
@@ -541,6 +625,9 @@ void SettingsWindow::Draw(IDirect3DDevice9*)
     const bool had_pending_navigate = !pending_navigate_to.empty();
     ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(768, 768), ImGuiCond_FirstUseEver);
+    if (focus_full_search) {
+        ImGui::SetNextWindowFocus();
+    }
     if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
         if (ImGui::Button(ICON_FA_ARROW_LEFT "  Réglages simplifiés")) {
             show_full_settings = false;
@@ -548,6 +635,10 @@ void SettingsWindow::Draw(IDirect3DDevice9*)
         }
         drawn_settings.clear();
         ImGui::SetNextItemWidth(-1.f);
+        if (focus_full_search) {
+            ImGui::SetKeyboardFocusHere();
+            focus_full_search = false;
+        }
         const bool enter_pressed = ImGui::InputTextWithHint("##settings_search", ICON_FA_SEARCH "  Search settings...", search_buf, sizeof(search_buf), ImGuiInputTextFlags_EnterReturnsTrue);
         if (search_buf[0] && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             search_buf[0] = 0;
