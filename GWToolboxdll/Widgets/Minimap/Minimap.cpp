@@ -81,6 +81,24 @@ namespace {
     bool cardinal_upright = false;
 
     bool snap_to_compass = false;
+    bool lite_theme = true;
+    float pending_lite_size = 0.f;
+
+    void KeepSquare(ImGuiSizeCallbackData* data)
+    {
+        const auto side = std::max(data->DesiredSize.x, data->DesiredSize.y);
+        data->DesiredSize = {side, side};
+    }
+
+    void DrawLiteRing(const MinimapRenderContext& context, const float band)
+    {
+        const auto draw_list = ImGui::GetBackgroundDrawList();
+        const auto radius = context.base_scale * 0.5f;
+        const ImVec2 center = {context.anchor_point.x, context.anchor_point.y};
+        draw_list->AddCircle(center, radius - band / 2.f, IM_COL32(14, 11, 8, 235), 0, band);
+        draw_list->AddCircle(center, radius - 1.f, IM_COL32(184, 135, 62, 255), 0, 2.f);
+        draw_list->AddCircle(center, radius - band, IM_COL32(233, 205, 132, 200), 0, 1.f);
+    }
 
     bool mousedown = false;
     bool camera_currently_reversed = false;
@@ -810,6 +828,7 @@ void Minimap::Initialize()
     SettingsRegistry::RegisterField(this, "smooth_rotation", &smooth_rotation);
     SettingsRegistry::RegisterField(this, "circular_map", &circular_map);
     SettingsRegistry::RegisterField(this, "snap_to_compass", &snap_to_compass);
+    SettingsRegistry::RegisterField(this, "lite_theme", &lite_theme);
     SettingsRegistry::RegisterField(this, "hide_compass_agents", &hide_compass_agents);
     SettingsRegistry::RegisterField(this, "render_all_quests", &render_all_quests);
     SettingsRegistry::RegisterField(this, "hide_compass_quest_marker", &hide_compass_quest_marker);
@@ -1056,9 +1075,20 @@ void Minimap::DrawLiteSettings()
         }
         ImGui::TableNextColumn();
         Lite::SwitchRow("Toutes les quêtes sur la carte", &render_all_quests);
+        ImGui::TableNextColumn();
+        Lite::SwitchRow("Style Lite", &lite_theme, "Ronde, anneau doré, terrain brun");
         ImGui::EndTable();
     }
     is_movable = is_resizable = !snap_to_compass;
+    if (!snap_to_compass) {
+        Lite::SectionLabel("TAILLE");
+        auto size = default_minimap_context.width();
+        ImGui::SetNextItemWidth(-1.f);
+        if (ImGui::SliderFloat("##minimap_size", &size, 120.f, 900.f, "%.0f px")) {
+            pending_lite_size = size;
+        }
+        ImGui::TextColored(Lite::muted, "Tu peux aussi tirer le coin bas-droit de la minicarte.");
+    }
 
     Lite::SectionLabel("CERCLES DE PORTÉE");
     range_renderer.DrawLiteSettings();
@@ -1350,6 +1380,13 @@ void Minimap::Draw(IDirect3DDevice9* device)
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
     ImGui::SetNextWindowSize(ImVec2(500.0f, 500.0f), ImGuiCond_FirstUseEver);
+    if (lite_theme && !snap_to_compass) {
+        ImGui::SetNextWindowSizeConstraints({120.f, 120.f}, {FLT_MAX, FLT_MAX}, KeepSquare);
+        if (pending_lite_size > 0.f) {
+            ImGui::SetNextWindowSize({pending_lite_size, pending_lite_size});
+            pending_lite_size = 0.f;
+        }
+    }
 
     auto win_flags = ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
     if (snap_to_compass) {
@@ -1379,7 +1416,36 @@ void Minimap::Draw(IDirect3DDevice9* device)
 
     default_minimap_context.rotation = GetMapRotation();
 
-    Render(device, default_minimap_context);
+    if (lite_theme) {
+        const auto saved_colors = std::array{color_map, color_mapshadow, color_mapbackground, cardinal_color};
+        const auto saved_circular = circular_map;
+        const auto saved_upright = cardinal_upright;
+        const auto saved_offset = cardinal_offset;
+        const auto saved_font_size = cardinal_font_size;
+        const auto band = std::clamp(sz.x * 0.07f, 14.f, 34.f);
+        const auto units_per_pixel = GW::Constants::Range::Compass / (sz.x * 0.5f);
+        circular_map = true;
+        color_map = 0xFF4A3E2C;
+        color_mapshadow = 0xFF120C06;
+        color_mapbackground = 0xD80E0C0A;
+        cardinal_color = IM_COL32(233, 205, 132, 255);
+        cardinal_upright = true;
+        cardinal_offset = -band / 2.f * units_per_pixel;
+        cardinal_font_size = band * 0.72f;
+        DrawLiteRing(default_minimap_context, band);
+        Render(device, default_minimap_context);
+        color_map = saved_colors[0];
+        color_mapshadow = saved_colors[1];
+        color_mapbackground = saved_colors[2];
+        cardinal_color = saved_colors[3];
+        circular_map = saved_circular;
+        cardinal_upright = saved_upright;
+        cardinal_offset = saved_offset;
+        cardinal_font_size = saved_font_size;
+    }
+    else {
+        Render(device, default_minimap_context);
+    }
 
     if (hero_flag_controls_show && GW::Map::GetInstanceType() == GW::Constants::InstanceType::Explorable) {
         const GW::PartyInfo* playerparty = GetPlayerParty();

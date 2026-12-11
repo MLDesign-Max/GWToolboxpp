@@ -568,6 +568,28 @@ void SettingsWindow::DrawLite()
                 if (Lite::Chip("Ouvrir les réglages complets", false)) {
                     show_full_settings = true;
                 }
+                ImGui::SameLine();
+                if (Lite::Chip(ICON_FA_POWER_OFF "  Quitter la Toolbox", false)) {
+                    ImGui::OpenPopup("##quit_toolbox");
+                }
+                ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.04f, 0.03f, 0.02f, 0.96f));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.91f, 0.8f, 0.52f, 0.45f));
+                if (ImGui::BeginPopup("##quit_toolbox")) {
+                    ImGui::TextUnformatted("Quitter la Toolbox ?");
+                    ImGui::TextColored(Lite::muted, "Toutes ses fenêtres se ferment jusqu'au prochain lancement.");
+                    Lite::PushActionButtonStyle();
+                    if (ImGui::Button("Quitter")) {
+                        GWToolbox::SignalTerminate();
+                        ImGui::CloseCurrentPopup();
+                    }
+                    Lite::PopActionButtonStyle();
+                    ImGui::SameLine();
+                    if (Lite::Chip("Annuler", false)) {
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::EndPopup();
+                }
+                ImGui::PopStyleColor(2);
                 break;
             default:
                 lite_tab = 0;

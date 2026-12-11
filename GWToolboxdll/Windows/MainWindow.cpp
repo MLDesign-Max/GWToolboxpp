@@ -22,6 +22,10 @@ void MainWindow::LoadSettings(SettingsDoc& doc, ToolboxIni* legacy)
 {
     ToolboxWindow::LoadSettings(doc, legacy);
     doc.GetStruct(Name(), settings);
+    if (!settings.lite_hidden_once) {
+        settings.lite_hidden_once = true;
+        visible = false;
+    }
     show_menubutton = false;
     pending_refresh_buttons = true;
 }
@@ -151,6 +155,7 @@ void MainWindow::Draw(IDirect3DDevice9*)
     ImGui::End();
 
     if (!open) {
-        GWToolbox::SignalTerminate();
+        open = true;
+        visible = false;
     }
 }

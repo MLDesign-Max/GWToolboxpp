@@ -675,25 +675,22 @@ namespace GWArmory {
         return player && player->GetIsFemale();
     }
 
-    // The four chosen dye slots for the piece being previewed (global override wins),
-    // packed one per byte for LoadItemImage, which blends them like GW combines dyes.
     uint32_t ChosenDyes(const GW::ItemData* player_piece) {
         const GW::DyeColor slots[4] = {player_piece->dye.dye1, player_piece->dye.dye2,
                                        player_piece->dye.dye3, player_piece->dye.dye4};
+        const auto follows_global = use_global_color && IsArmor(player_piece->type);
         uint32_t dyes = 0;
         for (int i = 0; i < 4; ++i)
-            dyes |= static_cast<uint32_t>(use_global_color ? global_dyes[i] : slots[i]) << (i * 8);
+            dyes |= static_cast<uint32_t>(follows_global ? global_dyes[i] : slots[i]) << (i * 8);
         return dyes;
     }
 
-    // Set by GetArmorPieceImage whenever a piece it returns has no icon loaded; consumed (and reset) by
-    // Draw() each frame to decide whether to show the missing-data warning at the top of the window.
     bool armor_icon_missing = false;
 
     IDirect3DTexture9** GetArmorPieceImage(uint32_t model_file_id, uint32_t interaction, uint32_t dyes = 0, bool* failed_out = nullptr) {
         IDirect3DTexture9** result = Resources::GetItemImage(model_file_id, interaction, dyes, GetIsFemale(), failed_out);
         if (!*result)
-            armor_icon_missing = true; // a shown piece has no icon (yet) - flag for the warning
+            armor_icon_missing = true;
         return result;
     }
 
@@ -1056,6 +1053,46 @@ namespace GWArmory {
 
     constexpr std::array dye_names = {"Bleu", "Vert", "Violet", "Rouge", "Jaune", "Brun", "Orange", "Argent", "Noir", "Gris", "Blanc", "Rose"};
     constexpr ItemSlot lite_armor_order[] = {Headpiece, Chestpiece, Gloves, Leggings, Boots};
+    constexpr ItemType lite_weapon_types[] = {ItemType::Sword, ItemType::Axe, ItemType::Hammer, ItemType::Bow, ItemType::Daggers, ItemType::Scythe, ItemType::Spear, ItemType::Staff, ItemType::Wand, ItemType::Shield, ItemType::Offhand};
+    constexpr const char* lite_armory_tabs[] = {"Armure", "Armes", "Costume"};
+    int lite_armory_tab = 0;
+    char lite_piece_search[64] = "";
+    std::optional<ItemType> lite_type_filter;
+
+    const char* LiteTypeName(const ItemType type)
+    {
+        switch (type) {
+            case ItemType::Sword:
+                return "Épée";
+            case ItemType::Axe:
+                return "Hache";
+            case ItemType::Hammer:
+                return "Marteau";
+            case ItemType::Bow:
+                return "Arc";
+            case ItemType::Daggers:
+                return "Dagues";
+            case ItemType::Scythe:
+                return "Faux";
+            case ItemType::Spear:
+                return "Lance";
+            case ItemType::Staff:
+                return "Bâton";
+            case ItemType::Wand:
+                return "Baguette";
+            case ItemType::Shield:
+                return "Bouclier";
+            case ItemType::Offhand:
+                return "Focus";
+            default:
+                return nullptr;
+        }
+    }
+
+    bool IsLiteWeaponSlot(const ItemSlot slot)
+    {
+        return slot == RightHand || slot == LeftHand;
+    }
 
     const char* LiteSlotName(const ItemSlot slot)
     {
@@ -1070,6 +1107,14 @@ namespace GWArmory {
                 return "Jambes";
             case Boots:
                 return "Pieds";
+            case RightHand:
+                return "Main principale";
+            case LeftHand:
+                return "Main secondaire";
+            case CostumeBody:
+                return "Costume";
+            case CostumeHead:
+                return "Couvre-chef";
             default:
                 return GetSlotName(slot);
         }
@@ -1290,24 +1335,38 @@ namespace GWArmory {
             ImGui::SetTooltip("Changer de pièce");
         }
         if (pick) {
+            lite_piece_search[0] = 0;
+            lite_type_filter.reset();
+            if (weapon_slot && player_piece->model_file_id) {
+                lite_type_filter = player_piece->type;
+            }
             ImGui::OpenPopup("pieces");
         }
 
         const auto current = FindPiece(slot, player_piece->model_file_id);
-        const auto piece_name = current && current->label ? current->label : player_piece->model_file_id ? "Pièce actuelle" : "Aucune pièce";
+        const auto weapon_slot = IsLiteWeaponSlot(slot);
+        const auto empty_name = weapon_slot ? "Aucune arme" : slot == CostumeBody || slot == CostumeHead ? "Aucun costume" : "Aucune pièce";
+        const auto piece_name = current && current->label ? current->label : player_piece->model_file_id ? "Pièce actuelle" : empty_name;
+        const auto type_name = player_piece->model_file_id ? LiteTypeName(player_piece->type) : nullptr;
         ImGui::SameLine(0.f, 10.f * scale);
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, row_pos.y + (icon - ImGui::GetTextLineHeight() * 2.f - 2.f * scale) / 2.f});
         ImGui::BeginGroup();
         ImGui::PushTextWrapPos(width - LiteDyeSlotsWidth() - 12.f * scale);
         ImGui::TextUnformatted(piece_name);
         ImGui::PopTextWrapPos();
-        ImGui::TextColored(Lite::muted, "%s", LiteSlotName(slot));
+        if (type_name) {
+            ImGui::TextColored(Lite::muted, "%s · %s", LiteSlotName(slot), type_name);
+        }
+        else {
+            ImGui::TextColored(Lite::muted, "%s", LiteSlotName(slot));
+        }
         ImGui::EndGroup();
 
         ImGui::SetCursorScreenPos({row_pos.x + width - LiteDyeSlotsWidth(), row_pos.y + (icon - 18.f * scale) / 2.f});
-        auto dyes = use_global_color ? global_dyes : PieceDyes(player_piece);
+        const auto follows_global = use_global_color && std::ranges::find(lite_armor_order, slot) != std::end(lite_armor_order);
+        auto dyes = follows_global ? global_dyes : PieceDyes(player_piece);
         if (LiteDyeSlots("dyes", dyes, LiteSlotName(slot))) {
-            if (use_global_color) {
+            if (follows_global) {
                 global_dyes = dyes;
             }
             else {
@@ -1324,17 +1383,82 @@ namespace GWArmory {
         const auto popup_open = ImGui::BeginPopup("pieces");
         ImGui::PopStyleColor(2);
         if (popup_open) {
+            const auto& all_pieces = combo_list_states[slot].pieces;
+            const auto query = TextUtils::ToLower(lite_piece_search);
+            const auto header_pos = ImGui::GetCursorScreenPos();
+            const auto header_width = ImGui::GetContentRegionAvail().x;
+            ImGui::NewLine();
+            const auto removable = player_piece->model_file_id && (weapon_slot || slot == CostumeBody || slot == CostumeHead);
+            if (all_pieces.size() > 12) {
+                const auto clear_label = "Retirer";
+                const auto clear_width = removable ? ImGui::CalcTextSize(clear_label).x + 26.f * scale : 0.f;
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12.f * scale);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.66f, 0.5f, 0.25f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.f, 0.f, 0.f, 0.5f));
+                ImGui::SetNextItemWidth(header_width - clear_width);
+                ImGui::InputTextWithHint("##piece_search", ICON_FA_SEARCH "  Chercher", lite_piece_search, sizeof(lite_piece_search));
+                ImGui::PopStyleColor(2);
+                ImGui::PopStyleVar(2);
+                if (removable) {
+                    ImGui::SameLine(0.f, 6.f * scale);
+                    if (Lite::Chip(clear_label, false)) {
+                        GW::ItemData empty = {};
+                        empty.type = player_piece->type;
+                        SetArmorItem(&empty);
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+            }
+            else if (removable && Lite::Chip("Retirer", false)) {
+                GW::ItemData empty = {};
+                empty.type = player_piece->type;
+                SetArmorItem(&empty);
+                ImGui::CloseCurrentPopup();
+            }
+            if (weapon_slot) {
+                std::vector<std::pair<ItemType, int>> type_counts;
+                for (const auto type : lite_weapon_types) {
+                    const auto count = std::ranges::count_if(all_pieces, [type](const Armor* piece) { return piece->type == type; });
+                    if (count) {
+                        type_counts.emplace_back(type, static_cast<int>(count));
+                    }
+                }
+                if (type_counts.size() > 1) {
+                    const auto chips_right = ImGui::GetCursorScreenPos().x + header_width;
+                    const auto chip_gap = 5.f * scale;
+                    const auto all_label = std::format("Tout  {}##all", all_pieces.size());
+                    if (Lite::Chip(all_label.c_str(), !lite_type_filter)) {
+                        lite_type_filter.reset();
+                    }
+                    for (const auto& [type, count] : type_counts) {
+                        const auto label = std::format("{}  {}##{}", LiteTypeName(type), count, std::to_underlying(type));
+                        const auto on = lite_type_filter == type;
+                        const auto chip_width = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + 20.f * scale;
+                        if (ImGui::GetItemRectMax().x + chip_gap + chip_width <= chips_right) {
+                            ImGui::SameLine(0.f, chip_gap);
+                        }
+                        if (Lite::Chip(label.c_str(), on)) {
+                            lite_type_filter = type;
+                        }
+                    }
+                }
+            }
             std::vector<std::pair<Armor*, IDirect3DTexture9**>> choices;
-            for (const auto piece : combo_list_states[slot].pieces) {
+            for (const auto piece : all_pieces) {
+                if (lite_type_filter && piece->type != *lite_type_filter) {
+                    continue;
+                }
+                if (!query.empty() && !TextUtils::ToLower(piece->label ? piece->label : "").contains(query)) {
+                    continue;
+                }
                 bool image_failed = false;
                 const auto texture = GetArmorPieceImage(piece->model_file_id, piece->interaction, ChosenDyes(player_piece), &image_failed);
                 if (texture && (*texture || image_failed)) {
                     choices.emplace_back(piece, texture);
                 }
             }
-            const auto header_pos = ImGui::GetCursorScreenPos();
-            const auto header_width = ImGui::GetContentRegionAvail().x;
-            ImGui::TextColored(Lite::muted, "%s · %d pièces", LiteSlotName(slot), static_cast<int>(choices.size()));
+            ImGui::GetWindowDrawList()->AddText(header_pos, ImGui::GetColorU32(Lite::muted), std::format("{} · {} {}", LiteSlotName(slot), choices.size(), weapon_slot ? "armes" : "pièces").c_str());
             const auto cell = ImVec2(56.f * scale, 52.f * scale);
             const auto gap = 6.f * scale;
             const auto scrollbar = 4.f * scale;
@@ -1435,51 +1559,97 @@ namespace GWArmory {
         }
         armor_icon_missing = false;
 
-        ImGui::TextColored(Lite::muted, "ARMURE");
-        DrawLiteSetStrip(content_width);
-        Lite::GoldDivider();
-
-        const auto row_top = ImGui::GetCursorScreenPos();
-        const auto line = ImGui::GetTextLineHeight();
-        const auto row_height = line * 2.f + 2.f * scale;
-        const auto slots_x = row_top.x + content_width - LiteDyeSlotsWidth();
-        const auto switch_size = Lite::SwitchSize();
-        if (ImGui::InvisibleButton("##same_everywhere", {slots_x - row_top.x - 10.f * scale, row_height})) {
-            use_global_color = !use_global_color;
-        }
-        const auto toggle_hovered = ImGui::IsItemHovered();
-        const auto row_draw_list = ImGui::GetWindowDrawList();
-        Lite::DrawSwitch(row_draw_list, {row_top.x, row_top.y + (row_height - switch_size.y) / 2.f}, use_global_color);
-        const auto text_x = row_top.x + switch_size.x + 10.f * scale;
-        row_draw_list->AddText({text_x, row_top.y}, toggle_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), "Même teinture partout");
-        row_draw_list->AddText({text_x, row_top.y + line + 2.f * scale}, ImGui::GetColorU32(Lite::muted), "Sur les 5 pièces");
-        ImGui::SetCursorScreenPos({slots_x, row_top.y + (row_height - 18.f * scale) / 2.f});
-        auto dyes = global_dyes;
-        if (LiteDyeSlots("global", dyes, "Toutes les pièces")) {
-            global_dyes = dyes;
-        }
-        ImGui::SetCursorScreenPos({row_top.x, row_top.y + row_height + style.ItemSpacing.y});
-        Lite::GoldDivider();
-
-        for (const auto slot : lite_armor_order) {
-            if (!IsEquipmentSlotSupportedByArmory(slot)) {
-                continue;
+        {
+            const auto seg_pos = ImGui::GetCursorScreenPos();
+            const auto seg_height = 28.f * scale;
+            const auto pad = 2.f * scale;
+            const auto tab_count = static_cast<int>(std::size(lite_armory_tabs));
+            const auto cell_width = (content_width - pad * 2.f - 2.f * scale * (tab_count - 1)) / tab_count;
+            const auto seg_draw_list = ImGui::GetWindowDrawList();
+            seg_draw_list->AddRectFilled(seg_pos, {seg_pos.x + content_width, seg_pos.y + seg_height + pad * 2.f}, IM_COL32(0, 0, 0, 128), 7.f * scale);
+            seg_draw_list->AddRect(seg_pos, {seg_pos.x + content_width, seg_pos.y + seg_height + pad * 2.f}, IM_COL32(168, 128, 63, 128), 7.f * scale, 0, 1.f);
+            for (int i = 0; i < tab_count; i++) {
+                const auto cell_min = ImVec2(seg_pos.x + pad + i * (cell_width + 2.f * scale), seg_pos.y + pad);
+                const auto cell_max = ImVec2(cell_min.x + cell_width, cell_min.y + seg_height);
+                ImGui::SetCursorScreenPos(cell_min);
+                ImGui::PushID(i);
+                if (ImGui::InvisibleButton("##armory_tab", {cell_width, seg_height})) {
+                    lite_armory_tab = i;
+                }
+                const auto hovered = ImGui::IsItemHovered();
+                ImGui::PopID();
+                const auto active = lite_armory_tab == i;
+                if (active) {
+                    seg_draw_list->AddRectFilledMultiColor(cell_min, cell_max, IM_COL32(241, 213, 142, 255), IM_COL32(241, 213, 142, 255), IM_COL32(184, 135, 62, 255), IM_COL32(184, 135, 62, 255));
+                }
+                else if (hovered) {
+                    seg_draw_list->AddRectFilled(cell_min, cell_max, IM_COL32(255, 232, 180, 20), 5.f * scale);
+                }
+                const auto label_size = ImGui::CalcTextSize(lite_armory_tabs[i]);
+                seg_draw_list->AddText({cell_min.x + (cell_width - label_size.x) / 2.f, cell_min.y + (seg_height - label_size.y) / 2.f}, active ? IM_COL32(26, 18, 8, 255) : IM_COL32(232, 220, 194, 255), lite_armory_tabs[i]);
             }
-            DrawLitePieceRow(slot, content_width);
+            ImGui::SetCursorScreenPos({seg_pos.x, seg_pos.y + seg_height + pad * 2.f + style.ItemSpacing.y});
+            Lite::GoldDivider();
         }
-        if (use_global_color) {
+
+        if (lite_armory_tab == 1) {
+            DrawLitePieceRow(RightHand, content_width);
+            DrawLitePieceRow(LeftHand, content_width);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + content_width);
+            ImGui::TextColored(Lite::muted, "Une arme à deux mains libère la main secondaire.");
+            ImGui::PopTextWrapPos();
+        }
+        else if (lite_armory_tab == 2) {
+            DrawLitePieceRow(CostumeBody, content_width);
+            DrawLitePieceRow(CostumeHead, content_width);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + content_width);
+            ImGui::TextColored(Lite::muted, "Un costume masque l'armure, comme en jeu.");
+            ImGui::PopTextWrapPos();
+        }
+        else {
+            ImGui::TextColored(Lite::muted, "ARMURE");
+            DrawLiteSetStrip(content_width);
+            Lite::GoldDivider();
+
+            const auto row_top = ImGui::GetCursorScreenPos();
+            const auto line = ImGui::GetTextLineHeight();
+            const auto row_height = line * 2.f + 2.f * scale;
+            const auto slots_x = row_top.x + content_width - LiteDyeSlotsWidth();
+            const auto switch_size = Lite::SwitchSize();
+            if (ImGui::InvisibleButton("##same_everywhere", {slots_x - row_top.x - 10.f * scale, row_height})) {
+                use_global_color = !use_global_color;
+            }
+            const auto toggle_hovered = ImGui::IsItemHovered();
+            const auto row_draw_list = ImGui::GetWindowDrawList();
+            Lite::DrawSwitch(row_draw_list, {row_top.x, row_top.y + (row_height - switch_size.y) / 2.f}, use_global_color);
+            const auto text_x = row_top.x + switch_size.x + 10.f * scale;
+            row_draw_list->AddText({text_x, row_top.y}, toggle_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), "Même teinture partout");
+            row_draw_list->AddText({text_x, row_top.y + line + 2.f * scale}, ImGui::GetColorU32(Lite::muted), "Sur les 5 pièces");
+            ImGui::SetCursorScreenPos({slots_x, row_top.y + (row_height - 18.f * scale) / 2.f});
+            auto dyes = global_dyes;
+            if (LiteDyeSlots("global", dyes, "Toutes les pièces")) {
+                global_dyes = dyes;
+            }
+            ImGui::SetCursorScreenPos({row_top.x, row_top.y + row_height + style.ItemSpacing.y});
+            Lite::GoldDivider();
+
             for (const auto slot : lite_armor_order) {
-                auto& piece = imgui_armor_pieces[slot];
-                if (piece.model_file_id && PieceDyes(&piece) != global_dyes) {
-                    SetPieceDyes(&piece, global_dyes);
-                    SetArmorItem(&piece);
+                DrawLitePieceRow(slot, content_width);
+            }
+            if (use_global_color) {
+                for (const auto slot : lite_armor_order) {
+                    auto& piece = imgui_armor_pieces[slot];
+                    if (piece.model_file_id && PieceDyes(&piece) != global_dyes) {
+                        SetPieceDyes(&piece, global_dyes);
+                        SetArmorItem(&piece);
+                    }
                 }
             }
         }
 
         Lite::GoldDivider();
         Lite::PushActionButtonStyle();
-        if (ImGui::Button("Revenir à mon armure")) {
+        if (ImGui::Button("Revenir à mon équipement")) {
             pending_reset_equipment = true;
         }
         Lite::PopActionButtonStyle();

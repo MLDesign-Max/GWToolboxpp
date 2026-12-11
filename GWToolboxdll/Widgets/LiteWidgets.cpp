@@ -17,6 +17,7 @@
 #include <Widgets/LiteWidgets.h>
 #include <Windows/ArmoryWindow.h>
 #include <Windows/DailyQuestsWindow.h>
+#include <Windows/MainWindow.h>
 #include <Windows/RerollWindow.h>
 #include <Windows/SettingsWindow.h>
 #include <Windows/TravelWindow.h>
@@ -659,6 +660,10 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
         ImGui::SameLine(0.f, gap);
         if (image_button("##settings", "settings.png", SettingsWindow::Instance().visible, "Réglages")) {
             SettingsWindow::Instance().ToggleVisible();
+        }
+        ImGui::SameLine(0.f, gap);
+        if (image_button("##toolbox", "toolbox.png", MainWindow::Instance().visible, "Toolbox : tous les outils")) {
+            MainWindow::Instance().ToggleVisible();
         }
 
         draw_list->ChannelsSetCurrent(0);

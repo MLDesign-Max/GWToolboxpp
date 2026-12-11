@@ -26,6 +26,7 @@ public:
         bool one_panel_at_time_only = false;
         bool show_icons = true;
         bool center_align_text = false;
+        bool lite_hidden_once = false;
     };
 
     // Draw user interface. Will be called every frame if the element is visible
