@@ -21,6 +21,8 @@
 #include <Modules/Resources.h>
 #include <Windows/BuildsWindow.h>
 #include <Windows/PconsWindow.h>
+#include <Windows/HeroBuildsWindow.h>
+#include <Widgets/LiteWidgets.h>
 
 #include <GWToolbox.h>
 #include <Utils/TeamBuild.h>
@@ -34,6 +36,165 @@ namespace {
     std::vector<Build> preferred_skill_order_builds{};
 
     bool builds_changed = false;
+
+    namespace LiteBuilds {
+        int tab = 0;
+        int open_folder = 0;
+        int open_hero_team = 0;
+        int selected_folder = -1;
+        int selected_build = -1;
+        char search[64] = {};
+        char new_name[64] = {};
+        char new_code[128] = {};
+
+        GW::Constants::SkillID AnniversaryElite(const GW::Constants::Profession profession)
+        {
+            using GW::Constants::Profession;
+            using GW::Constants::SkillID;
+            switch (profession) {
+                case Profession::Warrior: return SkillID::Seven_Weapon_Stance;
+                case Profession::Ranger: return SkillID::Together_as_one;
+                case Profession::Monk: return SkillID::Judgement_Strike;
+                case Profession::Necromancer: return SkillID::Soul_Taker;
+                case Profession::Mesmer: return SkillID::Time_Ward;
+                case Profession::Elementalist: return SkillID::Over_the_Limit;
+                case Profession::Ritualist: return SkillID::Weapons_of_Three_Forges;
+                case Profession::Paragon: return SkillID::Heroic_Refrain;
+                case Profession::Dervish: return SkillID::Vow_of_Revolution;
+                default: return SkillID::Shadow_Theft;
+            }
+        }
+
+        std::string ProfessionPair(const GW::SkillbarMgr::SkillTemplate* decoded)
+        {
+            if (!decoded) {
+                return "Code invalide";
+            }
+            const auto secondary = decoded->secondary == GW::Constants::Profession::None ? "any" : GW::Constants::GetProfessionAcronym(decoded->secondary);
+            return std::format("{}/{}", GW::Constants::GetProfessionAcronym(decoded->primary), secondary);
+        }
+
+        IDirect3DTexture9** RowIcon(Build& build)
+        {
+            const auto decoded = build.Decode();
+            return Resources::GetProfessionIcon(decoded ? decoded->primary : GW::Constants::Profession::None);
+        }
+
+        void SkillStrip(const GW::Constants::SkillID* skills, const float size, const float gap, const int alpha = 255)
+        {
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto draw_list = ImGui::GetWindowDrawList();
+            for (int i = 0; i < 8; i++) {
+                const auto skill_id = skills ? skills[i] : GW::Constants::SkillID::No_Skill;
+                const auto min = ImVec2(pos.x + i * (size + gap), pos.y);
+                const auto max = ImVec2(min.x + size, min.y + size);
+                const auto texture = skill_id != GW::Constants::SkillID::No_Skill ? Resources::GetSkillImage(skill_id) : nullptr;
+                if (texture && *texture) {
+                    draw_list->AddImage(*texture, min, max, {0.f, 0.f}, {1.f, 1.f}, IM_COL32(255, 255, 255, alpha));
+                }
+                else {
+                    draw_list->AddRectFilled(min, max, IM_COL32(20, 16, 12, 220), 2.f);
+                }
+                const auto skill = skill_id != GW::Constants::SkillID::No_Skill ? GW::SkillbarMgr::GetSkillConstantData(skill_id) : nullptr;
+                draw_list->AddRect(min, max, skill && skill->IsElite() ? IM_COL32(233, 205, 132, 255) : IM_COL32(0, 0, 0, 220), 2.f, 0, 1.f);
+                if (skill && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max)) {
+                    ImGui::SetTooltip("%s", Resources::GetSkillName(skill_id)->string().c_str());
+                }
+            }
+            ImGui::Dummy({8.f * size + 7.f * gap, size});
+        }
+
+        bool FolderRow(const char* name, const size_t count, const char* unit, const bool open, bool* edit_clicked)
+        {
+            const auto scale = ImGui::FontScale();
+            const auto width = ImGui::GetContentRegionAvail().x;
+            const auto height = 30.f * scale;
+            const auto pos = ImGui::GetCursorScreenPos();
+            ImGui::PushID(name);
+            const auto clicked = ImGui::InvisibleButton("##folder", {width, height});
+            const auto hovered = ImGui::IsItemHovered();
+            const auto draw_list = ImGui::GetWindowDrawList();
+            const auto line = ImGui::GetTextLineHeight();
+            const auto text_y = pos.y + (height - line) / 2.f;
+            const auto gold = ImGui::GetColorU32(Lite::gold);
+            draw_list->AddText({pos.x, text_y}, gold, open ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT);
+            draw_list->AddText({pos.x + 14.f * scale, text_y}, gold, open ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER);
+            const auto name_x = pos.x + 36.f * scale;
+            const auto font = Lite::TitleFont();
+            if (font) {
+                ImGui::PushFont(font, 0.f);
+            }
+            const auto title_line = ImGui::GetTextLineHeight();
+            const auto name_size = ImGui::CalcTextSize(name);
+            Lite::ShadowText(draw_list, {name_x, pos.y + (height - title_line) / 2.f}, gold, name);
+            if (font) {
+                ImGui::PopFont();
+            }
+            const auto count_text = std::format("· {} {}", count, unit);
+            draw_list->AddText({name_x + name_size.x + 6.f * scale, text_y}, ImGui::GetColorU32(Lite::muted), count_text.c_str());
+            if (edit_clicked && hovered) {
+                const auto pencil_size = ImGui::CalcTextSize(ICON_FA_PEN);
+                const auto pencil_min = ImVec2(pos.x + width - pencil_size.x - 4.f * scale, text_y);
+                const auto pencil_hovered = ImGui::IsMouseHoveringRect(pencil_min, {pencil_min.x + pencil_size.x, pencil_min.y + pencil_size.y});
+                draw_list->AddText(pencil_min, pencil_hovered ? gold : ImGui::GetColorU32(Lite::muted), ICON_FA_PEN);
+                if (pencil_hovered) {
+                    ImGui::SetTooltip("Modifier le dossier : renommer, supprimer, changer les builds");
+                }
+                *edit_clicked = clicked && pencil_hovered;
+            }
+            ImGui::PopID();
+            return clicked && !(edit_clicked && *edit_clicked);
+        }
+
+        std::string FitText(const char* text, const float max_width)
+        {
+            std::string fitted = text;
+            if (ImGui::CalcTextSize(text).x <= max_width) {
+                return fitted;
+            }
+            constexpr auto ellipsis = "…";
+            while (!fitted.empty() && ImGui::CalcTextSize((fitted + ellipsis).c_str()).x > max_width) {
+                unsigned char removed;
+                do {
+                    removed = static_cast<unsigned char>(fitted.back());
+                    fitted.pop_back();
+                } while (!fitted.empty() && (removed & 0xC0) == 0x80);
+            }
+            return fitted + ellipsis;
+        }
+
+        bool NameRow(const char* id, IDirect3DTexture9** icon, const char* name, const bool selected, bool* hovered_out)
+        {
+            const auto scale = ImGui::FontScale();
+            const auto window_left = ImGui::GetWindowPos().x;
+            const auto window_right = window_left + ImGui::GetWindowWidth();
+            const auto width = ImGui::GetContentRegionAvail().x;
+            const auto height = 28.f * scale;
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto clicked = ImGui::InvisibleButton(id, {width, height});
+            const auto hovered = ImGui::IsItemHovered();
+            *hovered_out = hovered;
+            const auto draw_list = ImGui::GetWindowDrawList();
+            if (selected) {
+                Lite::GradientRect(draw_list, {window_left, pos.y}, {window_right, pos.y + height}, {{0.f, 64}, {1.f, 10}}, IM_COL32(184, 135, 62, 0), true);
+                draw_list->AddRectFilled({window_left, pos.y}, {window_left + 2.f * scale, pos.y + height}, IM_COL32(233, 205, 132, 255));
+            }
+            else if (hovered) {
+                draw_list->AddRectFilled({window_left, pos.y}, {window_right, pos.y + height}, IM_COL32(233, 205, 132, 20));
+            }
+            const auto icon_size = 16.f * scale;
+            if (icon && *icon) {
+                draw_list->AddImage(*icon, {pos.x + 6.f * scale, pos.y + (height - icon_size) / 2.f}, {pos.x + 6.f * scale + icon_size, pos.y + (height + icon_size) / 2.f});
+            }
+            const auto text_x = pos.x + 6.f * scale + icon_size + 8.f * scale;
+            const auto line = ImGui::GetTextLineHeight();
+            const auto clip_max = ImVec2(pos.x + width - 4.f * scale, pos.y + height);
+            const auto color = selected ? ImGui::GetColorU32(Lite::gold) : hovered ? IM_COL32(255, 250, 240, 255) : IM_COL32(241, 233, 216, 255);
+            const auto shown = FitText(name, clip_max.x - text_x);
+            Lite::ShadowText(draw_list, {text_x, pos.y + (height - line) / 2.f}, color, shown.c_str());
+            return clicked;
+        }
+    }
 
     BuildsWindow::Settings settings;
     bool order_by_index = !settings.order_by_name;
@@ -734,6 +895,353 @@ namespace {
         if (ref.valid()) Send(*ref.tb, ref.idx);
     }
 
+    namespace LiteBuilds {
+        void BeginList(const char* id)
+        {
+            ImGui::SetNextWindowSizeConstraints({0.f, 0.f}, {FLT_MAX, 340.f * ImGui::FontScale()});
+            ImGui::BeginChild(id, {0.f, 0.f}, ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoBackground);
+        }
+
+        void MutedWrapped(const char* text)
+        {
+            ImGui::PushTextWrapPos(0.f);
+            ImGui::TextColored(Lite::muted, "%s", text);
+            ImGui::PopTextWrapPos();
+        }
+
+        void DrawMyBuilds()
+        {
+            const auto scale = ImGui::FontScale();
+            const auto& style = ImGui::GetStyle();
+            const auto folder_count = static_cast<int>(teambuilds.size());
+            if (selected_folder >= folder_count || (selected_folder >= 0 && selected_build >= static_cast<int>(teambuilds[selected_folder].builds.size()))) {
+                selected_folder = selected_build = -1;
+            }
+
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##search", ICON_FA_SEARCH " Chercher un build", search, sizeof(search));
+            const auto needle = TextUtils::ToLower(search);
+            const auto searching = !needle.empty();
+
+            int hovered_folder = -1;
+            int hovered_build = -1;
+            bool any_shown = false;
+            BeginList("##builds_list");
+            for (int i = 0; i < folder_count; i++) {
+                auto& folder = teambuilds[i];
+                const auto folder_matches = searching && TextUtils::ToLower(folder.name).contains(needle);
+                std::vector<int> visible_builds;
+                for (int j = 0; j < static_cast<int>(folder.builds.size()); j++) {
+                    if (!searching || folder_matches || TextUtils::ToLower(folder.builds[j].DisplayName()).contains(needle)) {
+                        visible_builds.push_back(j);
+                    }
+                }
+                if (searching && visible_builds.empty()) {
+                    continue;
+                }
+                any_shown = true;
+                const auto open = searching || open_folder == i;
+                ImGui::PushID(i);
+                bool edit_clicked = false;
+                if (FolderRow(folder.name.c_str(), folder.builds.size(), folder.builds.size() == 1 ? "build" : "builds", open, &edit_clicked) && !searching) {
+                    open_folder = open ? -1 : i;
+                }
+                if (edit_clicked) {
+                    folder.edit_open = true;
+                }
+                if (open) {
+                    ImGui::Indent(14.f * scale);
+                    for (const auto j : visible_builds) {
+                        auto& build = folder.builds[j];
+                        const auto selected = selected_folder == i && selected_build == j;
+                        bool hovered = false;
+                        ImGui::PushID(j);
+                        if (NameRow("##build", RowIcon(build), build.DisplayName().c_str(), selected, &hovered)) {
+                            selected_folder = selected ? -1 : i;
+                            selected_build = selected ? -1 : j;
+                        }
+                        ImGui::PopID();
+                        if (hovered) {
+                            hovered_folder = i;
+                            hovered_build = j;
+                        }
+                    }
+                    if (folder.builds.empty()) {
+                        ImGui::TextColored(Lite::muted, "Dossier vide");
+                    }
+                    ImGui::Unindent(14.f * scale);
+                }
+                ImGui::PopID();
+            }
+            if (!any_shown) {
+                MutedWrapped(searching ? "Aucun build ne correspond." : "Aucun build pour l'instant. Ajoute ta barre actuelle ou colle un code.");
+            }
+            ImGui::EndChild();
+
+            Lite::GoldDivider();
+            const auto preview = hovered_folder >= 0 && !(hovered_folder == selected_folder && hovered_build == selected_build);
+            const auto footer_folder = preview ? hovered_folder : selected_folder;
+            const auto footer_build = preview ? hovered_build : selected_build;
+            const auto half_width = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) / 2.f;
+            if (footer_folder >= 0) {
+                auto& build = teambuilds[footer_folder].builds[footer_build];
+                ImGui::PushTextWrapPos(0.f);
+                ImGui::TextColored(Lite::gold, "%s", build.DisplayName().c_str());
+                ImGui::PopTextWrapPos();
+                const auto pair = ProfessionPair(build.Decode());
+                ImGui::TextColored(Lite::muted, "%s%s", pair.c_str(), preview ? " · aperçu" : "");
+                const auto gap = 3.f * scale;
+                SkillStrip(build.Skills(), std::min(34.f * scale, (ImGui::GetContentRegionAvail().x - 7.f * gap) / 8.f), gap, preview ? 190 : 255);
+                if (preview) {
+                    ImGui::BeginDisabled();
+                    ImGui::Button("Clic sur le nom pour le choisir", {-FLT_MIN, 0.f});
+                    ImGui::EndDisabled();
+                }
+                else {
+                    Lite::PushActionButtonStyle();
+                    if (ImGui::Button(ICON_FA_DOWNLOAD " Charger", {half_width, 0.f})) {
+                        Load(teambuilds[footer_folder], static_cast<size_t>(footer_build));
+                    }
+                    Lite::PopActionButtonStyle();
+                    Lite::Tooltip("Charge ce build sur ton personnage (en avant-poste)");
+                    ImGui::SameLine();
+                    if (ImGui::Button(ICON_FA_COMMENT " Envoyer", {half_width, 0.f})) {
+                        Send(teambuilds[footer_folder], static_cast<size_t>(footer_build));
+                    }
+                    Lite::Tooltip("Envoie le code du build dans le chat d'équipe");
+                }
+            }
+            else {
+                const auto folder_button = ImGui::GetFrameHeight();
+                const auto button_width = (ImGui::GetContentRegionAvail().x - folder_button - style.ItemSpacing.x * 2.f) / 2.f;
+                bool open_popup = false;
+                if (ImGui::Button(ICON_FA_PLUS " Nouveau", {button_width, 0.f})) {
+                    new_name[0] = 0;
+                    new_code[0] = 0;
+                    GetCurrentSkillBar(new_code, sizeof(new_code));
+                    open_popup = true;
+                }
+                Lite::Tooltip("Enregistre ta barre de compétences actuelle");
+                ImGui::SameLine();
+                if (ImGui::Button(ICON_FA_PASTE " Coller un code", {button_width, 0.f})) {
+                    new_name[0] = 0;
+                    const auto clipboard = ImGui::GetClipboardText();
+                    snprintf(new_code, sizeof(new_code), "%s", clipboard ? clipboard : "");
+                    open_popup = true;
+                }
+                ImGui::SameLine();
+                if (Lite::GhostSquareButton("##new_folder", ICON_FA_FOLDER_PLUS, folder_button)) {
+                    TeamBuild folder("Nouveau dossier");
+                    folder.has_hero_slots = false;
+                    folder.edit_open = true;
+                    teambuilds.push_back(std::move(folder));
+                    open_folder = static_cast<int>(teambuilds.size()) - 1;
+                    builds_changed = true;
+                }
+                Lite::Tooltip("Nouveau dossier");
+                if (open_popup) {
+                    ImGui::OpenPopup("##new_build");
+                }
+            }
+
+            if (ImGui::BeginPopup("##new_build")) {
+                Lite::SectionLabel("Nouveau build");
+                const auto field_width = 260.f * scale;
+                if (ImGui::IsWindowAppearing()) {
+                    ImGui::SetKeyboardFocusHere();
+                }
+                ImGui::SetNextItemWidth(field_width);
+                ImGui::InputTextWithHint("##name", "Nom (ex. Necro Cathedral Farm)", new_name, sizeof(new_name));
+                ImGui::SetNextItemWidth(field_width);
+                ImGui::InputTextWithHint("##code", "Code du build", new_code, sizeof(new_code));
+                GW::SkillbarMgr::SkillTemplate decoded{};
+                const auto valid = *new_code && GW::SkillbarMgr::DecodeSkillTemplate(decoded, new_code);
+                if (valid) {
+                    ImGui::TextColored(Lite::muted, "%s", ProfessionPair(&decoded).c_str());
+                    SkillStrip(decoded.skills, 26.f * scale, 2.f * scale);
+                }
+                else if (*new_code) {
+                    ImGui::TextColored(Lite::muted, "Code invalide");
+                }
+                ImGui::BeginDisabled(!valid);
+                Lite::PushActionButtonStyle();
+                if (ImGui::Button("Ajouter")) {
+                    if (teambuilds.empty()) {
+                        TeamBuild folder("Mes builds");
+                        folder.has_hero_slots = false;
+                        teambuilds.push_back(std::move(folder));
+                    }
+                    const auto target = open_folder >= 0 && open_folder < static_cast<int>(teambuilds.size()) ? open_folder : 0;
+                    auto& folder = teambuilds[target];
+                    folder.builds.emplace_back(new_name, new_code);
+                    folder.ResetEncodedCache();
+                    builds_changed = true;
+                    open_folder = selected_folder = target;
+                    selected_build = static_cast<int>(folder.builds.size()) - 1;
+                    ImGui::CloseCurrentPopup();
+                }
+                Lite::PopActionButtonStyle();
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                if (Lite::Chip("Annuler", false)) {
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+        }
+
+        void DrawHeroes()
+        {
+            const auto scale = ImGui::FontScale();
+            auto& hero_teams = HeroBuildsWindow::Instance().Teambuilds();
+            const auto team_count = static_cast<int>(hero_teams.size());
+            if (open_hero_team >= team_count) {
+                open_hero_team = -1;
+            }
+
+            BeginList("##hero_list");
+            for (int i = 0; i < team_count; i++) {
+                auto& team = hero_teams[i];
+                const auto open = open_hero_team == i;
+                ImGui::PushID(i);
+                bool edit_clicked = false;
+                if (FolderRow(team.name.c_str(), team.builds.size(), "héros", open, &edit_clicked)) {
+                    open_hero_team = open ? -1 : i;
+                }
+                if (edit_clicked) {
+                    team.edit_open = true;
+                }
+                if (open) {
+                    const auto draw_list = ImGui::GetWindowDrawList();
+                    const auto row_height = 24.f * scale;
+                    const auto line = ImGui::GetTextLineHeight();
+                    const auto name_width = 58.f * scale;
+                    const auto behavior_width = 16.f * scale;
+                    for (auto& build : team.builds) {
+                        const auto pos = ImGui::GetCursorScreenPos();
+                        const auto mid = pos.y + row_height / 2.f;
+                        const auto decoded = build.Decode();
+                        const auto icon = Resources::GetProfessionIcon(decoded ? decoded->primary : GW::Constants::Profession::None);
+                        const auto icon_size = 16.f * scale;
+                        if (icon && *icon) {
+                            draw_list->AddImage(*icon, {pos.x, mid - icon_size / 2.f}, {pos.x + icon_size, mid + icon_size / 2.f});
+                        }
+                        const auto name = build.IsPlayerBuild() ? std::string("Toi") : Resources::GetHeroName(build.hero_id)->string();
+                        const auto name_x = pos.x + icon_size + 6.f * scale;
+                        Lite::ShadowText(draw_list, {name_x, mid - line / 2.f}, IM_COL32(241, 233, 216, 255), FitText(name.c_str(), name_width).c_str());
+                        const auto behavior_x = name_x + name_width + 4.f * scale;
+                        const auto behavior_icon = build.behavior == 0 ? ICON_FA_FIST_RAISED : build.behavior == 2 ? ICON_FA_DOVE : ICON_FA_SHIELD_ALT;
+                        const auto behavior_label = build.behavior == 0 ? "Combat" : build.behavior == 2 ? "Évite le combat" : "Défensif";
+                        if (!build.IsPlayerBuild()) {
+                            draw_list->AddText({behavior_x, mid - line / 2.f}, ImGui::GetColorU32(Lite::muted), behavior_icon);
+                            if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect({behavior_x, pos.y}, {behavior_x + behavior_width, pos.y + row_height})) {
+                                ImGui::SetTooltip("%s", behavior_label);
+                            }
+                        }
+                        const auto skills_x = behavior_x + behavior_width + 4.f * scale;
+                        const auto gap = 2.f * scale;
+                        const auto skill_size = std::min(21.f * scale, (pos.x + ImGui::GetContentRegionAvail().x - skills_x - 7.f * gap) / 8.f);
+                        ImGui::SetCursorScreenPos({skills_x, mid - skill_size / 2.f});
+                        SkillStrip(build.Skills(), skill_size, gap);
+                        ImGui::SetCursorScreenPos({pos.x, pos.y + row_height});
+                        ImGui::Dummy({0.f, 0.f});
+                    }
+                }
+                ImGui::PopID();
+            }
+            if (!team_count) {
+                MutedWrapped("Aucune équipe de héros. Compose ton groupe en jeu puis enregistre-le.");
+            }
+            ImGui::EndChild();
+
+            Lite::GoldDivider();
+            const auto& style = ImGui::GetStyle();
+            if (open_hero_team >= 0) {
+                auto& team = hero_teams[open_hero_team];
+                ImGui::PushTextWrapPos(0.f);
+                ImGui::TextColored(Lite::gold, "%s", team.name.c_str());
+                ImGui::PopTextWrapPos();
+                const auto folder_button = ImGui::GetFrameHeight();
+                Lite::PushActionButtonStyle();
+                if (ImGui::Button(ICON_FA_DOWNLOAD " Charger l'équipe", {ImGui::GetContentRegionAvail().x - folder_button - style.ItemSpacing.x, 0.f})) {
+                    team.Load();
+                }
+                Lite::PopActionButtonStyle();
+                Lite::Tooltip("Ajoute les héros et charge toutes leurs barres (en avant-poste)");
+                ImGui::SameLine();
+                if (Lite::GhostSquareButton("##save_team", ICON_FA_USERS, folder_button)) {
+                    HeroBuildsWindow::Instance().AddFromCurrentTeam();
+                }
+                Lite::Tooltip("Enregistrer mon groupe actuel comme nouvelle équipe");
+            }
+            else if (ImGui::Button(ICON_FA_USERS " Enregistrer mon groupe actuel", {-FLT_MIN, 0.f})) {
+                HeroBuildsWindow::Instance().AddFromCurrentTeam();
+            }
+        }
+
+        void DrawWindow(bool* visible)
+        {
+            const auto scale = ImGui::FontScale();
+            const auto& style = ImGui::GetStyle();
+            const auto content_width = ImGui::GetContentRegionAvail().x;
+            const auto square = ImGui::GetFrameHeight();
+            const auto ghost = square - 4.f * scale;
+
+            Lite::DrawImage(BuildsWindow::ProfessionEliteIcon(), square);
+            ImGui::SameLine(0.f, 6.f * scale);
+            ImGui::AlignTextToFramePadding();
+            Lite::GoldTitle("Builds");
+            ImGui::SameLine(style.WindowPadding.x + content_width - ghost);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - ghost) / 2.f);
+            if (Lite::GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
+                *visible = false;
+            }
+            Lite::Tooltip("Fermer");
+            Lite::GoldDivider();
+
+            const auto seg_pos = ImGui::GetCursorScreenPos();
+            const auto seg_height = 26.f * scale;
+            const auto pad = 2.f * scale;
+            constexpr const char* tabs[] = {"Mes builds", "Héros"};
+            const auto cell_width = (content_width - pad * 2.f - 2.f * scale) / 2.f;
+            const auto draw_list = ImGui::GetWindowDrawList();
+            draw_list->AddRectFilled(seg_pos, {seg_pos.x + content_width, seg_pos.y + seg_height + pad * 2.f}, IM_COL32(0, 0, 0, 128), 7.f * scale);
+            draw_list->AddRect(seg_pos, {seg_pos.x + content_width, seg_pos.y + seg_height + pad * 2.f}, IM_COL32(168, 128, 63, 128), 7.f * scale, 0, 1.f);
+            for (int i = 0; i < 2; i++) {
+                const auto cell_min = ImVec2(seg_pos.x + pad + i * (cell_width + 2.f * scale), seg_pos.y + pad);
+                const auto cell_max = ImVec2(cell_min.x + cell_width, cell_min.y + seg_height);
+                ImGui::SetCursorScreenPos(cell_min);
+                ImGui::PushID(i);
+                if (ImGui::InvisibleButton("##builds_tab", {cell_width, seg_height})) {
+                    tab = i;
+                }
+                const auto hovered = ImGui::IsItemHovered();
+                ImGui::PopID();
+                const auto active = tab == i;
+                if (active) {
+                    draw_list->AddRectFilledMultiColor(cell_min, cell_max, IM_COL32(241, 213, 142, 255), IM_COL32(241, 213, 142, 255), IM_COL32(184, 135, 62, 255), IM_COL32(184, 135, 62, 255));
+                }
+                else if (hovered) {
+                    draw_list->AddRectFilled(cell_min, cell_max, IM_COL32(255, 232, 180, 20), 5.f * scale);
+                }
+                const auto label_size = ImGui::CalcTextSize(tabs[i]);
+                draw_list->AddText({cell_min.x + (cell_width - label_size.x) / 2.f, cell_min.y + (seg_height - label_size.y) / 2.f}, active ? IM_COL32(26, 18, 8, 255) : IM_COL32(232, 220, 194, 255), tabs[i]);
+            }
+            ImGui::SetCursorScreenPos({seg_pos.x, seg_pos.y + seg_height + pad * 2.f + style.ItemSpacing.y});
+
+            if (tab == 1) {
+                DrawHeroes();
+            }
+            else {
+                DrawMyBuilds();
+            }
+
+            if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                *visible = false;
+            }
+        }
+    }
+
 }
 
 
@@ -774,10 +1282,10 @@ void BuildsWindow::DrawSettingsInternal()
     }
 }
 
-void SetTooltipFromTeambuild(TeamBuild* tbuild) {
-    ImGui::SetTooltip([tbuild]() {
-        tbuild->DrawTooltip();
-    });
+IDirect3DTexture9** BuildsWindow::ProfessionEliteIcon()
+{
+    const auto me = GW::Agents::GetControlledCharacter();
+    return Resources::GetSkillImage(LiteBuilds::AnniversaryElite(me ? static_cast<GW::Constants::Profession>(me->primary) : GW::Constants::Profession::None));
 }
 
 void BuildsWindow::Draw(IDirect3DDevice9* pDevice)
@@ -796,49 +1304,17 @@ void BuildsWindow::Draw(IDirect3DDevice9* pDevice)
         last_instance_type = instance_type;
     }
 
+    HeroBuildsWindow::Instance().visible = false;
     if (visible) {
-        ImGui::SetNextWindowCenter(ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(300, 250), ImGuiCond_FirstUseEver);
-        if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
-            for (auto& tbuild : teambuilds) {
-                ImGui::PushID(tbuild.ui_id.c_str());
-                ImGui::GetStyle().ButtonTextAlign = ImVec2(0.0f, 0.5f);
-                if (ImGui::Button(tbuild.name.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemInnerSpacing.x - 60.0f * ImGui::FontScale(), 0))) {
-                    if (settings.one_teambuild_at_a_time && !tbuild.edit_open) {
-                        for (auto& tb : teambuilds) {
-                            tb.edit_open = false;
-                        }
-                    }
-                    tbuild.edit_open = !tbuild.edit_open;
-                }
-                if (ImGui::IsItemHovered()) {
-                    SetTooltipFromTeambuild(&tbuild);
-                }
-                ImGui::GetStyle().ButtonTextAlign = ImVec2(0.5f, 0.5f);
-                ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
-                if (ImGui::Button("Send", ImVec2(60.0f * ImGui::FontScale(), 0))) {
-                    tbuild.Send(true);
-                }
-                ImGui::PopID();
-            }
-            if (ImGui::Button("Add Teambuild", ImVec2(ImGui::GetContentRegionAvail().x, 0))) {
-                TeamBuild new_tbuild(std::format("My New Teambuild, {}", TextUtils::GetFormattedDateTime()));
-                new_tbuild.has_hero_slots = false;
-                new_tbuild.edit_open = true;
-                const auto party_agent_ids = GW::PartyMgr::GetPartyAgentIds();
-                new_tbuild.builds.reserve(party_agent_ids.size());
-                for (const auto agent_id : party_agent_ids) {
-                    new_tbuild.builds.emplace_back();
-                    if (!PrefillBuildFromAgent(agent_id, new_tbuild.builds.back())) {
-                        new_tbuild.builds.pop_back();
-                        break;
-                    }
-                }
-                teambuilds.push_back(std::move(new_tbuild));
-                builds_changed = true;
-            }
+        ImGui::SetNextWindowSize({330.f * ImGui::FontScale(), 0.f}, ImGuiCond_Always);
+        Lite::PushPanelStyle();
+        if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse))) {
+            Lite::BeginPanelFrame();
+            LiteBuilds::DrawWindow(GetVisiblePtr());
+            Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
         }
         ImGui::End();
+        Lite::PopPanelStyle();
     }
 
     for (size_t i = 0; i < teambuilds.size(); i++) {

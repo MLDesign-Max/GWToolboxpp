@@ -299,6 +299,8 @@ namespace {
             &DailyQuests::Instance(),
             &RerollWindow::Instance(),
             &ArmoryWindow::Instance(),
+            &BuildsWindow::Instance(),
+            &HeroBuildsWindow::Instance(),
             &LoginModule::Instance(),
             &AccountInventoryWindow::Instance(),
             &QuickBarWidget::Instance(),

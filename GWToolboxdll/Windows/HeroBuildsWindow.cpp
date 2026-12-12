@@ -320,6 +320,14 @@ void HeroBuildsWindow::Terminate()
     GW::UI::RemoveUIMessageCallback(&OnOpenTemplate_Entry);
 }
 
+void HeroBuildsWindow::AddFromCurrentTeam()
+{
+    TeamBuild tb = FromCurrentTeam();
+    tb.has_hero_slots = tb.edit_open = true;
+    builds_changed = true;
+    teambuilds.push_back(std::move(tb));
+}
+
 void HeroBuildsWindow::Draw(IDirect3DDevice9*)
 {
     RefreshMercDisplayNames();
@@ -516,10 +524,7 @@ void HeroBuildsWindow::Draw(IDirect3DDevice9*)
                 }
             }
             if (ImGui::Button("Add Teambuild", ImVec2(ImGui::GetContentRegionAvail().x, 0))) {
-                TeamBuild tb = FromCurrentTeam();
-                tb.has_hero_slots = tb.edit_open = true;
-                builds_changed = true;
-                teambuilds.push_back(std::move(tb));
+                AddFromCurrentTeam();
             }
 
         }

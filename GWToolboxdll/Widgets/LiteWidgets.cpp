@@ -15,8 +15,10 @@
 #include <Utils/TextUtils.h>
 #include <Utils/ToolboxUtils.h>
 #include <Defines.h>
+#include <GWToolbox.h>
 #include <Widgets/LiteWidgets.h>
 #include <Windows/ArmoryWindow.h>
+#include <Windows/BuildsWindow.h>
 #include <Windows/DailyQuestsWindow.h>
 #include <Windows/MainWindow.h>
 #include <Windows/RerollWindow.h>
@@ -730,6 +732,9 @@ bool QuickBarWidget::WndProc(const UINT Message, const WPARAM wParam, LPARAM)
     else if (matches(shortcuts.armory)) {
         ArmoryWindow::Instance().ToggleVisible();
     }
+    else if (matches(shortcuts.builds)) {
+        BuildsWindow::Instance().ToggleVisible();
+    }
     else if (matches(shortcuts.settings_window)) {
         SettingsWindow::Instance().ToggleVisible();
     }
@@ -791,6 +796,7 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
         {"Coffre", Image("quickbar", "chest.png"), &shortcuts.chest, false, [] { ToggleChest(); }},
         {"Changer de personnage", profession_icon, &shortcuts.character, RerollWindow::Instance().visible, [] { RerollWindow::Instance().ToggleVisible(); }},
         {"Armurerie", Image("quickbar", "armory.png"), &shortcuts.armory, ArmoryWindow::Instance().visible, [] { ArmoryWindow::Instance().ToggleVisible(); }},
+        {"Builds", BuildsWindow::ProfessionEliteIcon(), &shortcuts.builds, BuildsWindow::Instance().visible, [] { BuildsWindow::Instance().ToggleVisible(); }},
         {"Réglages", Image("quickbar", "settings.png"), &shortcuts.settings_window, SettingsWindow::Instance().visible, [] { SettingsWindow::Instance().ToggleVisible(); }},
     };
     const auto row_height = 36.f * scale;
@@ -831,7 +837,61 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
             entry.action();
         }
     }
+    DrawQuitRow(content_width);
     ImGui::Dummy({0.f, 2.f * scale});
+}
+
+void QuickBarWidget::DrawQuitRow(const float content_width)
+{
+    const auto scale = ImGui::FontScale();
+    const auto draw_list = ImGui::GetWindowDrawList();
+    const auto left = ImGui::GetWindowPos().x;
+    const auto right = left + ImGui::GetWindowWidth();
+    const auto line = ImGui::GetTextLineHeight();
+    const auto brick = IM_COL32(222, 140, 112, 255);
+    const auto pos = ImGui::GetCursorScreenPos();
+    if (!confirming_quit) {
+        const auto row_height = 36.f * scale;
+        const auto clicked = ImGui::InvisibleButton("##quit", {content_width, row_height});
+        const auto hovered = ImGui::IsItemHovered();
+        if (hovered) {
+            GradientRect(draw_list, {left, pos.y}, {right, pos.y + row_height}, {{0.f, 46}, {1.f, 8}}, IM_COL32(150, 52, 36, 0), true);
+        }
+        const auto icon_box = 24.f * scale;
+        const auto icon_size = ImGui::CalcTextSize(ICON_FA_POWER_OFF);
+        draw_list->AddText({pos.x + (icon_box - icon_size.x) / 2.f, pos.y + (row_height - icon_size.y) / 2.f}, brick, ICON_FA_POWER_OFF);
+        ShadowText(draw_list, {pos.x + icon_box + 10.f * scale, pos.y + (row_height - line) / 2.f}, hovered ? IM_COL32(240, 170, 145, 255) : brick, "Quitter la Toolbox");
+        if (clicked) {
+            confirming_quit = true;
+        }
+        return;
+    }
+    const auto box_top = pos.y + 4.f * scale;
+    ImGui::SetCursorScreenPos({pos.x + 10.f * scale, box_top + 8.f * scale});
+    ImGui::BeginGroup();
+    ImGui::TextColored(ImVec4(0.95f, 0.91f, 0.82f, 1.f), "Quitter la Toolbox ?");
+    ImGui::TextColored(muted, "Elle se ferme jusqu'au prochain lancement.");
+    ImGui::Dummy({0.f, 2.f * scale});
+    PushActionButtonStyle();
+    if (ImGui::Button("Quitter")) {
+        confirming_quit = false;
+        GWToolbox::SignalTerminate();
+    }
+    PopActionButtonStyle();
+    ImGui::SameLine();
+    if (Chip("Annuler", false)) {
+        confirming_quit = false;
+    }
+    ImGui::EndGroup();
+    const auto box_max = ImVec2(pos.x + content_width, ImGui::GetItemRectMax().y + 8.f * scale);
+    draw_list->AddRectFilled({pos.x, box_top}, box_max, IM_COL32(150, 52, 36, 40), 4.f * scale);
+    draw_list->AddRect({pos.x, box_top}, box_max, IM_COL32(222, 140, 112, 140), 4.f * scale);
+    ImGui::SetCursorScreenPos({pos.x, box_max.y + 2.f * scale});
+    ImGui::Dummy({0.f, 0.f});
+    const auto clicked_elsewhere = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape) || clicked_elsewhere) {
+        confirming_quit = false;
+    }
 }
 
 void QuickBarWidget::DrawShortcutSettings()
@@ -843,6 +903,7 @@ void QuickBarWidget::DrawShortcutSettings()
         {"Ouvrir le coffre", &shortcuts.chest},
         {"Changer de personnage", &shortcuts.character},
         {"Ouvrir l'Armurerie", &shortcuts.armory},
+        {"Ouvrir les Builds", &shortcuts.builds},
         {"Ouvrir les Réglages", &shortcuts.settings_window},
     };
     const auto width = ImGui::GetContentRegionAvail().x;

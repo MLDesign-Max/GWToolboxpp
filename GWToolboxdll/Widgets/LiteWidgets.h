@@ -62,6 +62,7 @@ public:
         Shortcut chest = {'B', true, false, false};
         Shortcut character = {'R', true, false, false};
         Shortcut armory = {};
+        Shortcut builds = {'K', true, false, false};
         Shortcut settings_window = {};
     };
 
@@ -75,6 +76,8 @@ public:
 private:
     Shortcuts shortcuts;
     Shortcut* capturing = nullptr;
+    bool confirming_quit = false;
+    void DrawQuitRow(float content_width);
 };
 
 class TodayWidget : public ToolboxWidget {

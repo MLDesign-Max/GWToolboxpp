@@ -83,6 +83,8 @@ public:
 
     void Load(size_t idx);
     [[nodiscard]] const char* BuildName(size_t idx) const;
+    std::vector<TeamBuild>& Teambuilds() { return teambuilds; }
+    void AddFromCurrentTeam();
     [[nodiscard]] unsigned int BuildCount() const { return static_cast<unsigned int>(teambuilds.size()); }
 
     void DrawHelp() override;

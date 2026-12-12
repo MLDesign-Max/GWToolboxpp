@@ -60,6 +60,7 @@ public:
 
     // Add a player-layout teambuild to this window's list (e.g. from a received chat link).
     void AddTeambuild(TeamBuild tbuild);
+    static IDirect3DTexture9** ProfessionEliteIcon();
 
 private:
 };
