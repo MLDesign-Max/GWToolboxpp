@@ -239,9 +239,31 @@ static InjectScanResult RunScan()
     return result;
 }
 
+static bool ElevatedGuildWarsRunning()
+{
+    for (auto window = FindWindowExW(nullptr, nullptr, L"ArenaNet_Dialog_Class", nullptr); window; window = FindWindowExW(nullptr, window, L"ArenaNet_Dialog_Class", nullptr)) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(window, &pid);
+        const auto handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, pid);
+        if (!handle) {
+            if (GetLastError() == ERROR_ACCESS_DENIED) {
+                return true;
+            }
+            continue;
+        }
+        CloseHandle(handle);
+    }
+    return false;
+}
+
 InjectReply InjectWindow::AskInjectProcess(InjectSelection* selection)
 {
     InjectScanResult scan = RunScan();
+
+    if (!scan.m_Found && !IsRunningAsAdmin() && ElevatedGuildWarsRunning()) {
+        fprintf(stderr, "Guild Wars runs as administrator, restarting elevated\n");
+        RestartWithSameArgs(true);
+    }
 
     if (settings.quiet) {
         if (scan.m_Found && scan.m_Processes.size() == 1) {
