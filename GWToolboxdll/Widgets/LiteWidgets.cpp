@@ -873,9 +873,9 @@ void QuickBarWidget::DrawQuitRow(const float content_width)
     ImGui::TextColored(muted, "Elle se ferme jusqu'au prochain lancement.");
     ImGui::Dummy({0.f, 2.f * scale});
     PushActionButtonStyle();
-    if (ImGui::Button("Quitter")) {
+    if (ImGui::Button("Quitter") || ImGui::IsItemClicked()) {
         confirming_quit = false;
-        GWToolbox::SignalTerminate();
+        GW::GameThread::Enqueue([] { GWToolbox::SignalTerminate(); });
     }
     PopActionButtonStyle();
     ImGui::SameLine();

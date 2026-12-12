@@ -1,5 +1,6 @@
 #include <GWCA/Constants/Constants.h>
 #include <GWCA/Managers/MapMgr.h>
+#include <GWCA/Managers/GameThreadMgr.h>
 
 #include <Defines.h>
 #include <GWToolbox.h>
@@ -580,8 +581,8 @@ void SettingsWindow::DrawLite()
                     ImGui::TextUnformatted("Quitter la Toolbox ?");
                     ImGui::TextColored(Lite::muted, "Toutes ses fenêtres se ferment jusqu'au prochain lancement.");
                     Lite::PushActionButtonStyle();
-                    if (ImGui::Button("Quitter")) {
-                        GWToolbox::SignalTerminate();
+                    if (ImGui::Button("Quitter") || ImGui::IsItemClicked()) {
+                        GW::GameThread::Enqueue([] { GWToolbox::SignalTerminate(); });
                         ImGui::CloseCurrentPopup();
                     }
                     Lite::PopActionButtonStyle();
