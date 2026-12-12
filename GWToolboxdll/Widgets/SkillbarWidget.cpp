@@ -13,6 +13,7 @@
 #include <GWCA/Utilities/Hooker.h>
 
 #include <Color.h>
+#include <Timer.h>
 #include <Defines.h>
 #include <ImGuiAddons.h>
 #include <Utils/FontLoader.h>
@@ -20,6 +21,46 @@
 #include <Modules/ChatCommands.h>
 
 namespace {
+    constexpr bool lite_style = true;
+
+    void DrawRechargeVeil(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, const float recharged)
+    {
+        const auto center = ImVec2((min.x + max.x) / 2.f, (min.y + max.y) / 2.f);
+        const auto radius = std::max(max.x - min.x, max.y - min.y);
+        const auto start = -IM_PI / 2.f + recharged * 2.f * IM_PI;
+        const auto end = -IM_PI / 2.f + 2.f * IM_PI;
+        const auto segments = std::max(2, static_cast<int>(48.f * (1.f - recharged)) + 1);
+        const auto old_flags = draw_list->Flags;
+        draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+        draw_list->PushClipRect(min, max, true);
+        for (int i = 0; i < segments; i++) {
+            const auto a0 = start + (end - start) * i / segments;
+            const auto a1 = start + (end - start) * (i + 1) / segments;
+            draw_list->AddTriangleFilled(center, {center.x + std::cos(a0) * radius, center.y + std::sin(a0) * radius}, {center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius}, IM_COL32(8, 6, 4, 210));
+        }
+        draw_list->PopClipRect();
+        draw_list->Flags = old_flags;
+    }
+
+    void DrawRechargeRim(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, const float recharged, const float thickness)
+    {
+        const auto inset = thickness / 2.f;
+        const ImVec2 path[] = {{(min.x + max.x) / 2.f, min.y + inset}, {max.x - inset, min.y + inset}, {max.x - inset, max.y - inset}, {min.x + inset, max.y - inset}, {min.x + inset, min.y + inset}, {(min.x + max.x) / 2.f, min.y + inset}};
+        auto perimeter = 0.f;
+        for (size_t i = 0; i + 1 < std::size(path); i++) {
+            perimeter += std::hypot(path[i + 1].x - path[i].x, path[i + 1].y - path[i].y);
+        }
+        auto remaining = perimeter * recharged;
+        draw_list->PathLineTo(path[0]);
+        for (size_t i = 0; i + 1 < std::size(path) && remaining > 0.f; i++) {
+            const auto length = std::hypot(path[i + 1].x - path[i].x, path[i + 1].y - path[i].y);
+            const auto t = std::min(1.f, remaining / length);
+            draw_list->PathLineTo({path[i].x + (path[i + 1].x - path[i].x) * t, path[i].y + (path[i + 1].y - path[i].y) * t});
+            remaining -= length;
+        }
+        draw_list->PathStroke(IM_COL32(233, 205, 132, 255), ImDrawFlags_None, thickness);
+    }
+
     GW::UI::FramePosition skillbar_skill_positions[8];
     ImVec2 skill_positions_calculated[8];
 
@@ -205,6 +246,19 @@ void SkillbarWidget::Update(float)
     }
 
     for (auto i = 0; i < _countof(skillbar->skills); i++) {
+        auto& slot = m_skills[i];
+        auto remaining = skillbar->skills[i].GetRecharge();
+        if (remaining > 1800'000u) {
+            remaining = 0;
+        }
+        if (slot.skill_id != skillbar->skills[i].skill_id || remaining > slot.recharge_remaining) {
+            slot.skill_id = skillbar->skills[i].skill_id;
+            slot.recharge_total = remaining;
+        }
+        if (slot.recharge_remaining && !remaining) {
+            slot.ready_at = TIMER_INIT();
+        }
+        slot.recharge_remaining = remaining;
         skill_cooldown_to_string(m_skills[i].cooldown, skillbar->skills[i].GetRecharge());
         if (!want_effects) {
             continue;
@@ -253,6 +307,38 @@ void SkillbarWidget::Draw(IDirect3DDevice9*)
         // NB: Y axis inverted for imgui
         const ImVec2& top_left = skill_positions_calculated[i];
         const ImVec2 bottom_right = {skill_positions_calculated[i].x + m_skill_width, skill_positions_calculated[i].y + m_skill_height};
+
+        if constexpr (lite_style) {
+            const auto edge = std::min(m_skill_width, m_skill_height);
+            if (skill.ready_at && TIMER_DIFF(skill.ready_at) < 500) {
+                const auto alpha = static_cast<int>(255.f * (1.f - TIMER_DIFF(skill.ready_at) / 500.f));
+                draw_list->AddRect({top_left.x - 1.f, top_left.y - 1.f}, {bottom_right.x + 1.f, bottom_right.y + 1.f}, IM_COL32(241, 213, 142, alpha), 2.f, 0, 2.f);
+                draw_list->AddRect({top_left.x - 4.f, top_left.y - 4.f}, {bottom_right.x + 4.f, bottom_right.y + 4.f}, IM_COL32(241, 213, 142, alpha / 3), 4.f, 0, 4.f);
+            }
+            if (!skill.recharge_remaining || !skill.recharge_total) {
+                continue;
+            }
+            const auto recharged = 1.f - static_cast<float>(skill.recharge_remaining) / static_cast<float>(skill.recharge_total);
+            DrawRechargeVeil(draw_list, top_left, bottom_right, recharged);
+            DrawRechargeRim(draw_list, top_left, bottom_right, recharged, std::max(1.5f, edge / 28.f));
+            char label[16];
+            if (skill.recharge_remaining < 1000) {
+                snprintf(label, sizeof(label), "0,%u", skill.recharge_remaining / 100);
+            }
+            else {
+                snprintf(label, sizeof(label), "%u", (skill.recharge_remaining + 999) / 1000);
+            }
+            const auto badge_font = std::max(11.f, edge * 0.3f);
+            ImGui::PushFont(NULL, draw_list, badge_font);
+            const auto label_size = ImGui::CalcTextSize(label);
+            const auto pad = std::max(2.f, edge / 20.f);
+            const auto badge_max = ImVec2(bottom_right.x - pad, bottom_right.y - pad);
+            const auto badge_min = ImVec2(badge_max.x - label_size.x - 2.f * pad, badge_max.y - label_size.y);
+            draw_list->AddRectFilled(badge_min, badge_max, IM_COL32(8, 6, 4, 218), 2.f);
+            draw_list->AddText({badge_min.x + pad, badge_min.y}, skill.recharge_remaining <= 3000 ? IM_COL32(255, 171, 122, 255) : IM_COL32(243, 230, 196, 255), label);
+            ImGui::PopFont(draw_list);
+            continue;
+        }
 
         if (settings.display_skill_overlay) {
             draw_list->AddRectFilled(top_left, bottom_right, skill.color);

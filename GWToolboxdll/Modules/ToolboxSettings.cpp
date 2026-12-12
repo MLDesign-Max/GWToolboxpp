@@ -288,6 +288,7 @@ namespace {
             &FpsFix::Instance(),
             &QuestModule::Instance(),
             &TimerWidget::Instance(),
+            &SkillbarWidget::Instance(),
             &Minimap::Instance(),
             &GameWorldRenderer::Instance(),
             &SkillRangeRingsModule::Instance(),

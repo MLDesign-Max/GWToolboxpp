@@ -74,10 +74,37 @@ namespace {
             return std::format("{}/{}", GW::Constants::GetProfessionAcronym(decoded->primary), secondary);
         }
 
-        IDirect3DTexture9** RowIcon(Build& build)
+        std::string ProfessionNames(const GW::SkillbarMgr::SkillTemplate* decoded)
         {
-            const auto decoded = build.Decode();
-            return Resources::GetProfessionIcon(decoded ? decoded->primary : GW::Constants::Profession::None);
+            if (!decoded) {
+                return "Code invalide";
+            }
+            const auto secondary = decoded->secondary == GW::Constants::Profession::None ? std::string("sans 2de profession") : ToolboxUtils::GetProfessionName(decoded->secondary)->string();
+            return std::format("{} / {}", ToolboxUtils::GetProfessionName(decoded->primary)->string(), secondary);
+        }
+
+        ImVec2 ProfessionStackSize()
+        {
+            return {22.f * ImGui::FontScale(), 19.f * ImGui::FontScale()};
+        }
+
+        void ProfessionStack(ImDrawList* draw_list, const ImVec2& pos, const GW::SkillbarMgr::SkillTemplate* decoded)
+        {
+            const auto scale = ImGui::FontScale();
+            if (decoded && decoded->secondary != GW::Constants::Profession::None) {
+                const auto secondary = Resources::GetProfessionIcon(decoded->secondary);
+                const auto min = ImVec2(pos.x + 9.f * scale, pos.y + 7.f * scale);
+                if (secondary && *secondary) {
+                    draw_list->AddImage(*secondary, min, {min.x + 12.f * scale, min.y + 12.f * scale}, {0.f, 0.f}, {1.f, 1.f}, IM_COL32(255, 255, 255, 153));
+                }
+            }
+            const auto primary = Resources::GetProfessionIcon(decoded ? decoded->primary : GW::Constants::Profession::None);
+            if (primary && *primary) {
+                draw_list->AddImage(*primary, pos, {pos.x + 16.f * scale, pos.y + 16.f * scale});
+            }
+            if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(pos, {pos.x + ProfessionStackSize().x, pos.y + ProfessionStackSize().y})) {
+                ImGui::SetTooltip("%s", ProfessionNames(decoded).c_str());
+            }
         }
 
         void SkillStrip(const GW::Constants::SkillID* skills, const float size, const float gap, const int alpha = 255)
@@ -163,7 +190,7 @@ namespace {
             return fitted + ellipsis;
         }
 
-        bool NameRow(const char* id, IDirect3DTexture9** icon, const char* name, const bool selected, bool* hovered_out)
+        bool NameRow(const char* id, const GW::SkillbarMgr::SkillTemplate* decoded, const char* name, const bool selected, bool* hovered_out)
         {
             const auto scale = ImGui::FontScale();
             const auto window_left = ImGui::GetWindowPos().x;
@@ -182,11 +209,9 @@ namespace {
             else if (hovered) {
                 draw_list->AddRectFilled({window_left, pos.y}, {window_right, pos.y + height}, IM_COL32(233, 205, 132, 20));
             }
-            const auto icon_size = 16.f * scale;
-            if (icon && *icon) {
-                draw_list->AddImage(*icon, {pos.x + 6.f * scale, pos.y + (height - icon_size) / 2.f}, {pos.x + 6.f * scale + icon_size, pos.y + (height + icon_size) / 2.f});
-            }
-            const auto text_x = pos.x + 6.f * scale + icon_size + 8.f * scale;
+            const auto stack = ProfessionStackSize();
+            ProfessionStack(draw_list, {pos.x + 6.f * scale, pos.y + (height - stack.y) / 2.f}, decoded);
+            const auto text_x = pos.x + 6.f * scale + stack.x + 6.f * scale;
             const auto line = ImGui::GetTextLineHeight();
             const auto clip_max = ImVec2(pos.x + width - 4.f * scale, pos.y + height);
             const auto color = selected ? ImGui::GetColorU32(Lite::gold) : hovered ? IM_COL32(255, 250, 240, 255) : IM_COL32(241, 233, 216, 255);
@@ -956,7 +981,7 @@ namespace {
                         const auto selected = selected_folder == i && selected_build == j;
                         bool hovered = false;
                         ImGui::PushID(j);
-                        if (NameRow("##build", RowIcon(build), build.DisplayName().c_str(), selected, &hovered)) {
+                        if (NameRow("##build", build.Decode(), build.DisplayName().c_str(), selected, &hovered)) {
                             selected_folder = selected ? -1 : i;
                             selected_build = selected ? -1 : j;
                         }
@@ -988,8 +1013,25 @@ namespace {
                 ImGui::PushTextWrapPos(0.f);
                 ImGui::TextColored(Lite::gold, "%s", build.DisplayName().c_str());
                 ImGui::PopTextWrapPos();
-                const auto pair = ProfessionPair(build.Decode());
-                ImGui::TextColored(Lite::muted, "%s%s", pair.c_str(), preview ? " · aperçu" : "");
+                const auto decoded = build.Decode();
+                const auto line = ImGui::GetTextLineHeight();
+                if (decoded) {
+                    Lite::DrawImage(Resources::GetProfessionIcon(decoded->primary), line);
+                    ImGui::SameLine(0.f, 4.f * scale);
+                    ImGui::TextColored(Lite::muted, "%s  /", ToolboxUtils::GetProfessionName(decoded->primary)->string().c_str());
+                    ImGui::SameLine(0.f, 6.f * scale);
+                    if (decoded->secondary != GW::Constants::Profession::None) {
+                        Lite::DrawImage(Resources::GetProfessionIcon(decoded->secondary), line);
+                        ImGui::SameLine(0.f, 4.f * scale);
+                        ImGui::TextColored(Lite::muted, "%s%s", ToolboxUtils::GetProfessionName(decoded->secondary)->string().c_str(), preview ? "  · aperçu" : "");
+                    }
+                    else {
+                        ImGui::TextDisabled("sans 2de profession%s", preview ? "  · aperçu" : "");
+                    }
+                }
+                else {
+                    ImGui::TextColored(Lite::muted, "Code invalide%s", preview ? "  · aperçu" : "");
+                }
                 const auto gap = 3.f * scale;
                 SkillStrip(build.Skills(), std::min(34.f * scale, (ImGui::GetContentRegionAvail().x - 7.f * gap) / 8.f), gap, preview ? 190 : 255);
                 if (preview) {
@@ -1115,19 +1157,16 @@ namespace {
                     const auto draw_list = ImGui::GetWindowDrawList();
                     const auto row_height = 24.f * scale;
                     const auto line = ImGui::GetTextLineHeight();
-                    const auto name_width = 58.f * scale;
+                    const auto name_width = 54.f * scale;
                     const auto behavior_width = 16.f * scale;
                     for (auto& build : team.builds) {
                         const auto pos = ImGui::GetCursorScreenPos();
                         const auto mid = pos.y + row_height / 2.f;
                         const auto decoded = build.Decode();
-                        const auto icon = Resources::GetProfessionIcon(decoded ? decoded->primary : GW::Constants::Profession::None);
-                        const auto icon_size = 16.f * scale;
-                        if (icon && *icon) {
-                            draw_list->AddImage(*icon, {pos.x, mid - icon_size / 2.f}, {pos.x + icon_size, mid + icon_size / 2.f});
-                        }
+                        const auto stack = ProfessionStackSize();
+                        ProfessionStack(draw_list, {pos.x, mid - stack.y / 2.f}, decoded);
                         const auto name = build.IsPlayerBuild() ? std::string("Toi") : Resources::GetHeroName(build.hero_id)->string();
-                        const auto name_x = pos.x + icon_size + 6.f * scale;
+                        const auto name_x = pos.x + stack.x + 4.f * scale;
                         Lite::ShadowText(draw_list, {name_x, mid - line / 2.f}, IM_COL32(241, 233, 216, 255), FitText(name.c_str(), name_width).c_str());
                         const auto behavior_x = name_x + name_width + 4.f * scale;
                         const auto behavior_icon = build.behavior == 0 ? ICON_FA_FIST_RAISED : build.behavior == 2 ? ICON_FA_DOVE : ICON_FA_SHIELD_ALT;

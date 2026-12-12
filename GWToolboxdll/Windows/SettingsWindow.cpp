@@ -23,6 +23,7 @@
 #include <Widgets/Minimap/Minimap.h>
 #include <Widgets/PartyDamage.h>
 #include <Widgets/TimerWidget.h>
+#include <Widgets/SkillbarWidget.h>
 #include <Widgets/VanquishWidget.h>
 #include <ToolboxWidget.h>
 #include <ToolboxWindow.h>
@@ -64,6 +65,7 @@ namespace {
         {"Dégâts du groupe", 3, "widget degats groupe damage"},
         {"Suivi de Vanquish", 3, "widget vanquish ennemis"},
         {"Chrono", 3, "widget chrono timer temps"},
+        {"Rechargement des compétences", 3, "widget recharge competences cooldown skillbar"},
         {"Minicarte", 3, "widget minicarte afficher"},
         {"Corriger la caméra et la souris", 4, "camera souris mouse"},
         {"Débloquer les images par seconde", 4, "fps images seconde"},
@@ -531,6 +533,7 @@ void SettingsWindow::DrawLite()
                     {&PartyDamage::Instance(), "Dégâts du groupe", "Pourcentage et trait doré à côté du groupe"},
                     {&VanquishWidget::Instance(), "Suivi de Vanquish", "Ennemis tués et restants"},
                     {&TimerWidget::Instance(), "Chrono", "Temps passé en zone"},
+                    {&SkillbarWidget::Instance(), "Rechargement des compétences", "Cadran doré et temps restant sur ta barre"},
                     {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},
                 };
                 const auto lock_button = 22.f * scale;

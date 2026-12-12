@@ -1,5 +1,7 @@
 #pragma once
 
+#include <GWCA/Constants/Skills.h>
+
 #include <ToolboxWidget.h>
 
 namespace FontLoader {
@@ -10,6 +12,7 @@ class SkillbarWidget final : public ToolboxWidget {
     SkillbarWidget()
     {
         is_movable = is_resizable = false;
+        visible = true;
     }
 
     ~SkillbarWidget() override = default;
@@ -88,6 +91,10 @@ private:
         char cooldown[16]{};
         Color color{};
         std::vector<Effect> effects{};
+        GW::Constants::SkillID skill_id{};
+        uint32_t recharge_remaining = 0;
+        uint32_t recharge_total = 0;
+        clock_t ready_at = 0;
     };
 
     std::array<Skill, 8> m_skills{};
