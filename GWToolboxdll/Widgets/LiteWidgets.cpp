@@ -704,7 +704,12 @@ bool QuickBarWidget::WndProc(const UINT Message, const WPARAM wParam, LPARAM)
         capturing = nullptr;
         return true;
     }
-    if (GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow() || GW::Chat::GetIsTyping() || ImGui::GetIO().WantTextInput) {
+    if (GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow() || GW::Chat::GetIsTyping()) {
+        return false;
+    }
+    const auto typing_in_toolbox = ImGui::GetIO().WantTextInput;
+    const auto is_text_editing_chord = ctrl && !alt && std::string_view("ACVXYZ").contains(static_cast<char>(wParam));
+    if (typing_in_toolbox && (!(ctrl || alt) || is_text_editing_chord)) {
         return false;
     }
     const auto matches = [&](const Shortcut& shortcut) {

@@ -48,6 +48,7 @@
 #include <Windows/SettingsWindow.h>
 
 #include <Widgets/Minimap/Minimap.h>
+#include <Widgets/LiteWidgets.h>
 #include <Windows/MainWindow.h>
 
 #include <Utils/TextUtils.h>
@@ -594,6 +595,9 @@ namespace {
             case WM_MBUTTONDBLCLK:
             case WM_MBUTTONUP:
                 if (io.WantCaptureKeyboard || io.WantTextInput) {
+                    if (Message == WM_KEYDOWN || Message == WM_SYSKEYDOWN) {
+                        QuickBarWidget::Instance().WndProc(Message, wParam, lParam);
+                    }
                     return true; // if imgui wants them, send just to imgui (above)
                 }
 
