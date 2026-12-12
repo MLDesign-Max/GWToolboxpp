@@ -25,6 +25,7 @@
 #include <Modules/GwDatModule.h>
 #include <Modules/Resources.h>
 #include <Windows/HeroBuildsWindow.h>
+#include <Windows/BuildsWindow.h>
 
 #include <GWToolbox.h>
 #include <Utils/TeamBuildEncoder.h>
@@ -580,9 +581,8 @@ void HeroBuildsWindow::Update(float)
         return !ptr->edit_open && ptr.use_count() == 1;
     });
 
-    // if we open the window, load from file. If we close the window, save to file.
     static bool old_visible = false;
-    bool cur_visible = visible;
+    bool cur_visible = visible || BuildsWindow::Instance().visible;
     for (const TeamBuild& tbuild : teambuilds) cur_visible |= tbuild.edit_open;
 
     if (cur_visible != old_visible) {

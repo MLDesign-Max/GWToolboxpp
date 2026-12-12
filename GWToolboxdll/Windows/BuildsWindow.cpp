@@ -1171,11 +1171,13 @@ namespace {
                 ImGui::SameLine();
                 if (Lite::GhostSquareButton("##save_team", ICON_FA_USERS, folder_button)) {
                     HeroBuildsWindow::Instance().AddFromCurrentTeam();
+                    open_hero_team = static_cast<int>(hero_teams.size()) - 1;
                 }
                 Lite::Tooltip("Enregistrer mon groupe actuel comme nouvelle équipe");
             }
             else if (ImGui::Button(ICON_FA_USERS " Enregistrer mon groupe actuel", {-FLT_MIN, 0.f})) {
                 HeroBuildsWindow::Instance().AddFromCurrentTeam();
+                open_hero_team = static_cast<int>(hero_teams.size()) - 1;
             }
         }
 
