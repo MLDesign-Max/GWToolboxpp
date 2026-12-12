@@ -256,6 +256,10 @@ int WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int n
     OpenLogFile(exe_path);
 
     ParseCommandLine();
+    if (!settings.localdll && !IsInstalled() && std::filesystem::exists(exe_path.parent_path() / L"GWToolboxdll.dll")) {
+        settings.localdll = true;
+        settings.noinstall = true;
+    }
 
     assert(settings.help == false);
     if (settings.version) {
