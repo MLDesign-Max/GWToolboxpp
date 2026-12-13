@@ -339,6 +339,23 @@ namespace Lite {
         draw_list->AddText(pos, color, text, text_end);
     }
 
+    std::string FitText(const char* text, const float max_width)
+    {
+        std::string fitted = text;
+        if (ImGui::CalcTextSize(text).x <= max_width) {
+            return fitted;
+        }
+        constexpr auto ellipsis = "…";
+        while (!fitted.empty() && ImGui::CalcTextSize((fitted + ellipsis).c_str()).x > max_width) {
+            unsigned char removed;
+            do {
+                removed = static_cast<unsigned char>(fitted.back());
+                fitted.pop_back();
+            } while (!fitted.empty() && (removed & 0xC0) == 0x80);
+        }
+        return fitted + ellipsis;
+    }
+
     ImFont* TitleFont()
     {
         static ImFont* font = nullptr;

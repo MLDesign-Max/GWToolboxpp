@@ -33,6 +33,7 @@ namespace Lite {
     void DrawSwitch(ImDrawList* draw_list, const ImVec2& min, bool on);
     bool SwitchRow(const char* label, bool* value, const char* help = nullptr, float width = 0.f);
     bool Chip(const char* label, bool on);
+    std::string FitText(const char* text, float max_width);
     void ShadowText(ImDrawList* draw_list, const ImVec2& pos, ImU32 color, const char* text, const char* text_end = nullptr);
 }
 

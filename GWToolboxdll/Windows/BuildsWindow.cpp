@@ -173,23 +173,6 @@ namespace {
             return clicked && !(edit_clicked && *edit_clicked);
         }
 
-        std::string FitText(const char* text, const float max_width)
-        {
-            std::string fitted = text;
-            if (ImGui::CalcTextSize(text).x <= max_width) {
-                return fitted;
-            }
-            constexpr auto ellipsis = "…";
-            while (!fitted.empty() && ImGui::CalcTextSize((fitted + ellipsis).c_str()).x > max_width) {
-                unsigned char removed;
-                do {
-                    removed = static_cast<unsigned char>(fitted.back());
-                    fitted.pop_back();
-                } while (!fitted.empty() && (removed & 0xC0) == 0x80);
-            }
-            return fitted + ellipsis;
-        }
-
         bool NameRow(const char* id, const GW::SkillbarMgr::SkillTemplate* decoded, const char* name, const bool selected, bool* hovered_out)
         {
             const auto scale = ImGui::FontScale();
@@ -215,7 +198,7 @@ namespace {
             const auto line = ImGui::GetTextLineHeight();
             const auto clip_max = ImVec2(pos.x + width - 4.f * scale, pos.y + height);
             const auto color = selected ? ImGui::GetColorU32(Lite::gold) : hovered ? IM_COL32(255, 250, 240, 255) : IM_COL32(241, 233, 216, 255);
-            const auto shown = FitText(name, clip_max.x - text_x);
+            const auto shown = Lite::FitText(name, clip_max.x - text_x);
             Lite::ShadowText(draw_list, {text_x, pos.y + (height - line) / 2.f}, color, shown.c_str());
             return clicked;
         }
@@ -1167,7 +1150,7 @@ namespace {
                         ProfessionStack(draw_list, {pos.x, mid - stack.y / 2.f}, decoded);
                         const auto name = build.IsPlayerBuild() ? std::string("Toi") : Resources::GetHeroName(build.hero_id)->string();
                         const auto name_x = pos.x + stack.x + 4.f * scale;
-                        Lite::ShadowText(draw_list, {name_x, mid - line / 2.f}, IM_COL32(241, 233, 216, 255), FitText(name.c_str(), name_width).c_str());
+                        Lite::ShadowText(draw_list, {name_x, mid - line / 2.f}, IM_COL32(241, 233, 216, 255), Lite::FitText(name.c_str(), name_width).c_str());
                         const auto behavior_x = name_x + name_width + 4.f * scale;
                         const auto behavior_icon = build.behavior == 0 ? ICON_FA_FIST_RAISED : build.behavior == 2 ? ICON_FA_DOVE : ICON_FA_SHIELD_ALT;
                         const auto behavior_label = build.behavior == 0 ? "Combat" : build.behavior == 2 ? "Évite le combat" : "Défensif";

@@ -1097,14 +1097,17 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                     const auto tag_size = ImGui::CalcTextSize(tag);
                     draw_list->AddRectFilled({card_pos.x + 4.f, card_pos.y + 4.f}, {card_pos.x + 12.f + tag_size.x, card_pos.y + 6.f + tag_size.y}, IM_COL32(0, 0, 0, 170), 3.f);
                     draw_list->AddText({card_pos.x + 8.f, card_pos.y + 5.f}, ImGui::GetColorU32(Lite::gold), tag);
-                    ImGui::PushClipRect(card_pos, {card_pos.x + card_width, card_pos.y + 400.f}, true);
-                    ImGui::TextUnformatted(quest->GetMapName());
+                    const auto map_name = quest->GetMapName();
+                    const auto fitted_name = Lite::FitText(map_name, card_width);
+                    ImGui::TextUnformatted(fitted_name.c_str());
                     ImGui::TextColored(Lite::muted, "%s", IsValidOutpost(quest->map_id) ? "avant-poste" : "avant-poste proche");
-                    ImGui::PopClipRect();
                     ImGui::EndGroup();
                     if (ImGui::IsItemHovered()) {
                         draw_list->AddRect(card_pos, {card_pos.x + card_width, card_pos.y + image_size.y}, IM_COL32(233, 205, 132, 255), 2.f);
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                        if (fitted_name != map_name) {
+                            Lite::Tooltip(map_name);
+                        }
                     }
                     if (ImGui::IsItemClicked()) {
                         Travel(quest->map_id, district, district_number);
