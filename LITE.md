@@ -105,6 +105,19 @@ Prochaine maquette : le chrono (TimerWidget), encore à l'ancien style.
 
 Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembre dans la conversation).
 
+En maquette (13 décembre, rangée y=11310 du canevas), **Complétion**, pas encore codée :
+- Noms des missions, zones et avant-postes en français (en jeu ils viennent du jeu, donc dans sa langue). « Masquer ce qui est fait » allumé par défaut.
+- Icône Complétion (trophée) dans la barre rapide, après Pcons.
+- Élites : s'ouvre sur la profession du perso. En haut, les titres Chasseur de compétences élites tyrien (/90), canthien (/120), élonien (/140) et Légendaire (/3). Les élites communes comptent pour les 3. Icônes à prendre dans le jeu (`GW::Skill::icon_file_id_hi_res` via `GwDatModule::LoadTextureFromFileId`), pas de téléchargement.
+- Clic sur un héros ou une élite : petite bulle « Ouvrir la page wiki ? » accrochée au portrait, avec « Ne plus demander ».
+- Icônes de mode : casque rouge du mode difficile = texture du jeu `0x45563`. Pas de source propre pour le bouclier du mode normal.
+- Plus tard : Hall des Monuments, couvre-chefs, améliorations d'armes.
+- Dossier d'icônes HD (élites, héros, modes, original et x4) dans les fichiers du projet, `assets-hd/`.
+
+« Mes actions » (hotkeys perso) : dans Réglages › Raccourcis, validé.
+
+Idée notée (pas encore maquettée) : **barre rapide personnalisable**, choisir et ranger ses icônes.
+
 Ensuite : **La semaine** (calendrier des Zaishen et du bonus hebdomadaire, optionnel), puis **Entretien** (mises à jour officielles, nettoyage).
 
 ## 7. Message pour démarrer une nouvelle conversation
