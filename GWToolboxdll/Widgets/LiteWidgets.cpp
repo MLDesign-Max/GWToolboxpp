@@ -17,6 +17,8 @@
 #include <Defines.h>
 #include <GWToolbox.h>
 #include <Widgets/LiteWidgets.h>
+#include <Widgets/LiteHeroes.h>
+#include <Windows/PconsWindow.h>
 #include <Windows/ArmoryWindow.h>
 #include <Windows/BuildsWindow.h>
 #include <Windows/DailyQuestsWindow.h>
@@ -549,8 +551,35 @@ namespace {
             }
         });
     }
+}
 
-    std::string ShortcutName(const QuickBarWidget::Shortcut& shortcut)
+namespace Lite {
+    namespace {
+        Shortcut* capturing_shortcut = nullptr;
+        struct ShortcutClash {
+            Shortcut* target = nullptr;
+            Shortcut combination;
+            Shortcut* holder = nullptr;
+            std::string holder_label;
+        };
+        ShortcutClash clash;
+
+        bool IsModifierKey(const WPARAM key)
+        {
+            return key == VK_CONTROL || key == VK_SHIFT || key == VK_MENU || key == VK_LCONTROL || key == VK_RCONTROL || key == VK_LSHIFT || key == VK_RSHIFT || key == VK_LMENU || key == VK_RMENU || key == VK_LWIN || key == VK_RWIN;
+        }
+
+        std::vector<ShortcutEntry> AllShortcuts()
+        {
+            auto entries = QuickBarWidget::Instance().ShortcutEntries();
+            for (auto& entry : LiteHeroes::Instance().ShortcutEntries()) {
+                entries.push_back(std::move(entry));
+            }
+            return entries;
+        }
+    }
+
+    std::string ShortcutName(const Shortcut& shortcut)
     {
         if (!shortcut.key) {
             return "aucun";
@@ -584,9 +613,139 @@ namespace {
         return name;
     }
 
-    bool IsModifierKey(const WPARAM key)
+    Shortcut PressedShortcut(const WPARAM key)
     {
-        return key == VK_CONTROL || key == VK_SHIFT || key == VK_MENU || key == VK_LCONTROL || key == VK_RCONTROL || key == VK_LSHIFT || key == VK_RSHIFT || key == VK_LMENU || key == VK_RMENU || key == VK_LWIN || key == VK_RWIN;
+        return {static_cast<int>(key), (GetKeyState(VK_CONTROL) & 0x8000) != 0, (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_MENU) & 0x8000) != 0};
+    }
+
+    bool CaptureShortcutKey(const WPARAM key)
+    {
+        if (!capturing_shortcut) {
+            return false;
+        }
+        if (IsModifierKey(key)) {
+            return true;
+        }
+        if (key == VK_ESCAPE) {
+            capturing_shortcut = nullptr;
+            return true;
+        }
+        if (key == VK_BACK || key == VK_DELETE) {
+            *capturing_shortcut = {};
+            capturing_shortcut = nullptr;
+            return true;
+        }
+        const auto combination = PressedShortcut(key);
+        for (const auto& entry : AllShortcuts()) {
+            if (entry.shortcut != capturing_shortcut && entry.shortcut->key && *entry.shortcut == combination) {
+                clash = {capturing_shortcut, combination, entry.shortcut, entry.label};
+                capturing_shortcut = nullptr;
+                return true;
+            }
+        }
+        *capturing_shortcut = combination;
+        capturing_shortcut = nullptr;
+        return true;
+    }
+
+    void CancelShortcutCapture()
+    {
+        capturing_shortcut = nullptr;
+        clash = {};
+    }
+
+    bool ShortcutTypingBlocked(const WPARAM key)
+    {
+        if (GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow() || GW::Chat::GetIsTyping()) {
+            return true;
+        }
+        const auto pressed = PressedShortcut(key);
+        const auto is_text_editing_chord = pressed.ctrl && !pressed.alt && std::string_view("ACVXYZ").contains(static_cast<char>(key));
+        return ImGui::GetIO().WantTextInput && (!(pressed.ctrl || pressed.alt) || is_text_editing_chord);
+    }
+
+    float ShortcutKeyWidth(const Shortcut* shortcut)
+    {
+        const auto label = capturing_shortcut == shortcut ? std::string("Appuie sur une touche…") : ShortcutName(*shortcut);
+        return ImGui::CalcTextSize(label.c_str()).x + 16.f * ImGui::FontScale();
+    }
+
+    void ShortcutKey(Shortcut* shortcut, const ImVec2& min, const float height)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto is_capturing = capturing_shortcut == shortcut;
+        const auto clashing = clash.target == shortcut;
+        const auto label = is_capturing ? std::string("Appuie sur une touche…") : ShortcutName(clashing ? clash.combination : *shortcut);
+        const auto size = ImVec2(ShortcutKeyWidth(shortcut), height);
+        ImGui::SetCursorScreenPos(min);
+        ImGui::PushID(shortcut);
+        if (ImGui::InvisibleButton("##key", size)) {
+            capturing_shortcut = is_capturing ? nullptr : shortcut;
+            clash = {};
+        }
+        ImGui::PopID();
+        const auto hovered = ImGui::IsItemHovered();
+        const auto max = ImVec2(min.x + size.x, min.y + size.y);
+        draw_list->AddRectFilledMultiColor(min, max, IM_COL32(58, 47, 34, 255), IM_COL32(58, 47, 34, 255), IM_COL32(29, 23, 17, 255), IM_COL32(29, 23, 17, 255));
+        const auto border = clashing ? IM_COL32(222, 98, 76, 255) : is_capturing || hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(110, 83, 40, 255);
+        draw_list->AddRect(min, max, border, 3.f * scale, 0, clashing ? 1.5f : 1.f);
+        const auto text_color = clashing ? IM_COL32(240, 150, 130, 255) : shortcut->key || is_capturing ? IM_COL32(241, 226, 189, 255) : ImGui::GetColorU32(muted);
+        draw_list->AddText({min.x + 8.f * scale, min.y + (height - ImGui::GetTextLineHeight()) / 2.f}, text_color, label.c_str());
+        Tooltip("Clic, puis appuie sur la combinaison. Retour arrière pour enlever, Échap pour annuler.");
+    }
+
+    void ShortcutConflict(Shortcut* shortcut)
+    {
+        if (clash.target != shortcut) {
+            return;
+        }
+        const auto scale = ImGui::FontScale();
+        ImGui::PushID(shortcut);
+        ImGui::PushTextWrapPos(0.f);
+        ImGui::TextColored(ImVec4(0.94f, 0.59f, 0.51f, 1.f), "%s sert déjà à « %s ».", ShortcutName(clash.combination).c_str(), clash.holder_label.c_str());
+        ImGui::PopTextWrapPos();
+        PushActionButtonStyle();
+        if (ImGui::Button("Remplacer") || ImGui::IsItemClicked()) {
+            *clash.holder = {};
+            *clash.target = clash.combination;
+            clash = {};
+        }
+        PopActionButtonStyle();
+        ImGui::SameLine();
+        if (Chip("Annuler", false)) {
+            clash = {};
+        }
+        ImGui::Dummy({0.f, 2.f * scale});
+        ImGui::PopID();
+    }
+
+    void ShortcutRow(const char* label, Shortcut* shortcut, const float width, const char* tag)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto row_width = width > 0.f ? width : ImGui::GetContentRegionAvail().x;
+        const auto row_height = 34.f * scale;
+        const auto key_height = 22.f * scale;
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto line = ImGui::GetTextLineHeight();
+        ImGui::BeginGroup();
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto text_y = pos.y + (row_height - line) / 2.f;
+        draw_list->AddText({pos.x, text_y}, IM_COL32(241, 233, 216, 255), label);
+        if (tag) {
+            const auto tag_x = pos.x + ImGui::CalcTextSize(label).x + 8.f * scale;
+            const auto tag_size = ImGui::CalcTextSize(tag);
+            const auto tag_min = ImVec2(tag_x, text_y - 1.f * scale);
+            const auto tag_max = ImVec2(tag_x + tag_size.x + 10.f * scale, text_y + line + 1.f * scale);
+            draw_list->AddRectFilled(tag_min, tag_max, IM_COL32(184, 135, 62, 60), 8.f * scale);
+            draw_list->AddRect(tag_min, tag_max, IM_COL32(233, 205, 132, 160), 8.f * scale);
+            draw_list->AddText({tag_x + 5.f * scale, text_y}, ImGui::GetColorU32(gold), tag);
+        }
+        ShortcutKey(shortcut, {pos.x + row_width - ShortcutKeyWidth(shortcut), pos.y + (row_height - key_height) / 2.f}, key_height);
+        ImGui::SetCursorScreenPos({pos.x, pos.y + row_height});
+        ImGui::Dummy({row_width, 0.f});
+        ShortcutConflict(shortcut);
+        ImGui::EndGroup();
     }
 }
 
@@ -703,36 +862,15 @@ bool QuickBarWidget::WndProc(const UINT Message, const WPARAM wParam, LPARAM)
     if (Message != WM_KEYDOWN && Message != WM_SYSKEYDOWN) {
         return false;
     }
-    const auto ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-    const auto shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-    const auto alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
-    if (capturing) {
-        if (IsModifierKey(wParam)) {
-            return true;
-        }
-        if (wParam == VK_ESCAPE) {
-            capturing = nullptr;
-            return true;
-        }
-        if (wParam == VK_BACK || wParam == VK_DELETE) {
-            *capturing = {};
-        }
-        else {
-            *capturing = {static_cast<int>(wParam), ctrl, shift, alt};
-        }
-        capturing = nullptr;
+    if (CaptureShortcutKey(wParam)) {
         return true;
     }
-    if (GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow() || GW::Chat::GetIsTyping()) {
+    if (ShortcutTypingBlocked(wParam)) {
         return false;
     }
-    const auto typing_in_toolbox = ImGui::GetIO().WantTextInput;
-    const auto is_text_editing_chord = ctrl && !alt && std::string_view("ACVXYZ").contains(static_cast<char>(wParam));
-    if (typing_in_toolbox && (!(ctrl || alt) || is_text_editing_chord)) {
-        return false;
-    }
+    const auto pressed = PressedShortcut(wParam);
     const auto matches = [&](const Shortcut& shortcut) {
-        return shortcut.key && shortcut.key == static_cast<int>(wParam) && shortcut.ctrl == ctrl && shortcut.shift == shift && shortcut.alt == alt;
+        return shortcut.key && shortcut == pressed;
     };
     if (matches(shortcuts.travel)) {
         TravelWindow::Instance().ToggleVisible();
@@ -755,10 +893,27 @@ bool QuickBarWidget::WndProc(const UINT Message, const WPARAM wParam, LPARAM)
     else if (matches(shortcuts.settings_window)) {
         SettingsWindow::Instance().ToggleVisible();
     }
+    else if (matches(shortcuts.pcons)) {
+        PconsWindow::Instance().ToggleEnable();
+    }
     else {
-        return false;
+        return LiteHeroes::Instance().OnShortcut(pressed);
     }
     return true;
+}
+
+std::vector<ShortcutEntry> QuickBarWidget::ShortcutEntries()
+{
+    return {
+        {"Ouvrir Voyager", &shortcuts.travel},
+        {"Afficher / masquer Aujourd'hui", &shortcuts.today},
+        {"Ouvrir le coffre", &shortcuts.chest},
+        {"Changer de personnage", &shortcuts.character},
+        {"Ouvrir l'Armurerie", &shortcuts.armory},
+        {"Ouvrir les Builds", &shortcuts.builds},
+        {"Ouvrir les Réglages", &shortcuts.settings_window},
+        {"Allumer / couper les pcons", &shortcuts.pcons},
+    };
 }
 
 void QuickBarWidget::LoadSettings(SettingsDoc& doc, ToolboxIni* legacy)
@@ -913,41 +1068,9 @@ void QuickBarWidget::DrawQuitRow(const float content_width)
 
 void QuickBarWidget::DrawShortcutSettings()
 {
-    const auto scale = ImGui::FontScale();
-    const std::pair<const char*, Shortcut*> rows[] = {
-        {"Ouvrir Voyager", &shortcuts.travel},
-        {"Afficher / masquer Aujourd'hui", &shortcuts.today},
-        {"Ouvrir le coffre", &shortcuts.chest},
-        {"Changer de personnage", &shortcuts.character},
-        {"Ouvrir l'Armurerie", &shortcuts.armory},
-        {"Ouvrir les Builds", &shortcuts.builds},
-        {"Ouvrir les Réglages", &shortcuts.settings_window},
-    };
-    const auto width = ImGui::GetContentRegionAvail().x;
-    const auto row_height = 34.f * scale;
-    const auto draw_list = ImGui::GetWindowDrawList();
-    for (const auto& [label, shortcut] : rows) {
-        ImGui::PushID(label);
-        const auto pos = ImGui::GetCursorScreenPos();
-        const auto line = ImGui::GetTextLineHeight();
-        draw_list->AddText({pos.x, pos.y + (row_height - line) / 2.f}, IM_COL32(241, 233, 216, 255), label);
-        const auto is_capturing = capturing == shortcut;
-        const auto key_label = is_capturing ? std::string("Appuie sur une touche…") : ShortcutName(*shortcut);
-        const auto key_size = ImVec2(ImGui::CalcTextSize(key_label.c_str()).x + 16.f * scale, 22.f * scale);
-        const auto key_min = ImVec2(pos.x + width - key_size.x, pos.y + (row_height - key_size.y) / 2.f);
-        ImGui::SetCursorScreenPos(key_min);
-        if (ImGui::InvisibleButton("##key", key_size)) {
-            capturing = is_capturing ? nullptr : shortcut;
-        }
-        const auto hovered = ImGui::IsItemHovered();
-        const auto key_max = ImVec2(key_min.x + key_size.x, key_min.y + key_size.y);
-        draw_list->AddRectFilledMultiColor(key_min, key_max, IM_COL32(58, 47, 34, 255), IM_COL32(58, 47, 34, 255), IM_COL32(29, 23, 17, 255), IM_COL32(29, 23, 17, 255));
-        draw_list->AddRect(key_min, key_max, is_capturing || hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(110, 83, 40, 255), 3.f * scale, 0, 1.f);
-        draw_list->AddText({key_min.x + 8.f * scale, key_min.y + (key_size.y - line) / 2.f}, shortcut->key || is_capturing ? IM_COL32(241, 226, 189, 255) : ImGui::GetColorU32(muted), key_label.c_str());
-        Tooltip("Clic, puis appuie sur la combinaison. Retour arrière pour enlever, Échap pour annuler.");
-        ImGui::SetCursorScreenPos({pos.x, pos.y + row_height});
-        ImGui::Dummy({0.f, 0.f});
-        ImGui::PopID();
+    SectionLabel("GÉNÉRAL");
+    for (const auto& entry : ShortcutEntries()) {
+        ShortcutRow(entry.label.c_str(), entry.shortcut, 0.f, entry.shortcut == &shortcuts.pcons ? "nouveau" : nullptr);
     }
 }
 

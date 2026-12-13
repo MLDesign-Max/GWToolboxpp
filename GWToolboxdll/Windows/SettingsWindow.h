@@ -43,6 +43,12 @@ public:
     size_t sep_windows = 0;
     size_t sep_widgets = 0;
 
+    void OpenLiteTab(const int tab)
+    {
+        lite_tab = tab;
+        visible = true;
+    }
+
 private:
     void DrawLite();
 

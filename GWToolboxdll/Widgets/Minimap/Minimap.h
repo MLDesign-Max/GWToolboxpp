@@ -86,6 +86,8 @@ public:
 
     // 0 is 'all' flag, 1 to 7 is each hero
     static bool FlagHero(uint32_t idx);
+    static uint32_t FlaggingIndex();
+    static size_t GetPlayerHeroes(const GW::PartyInfo* party, std::vector<GW::AgentID>& _player_heroes, bool* has_flags = nullptr);
 
     RangeRenderer range_renderer;
     PmapRenderer pmap_renderer;
@@ -106,8 +108,6 @@ private:
     static void RegisterRenderer(MinimapRenderer* renderer);
     static void UnregisterRenderer(MinimapRenderer* renderer);
     [[nodiscard]] bool IsInside(int x, int y) const;
-
-    static size_t GetPlayerHeroes(const GW::PartyInfo* party, std::vector<GW::AgentID>& _player_heroes, bool* has_flags = nullptr);
 
     static void OnUIMessage(GW::HookStatus*, GW::UI::UIMessage /*msgid*/, void* /*wParam*/, void*);
 };

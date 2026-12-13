@@ -47,6 +47,7 @@
 #include "Minimap.h"
 #include <Utils/FontLoader.h>
 #include <Utils/ToolboxUtils.h>
+#include <Widgets/LiteHeroes.h>
 #include <Constants/EncStrings.h>
 
 namespace {
@@ -1498,6 +1499,7 @@ void Minimap::Draw(IDirect3DDevice9* device)
         cardinal_font_size = band * 0.72f;
         DrawLiteRing(default_minimap_context, band);
         Render(device, default_minimap_context);
+        LiteHeroes::Instance().DrawRing(default_minimap_context.anchor_point, sz.x * 0.5f);
         color_map = saved_colors[0];
         color_mapshadow = saved_colors[1];
         color_mapbackground = saved_colors[2];
@@ -1873,6 +1875,11 @@ bool Minimap::FlagHero(uint32_t idx)
         return false;
     }
     return SetFlaggingState(static_cast<FlaggingState>(idx));
+}
+
+uint32_t Minimap::FlaggingIndex()
+{
+    return GetFlaggingState();
 }
 
 bool Minimap::FlagHeros(const LPARAM lParam)

@@ -23,6 +23,7 @@
 #include <Windows/PconsWindow.h>
 #include <Windows/HeroBuildsWindow.h>
 #include <Widgets/LiteWidgets.h>
+#include <Widgets/LitePcons.h>
 
 #include <GWToolbox.h>
 #include <Utils/TeamBuild.h>
@@ -46,7 +47,6 @@ namespace {
         char search[64] = {};
         char new_name[64] = {};
         char new_code[128] = {};
-
         GW::Constants::SkillID AnniversaryElite(const GW::Constants::Profession profession)
         {
             using GW::Constants::Profession;
@@ -904,6 +904,63 @@ namespace {
     }
 
     namespace LiteBuilds {
+        const Build* pcons_editing = nullptr;
+        std::set<std::string> pcons_draft;
+
+        void DrawBuildPcons(Build& build)
+        {
+            const auto scale = ImGui::FontScale();
+            const auto& style = ImGui::GetStyle();
+            if (pcons_editing == &build) {
+                Lite::SectionLabel("PCONS DE CE BUILD");
+                LitePconsWidget::DrawPconGroups(26.f * scale, [](const Pcon* pcon) { return pcons_draft.contains(pcon->ini); }, [](Pcon* pcon) {
+                    if (!pcons_draft.erase(pcon->ini)) {
+                        pcons_draft.insert(pcon->ini);
+                    }
+                });
+                const auto half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) / 2.f;
+                Lite::PushActionButtonStyle();
+                if (ImGui::Button(ICON_FA_CHECK " Enregistrer", {half, 0.f})) {
+                    build.pcons = pcons_draft;
+                    builds_changed = true;
+                    pcons_editing = nullptr;
+                }
+                Lite::PopActionButtonStyle();
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler", {half, 0.f})) {
+                    pcons_editing = nullptr;
+                }
+                return;
+            }
+            const auto icon = 20.f * scale;
+            const auto square = ImGui::GetFrameHeight();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(Lite::muted, "Pcons");
+            auto any = false;
+            for (const auto pcon : PconsWindow::Instance().pcons) {
+                if (!build.pcons.contains(pcon->ini)) {
+                    continue;
+                }
+                any = true;
+                ImGui::SameLine(0.f, 4.f * scale);
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - icon) / 2.f);
+                Lite::DrawImage(pcon->GetTexture(), icon);
+                Lite::Tooltip(pcon->chat.empty() ? pcon->ini.c_str() : pcon->chat.c_str());
+            }
+            if (!any) {
+                ImGui::SameLine(0.f, 6.f * scale);
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("aucun");
+            }
+            ImGui::SameLine(0.f, 6.f * scale);
+            if (Lite::GhostSquareButton("##edit_pcons", ICON_FA_PEN, square)) {
+                pcons_editing = &build;
+                pcons_draft = build.pcons;
+            }
+            Lite::Tooltip("Modifier les pcons de ce build");
+            Lite::SwitchRow("Charger aussi ses pcons", &settings.auto_load_pcons, "Ta barre de pcons prend la liste de ce build");
+        }
+
         void BeginList(const char* id)
         {
             ImGui::SetNextWindowSizeConstraints({0.f, 0.f}, {FLT_MAX, 340.f * ImGui::FontScale()});
@@ -1017,6 +1074,9 @@ namespace {
                 }
                 const auto gap = 3.f * scale;
                 SkillStrip(build.Skills(), std::min(34.f * scale, (ImGui::GetContentRegionAvail().x - 7.f * gap) / 8.f), gap, preview ? 190 : 255);
+                if (!preview) {
+                    DrawBuildPcons(build);
+                }
                 if (preview) {
                     ImGui::BeginDisabled();
                     ImGui::Button("Clic sur le nom pour le choisir", {-FLT_MIN, 0.f});
@@ -1304,6 +1364,11 @@ void BuildsWindow::DrawSettingsInternal()
     if (ImGui::Button(ICON_FA_USER_COG " View Preferred Skill Orders")) {
         preferred_skill_orders_visible = !preferred_skill_orders_visible;
     }
+}
+
+bool BuildsWindow::LoadsPcons()
+{
+    return settings.auto_load_pcons;
 }
 
 IDirect3DTexture9** BuildsWindow::ProfessionEliteIcon()

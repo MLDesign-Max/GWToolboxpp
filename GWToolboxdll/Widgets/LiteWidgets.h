@@ -35,6 +35,27 @@ namespace Lite {
     bool Chip(const char* label, bool on);
     std::string FitText(const char* text, float max_width);
     void ShadowText(ImDrawList* draw_list, const ImVec2& pos, ImU32 color, const char* text, const char* text_end = nullptr);
+
+    struct Shortcut {
+        int key = 0;
+        bool ctrl = false;
+        bool shift = false;
+        bool alt = false;
+        bool operator==(const Shortcut&) const = default;
+    };
+    struct ShortcutEntry {
+        std::string label;
+        Shortcut* shortcut;
+    };
+    std::string ShortcutName(const Shortcut& shortcut);
+    bool CaptureShortcutKey(WPARAM key);
+    void CancelShortcutCapture();
+    bool ShortcutTypingBlocked(WPARAM key);
+    Shortcut PressedShortcut(WPARAM key);
+    float ShortcutKeyWidth(const Shortcut* shortcut);
+    void ShortcutKey(Shortcut* shortcut, const ImVec2& min, float height);
+    void ShortcutConflict(Shortcut* shortcut);
+    void ShortcutRow(const char* label, Shortcut* shortcut, float width = 0.f, const char* tag = nullptr);
 }
 
 class QuickBarWidget : public ToolboxWidget {
@@ -51,12 +72,7 @@ public:
     [[nodiscard]] const char* Name() const override { return "Quick Bar"; }
     [[nodiscard]] const char* Icon() const override { return ICON_FA_TOOLBOX; }
 
-    struct Shortcut {
-        int key = 0;
-        bool ctrl = false;
-        bool shift = false;
-        bool alt = false;
-    };
+    using Shortcut = Lite::Shortcut;
     struct Shortcuts {
         Shortcut travel = {'T', true, false, false};
         Shortcut today = {'J', true, false, false};
@@ -65,6 +81,7 @@ public:
         Shortcut armory = {};
         Shortcut builds = {'K', true, false, false};
         Shortcut settings_window = {};
+        Shortcut pcons = {'P', false, false, true};
     };
 
     void Draw(IDirect3DDevice9* pDevice) override;
@@ -73,10 +90,10 @@ public:
     void SaveSettings(SettingsDoc& doc) override;
     void DrawShortcutSettings();
     void DrawToolboxMenu(bool* open);
+    std::vector<Lite::ShortcutEntry> ShortcutEntries();
 
 private:
     Shortcuts shortcuts;
-    Shortcut* capturing = nullptr;
     bool confirming_quit = false;
     void DrawQuitRow(float content_width);
 };

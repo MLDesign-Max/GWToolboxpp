@@ -97,6 +97,8 @@ Validé le 11 décembre (rangée y=7830 du canevas), codé en 8.34.17 :
 8. **Fenêtre Toolbox** : cachée une fois à la mise à jour (`lite_hidden_once`), rouverte par l'icône Toolbox en bout de barre rapide. Sa croix la cache au lieu de quitter. « Quitter la Toolbox » est dans Réglages › Avancé, avec confirmation. `/tb` reste.
 9. **8.34.18** : la fenêtre Toolbox prend le design Lite de la maquette A (`QuickBarWidget::DrawToolboxMenu` : icônes, noms en français, raccourcis, ligne dorée pour ce qui est ouvert ; case « Lite menu » dans les réglages complets pour l'ancienne liste). Traits dorés en bas à droite de la minicarte pour l'agrandir (visibles seulement si son cadenas est ouvert).
 
+10. **8.34.26, héros et pcons** : anneau de bulles autour de la minicarte (`Widgets/LiteHeroes.cpp` : F formations, T tout le groupe, une bulle par héros, ✕ tout enlever ; clic puis clic sur la minicarte, clic droit pour enlever). Formations : une touche pose les 7 drapeaux une seule fois, par rapport à la direction du joueur (ou la cible), rappuyer les enlève ; jamais de recalcul en continu. Réglages › Raccourcis : touches par héros (Alt+0 à Alt+7), formations éditables (schéma, renommer, « Copier mes drapeaux »), détection des doublons avec Remplacer / Annuler, Alt+P pour les pcons. Barre de pcons légère (`Widgets/LitePcons.cpp`) et onglet Réglages › Pcons. Builds : ligne Pcons, crayon pour la modifier, « Charger aussi ses pcons » et message « Build X chargé · N pcons activés ».
+
 Testé en 8.34.17 : armurerie (armes, armure, costumes) OK, fenêtre Toolbox cachée et icône OK.
 Prochaine maquette : le chrono (TimerWidget), encore à l'ancien style.
 

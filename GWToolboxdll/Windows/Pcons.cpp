@@ -733,6 +733,22 @@ bool PconGeneric::CanUseByEffect() const
 }
 
 // ================================================
+float PconGeneric::EffectFraction() const
+{
+    const auto effects = GW::Effects::GetPlayerEffects();
+    if (!effects) {
+        return 0.f;
+    }
+    auto fraction = 0.f;
+    for (const auto& effect : *effects) {
+        if (effect.duration <= 0.f || std::ranges::find(effectIDs, effect.skill_id) == effectIDs.end()) {
+            continue;
+        }
+        fraction = std::max(fraction, static_cast<float>(effect.GetTimeRemaining()) / (effect.duration * 1000.f));
+    }
+    return std::clamp(fraction, 0.f, 1.f);
+}
+
 bool PconCons::CanUseByEffect() const
 {
     if (!PconGeneric::CanUseByEffect()) {

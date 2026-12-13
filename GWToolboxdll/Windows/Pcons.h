@@ -93,6 +93,7 @@ public:
     void SetEnabled(bool enabled);
     const bool IsEnabled() const { return IsVisible() && *enabled; }
     [[nodiscard]] virtual bool IsVisible() const;
+    [[nodiscard]] virtual float EffectFraction() const { return 0.f; }
     void AfterUsed(bool used, int qty);
     static void RemoveAppliedEffectTriggers();
     void Toggle() { SetEnabled(!IsEnabled()); }
@@ -162,6 +163,8 @@ public:
           itemID(item), effectIDs(effects) { }
 
     PconGeneric(const PconGeneric&) = delete;
+
+    [[nodiscard]] float EffectFraction() const override;
 
 protected:
     [[nodiscard]] bool CanUseByEffect() const override;

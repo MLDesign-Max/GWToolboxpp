@@ -21,6 +21,8 @@
 #include <Modules/QuestModule.h>
 #include <Modules/ToastNotifications.h>
 #include <Widgets/LiteWidgets.h>
+#include <Widgets/LiteHeroes.h>
+#include <Widgets/LitePcons.h>
 #include <Widgets/Minimap/Minimap.h>
 #include <Widgets/PartyDamage.h>
 #include <Widgets/TimerWidget.h>
@@ -42,7 +44,7 @@ namespace {
         int tab;
         const char* keywords;
     };
-    constexpr const char* lite_tabs[] = {"Raccourcis", "Filtre du chat", "Minicarte", "Widgets", "Avancé"};
+    constexpr const char* lite_tabs[] = {"Raccourcis", "Filtre du chat", "Minicarte", "Widgets", "Pcons", "Avancé"};
     constexpr LiteSetting lite_settings[] = {
         {"Ouvrir Voyager", 0, "raccourci touche voyager voyage travel ctrl"},
         {"Afficher / masquer Aujourd'hui", 0, "raccourci touche aujourd'hui zaishen nicholas"},
@@ -50,6 +52,11 @@ namespace {
         {"Changer de personnage", 0, "raccourci touche personnage perso reroll"},
         {"Ouvrir l'Armurerie", 0, "raccourci touche armurerie armure teinture"},
         {"Ouvrir les Réglages", 0, "raccourci touche reglages parametres"},
+        {"Ouvrir les Builds", 0, "raccourci touche builds"},
+        {"Allumer / couper les pcons", 0, "raccourci touche pcons consommables"},
+        {"Anneau de bulles autour de la minicarte", 0, "heros drapeaux flag anneau bulles minicarte"},
+        {"Placer les héros", 0, "heros drapeaux flag touches raccourci"},
+        {"Mes formations", 0, "formation heros drapeaux flag eventail ligne derriere"},
         {"Tous les raccourcis de la Toolbox", 0, "hotkeys raccourcis touches"},
         {"Masquer le butin", 1, "butin objet rare commun drop loot chat"},
         {"Masquer les messages du jeu", 1, "messages jeu faction points competence faveur inventaire plein chat"},
@@ -68,13 +75,23 @@ namespace {
         {"Chrono", 3, "widget chrono timer temps"},
         {"Rechargement des compétences", 3, "widget recharge competences cooldown skillbar"},
         {"Minicarte", 3, "widget minicarte afficher"},
-        {"Corriger la caméra et la souris", 4, "camera souris mouse"},
-        {"Débloquer les images par seconde", 4, "fps images seconde"},
-        {"Optimiser le jeu", 4, "optimiser performances"},
-        {"Bloquer le clavier anglais", 4, "clavier anglais langue"},
-        {"Notifications Windows", 4, "notifications windows toast"},
-        {"Améliorations du journal de quêtes", 4, "quetes journal"},
-        {"Ouvrir les réglages complets", 4, "complets avance tous"},
+        {"Barre de pcons", 3, "widget pcons barre afficher"},
+        {"Ma barre de pcons", 4, "pcons consommables barre conset bonbons"},
+        {"Compléter depuis le coffre", 4, "pcons coffre refill"},
+        {"Couper un pcon introuvable", 4, "pcons introuvable"},
+        {"Couper en fin de mission", 4, "pcons mission donjon vanquish fin"},
+        {"Couper en quittant la zone", 4, "pcons zone quitter"},
+        {"Un réglage par personnage", 4, "pcons personnage"},
+        {"Cacher l'ivresse et les lunars", 4, "pcons alcool ivresse lunars"},
+        {"Seuil d'alerte", 4, "pcons seuil stock alerte"},
+        {"Icônes par ligne", 4, "pcons icones ligne"},
+        {"Corriger la caméra et la souris", 5, "camera souris mouse"},
+        {"Débloquer les images par seconde", 5, "fps images seconde"},
+        {"Optimiser le jeu", 5, "optimiser performances"},
+        {"Bloquer le clavier anglais", 5, "clavier anglais langue"},
+        {"Notifications Windows", 5, "notifications windows toast"},
+        {"Améliorations du journal de quêtes", 5, "quetes journal"},
+        {"Ouvrir les réglages complets", 5, "complets avance tous"},
     };
 
     bool LiteSettingMatches(const LiteSetting& setting, const std::string& query)
@@ -515,6 +532,7 @@ void SettingsWindow::DrawLite()
         else switch (lite_tab) {
             case 0:
                 QuickBarWidget::Instance().DrawShortcutSettings();
+                LiteHeroes::Instance().DrawSettings();
                 Lite::SectionLabel("AUTRES RACCOURCIS");
                 if (Lite::Chip("Tous les raccourcis de la Toolbox", false)) {
                     HotkeysWindow::Instance().visible = true;
@@ -536,6 +554,7 @@ void SettingsWindow::DrawLite()
                     {&TimerWidget::Instance(), "Chrono", "Temps passé en zone"},
                     {&SkillbarWidget::Instance(), "Rechargement des compétences", "Cadran doré et temps restant sur ta barre"},
                     {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},
+                    {&LitePconsWidget::Instance(), "Barre de pcons", "Allumer, couper et suivre tes consommables"},
                 };
                 const auto lock_button = 22.f * scale;
                 for (const auto& [element, label, help] : widgets) {
@@ -556,6 +575,9 @@ void SettingsWindow::DrawLite()
                 break;
             }
             case 4:
+                LitePconsWidget::Instance().DrawLiteSettings();
+                break;
+            case 5:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");
                 ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
                 ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Le jeu bloque à 90 images/s, même si ton écran va plus haut");

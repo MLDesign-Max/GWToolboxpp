@@ -101,6 +101,8 @@
 #include <Widgets/BountyKillTrackerWidget.h>
 #include <Widgets/ClockWidget.h>
 #include <Widgets/LiteWidgets.h>
+#include <Widgets/LiteHeroes.h>
+#include <Widgets/LitePcons.h>
 #include <Widgets/DistanceWidget.h>
 #include <Widgets/EffectsMonitorWidget.h>
 #include <Widgets/ExploitableCorpseWidget.h>
@@ -219,6 +221,8 @@ namespace {
         ClockWidget::Instance(),
         QuickBarWidget::Instance(),
         TodayWidget::Instance(),
+        LiteHeroes::Instance(),
+        LitePconsWidget::Instance(),
         VanquishWidget::Instance(),
         ExploitableCorpseWidget::Instance(),
         AlcoholWidget::Instance(),
@@ -306,6 +310,9 @@ namespace {
             &AccountInventoryWindow::Instance(),
             &QuickBarWidget::Instance(),
             &TodayWidget::Instance(),
+            &LiteHeroes::Instance(),
+            &LitePconsWidget::Instance(),
+            &PconsWindow::Instance(),
         };
         return allowed.contains(m);
     }

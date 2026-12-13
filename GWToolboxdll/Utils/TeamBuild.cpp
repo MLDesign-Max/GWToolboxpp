@@ -28,6 +28,7 @@
 #include <Windows/BuildsWindow.h>
 #include <Windows/HeroBuildsWindow.h>
 #include <Windows/PconsWindow.h>
+#include <Widgets/LitePcons.h>
 #include <Windows/RerollWindow.h>
 #include "TeamBuildEncoder.h"
 #include "ToolboxUtils.h"
@@ -109,39 +110,22 @@ namespace {
 
     void LoadPcons(const Build& build)
     {
-        if (build.pcons.empty()) return;
-        PconsWindow* pcw = &PconsWindow::Instance();
-        std::vector<Pcon*> loaded, not_visible;
-        for (auto* pcon : pcw->pcons) {
-            const bool enable = build.pcons.contains(pcon->ini);
-            if (enable) {
-                if (!pcon->IsVisible()) {
-                    not_visible.push_back(pcon);
-                    continue;
-                }
+        if (build.pcons.empty() || !BuildsWindow::LoadsPcons()) return;
+        size_t activated = 0;
+        for (auto* pcon : PconsWindow::Instance().pcons) {
+            const auto wanted = build.pcons.contains(pcon->ini);
+            if (!pcon->chat.empty()) {
+                pcon->visible = wanted;
+            }
+            if (wanted && !pcon->IsVisible()) continue;
+            if (wanted) {
                 pcon->SetEnabled(false);
-                loaded.push_back(pcon);
+                activated++;
             }
-            pcon->SetEnabled(enable);
+            pcon->SetEnabled(wanted);
         }
-        if (!loaded.empty()) {
-            std::string s;
-            size_t i = 0;
-            for (const auto* p : loaded) {
-                if (i++) s += ", ";
-                s += p->abbrev;
-            }
-            Log::Flash("Pcons loaded: %s", s.c_str());
-        }
-        if (!not_visible.empty()) {
-            std::string s;
-            size_t i = 0;
-            for (const auto* p : not_visible) {
-                if (i++) s += ", ";
-                s += p->abbrev;
-            }
-            Log::Warning("Pcons not loaded (not visible in Pcons window): %s", s.c_str());
-        }
+        const auto title = build.name.empty() ? std::string("Build chargé") : std::format("Build {} chargé", build.name);
+        LitePconsWidget::Instance().ShowToast(std::format("{} · {} pcon{} activé{}", title, activated, activated > 1 ? "s" : "", activated > 1 ? "s" : ""));
     }
 
     bool PendingBuildLoad::Process()
