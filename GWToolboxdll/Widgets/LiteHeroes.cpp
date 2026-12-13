@@ -7,6 +7,7 @@
 #include <GWCA/Managers/AgentMgr.h>
 #include <GWCA/Managers/PartyMgr.h>
 
+#include <ImGuiAddons.h>
 #include <Modules/Resources.h>
 #include <Utils/ToolboxUtils.h>
 #include <Widgets/LiteHeroes.h>

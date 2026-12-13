@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include <ImGuiAddons.h>
 #include <Timer.h>
 #include <Widgets/LitePcons.h>
 #include <Widgets/LiteWidgets.h>
