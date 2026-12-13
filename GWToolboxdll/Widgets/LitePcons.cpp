@@ -21,7 +21,7 @@ namespace {
             {"Conset", {"essence", "grail", "armor"}},
             {"Bonbons", {"redrock", "bluerock", "greenrock", "apple", "corn"}},
             {"Nourriture", {"kabob", "soup", "salad", "warsupply"}},
-            {"Fêtes", {"cupcake", "pie", "egg", "lunars", "scroll"}},
+            {"Fêtes", {"cupcake", "pie", "egg", "lunars"}},
             {"Ville / alcool", {"city", "alcohol"}},
         };
         return groups;
@@ -58,21 +58,29 @@ IDirect3DTexture9** LitePconsWidget::PconIcon(Pcon* pcon)
     return texture && *texture ? texture : pcon->GetTexture();
 }
 
-void LitePconsWidget::DrawPconGroups(const float icon_size, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle)
+void LitePconsWidget::DrawPconGroups(const float icon_size, const bool labels, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle)
 {
     const auto scale = ImGui::FontScale();
     const auto& pcons = PconsWindow::Instance().pcons;
     const auto draw_list = ImGui::GetWindowDrawList();
+    const auto right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    auto first_in_flow = true;
     const auto draw_row = [&](const char* label, const std::vector<Pcon*>& members) {
         if (members.empty()) {
             return;
         }
-        ImGui::TextColored(muted, "%s", label);
+        if (labels) {
+            ImGui::TextColored(muted, "%s", label);
+        }
         for (size_t i = 0; i < members.size(); i++) {
             const auto pcon = members[i];
-            if (i) {
+            if (labels ? i > 0 : !first_in_flow) {
                 ImGui::SameLine(0.f, 6.f * scale);
+                if (ImGui::GetCursorScreenPos().x + icon_size > right_edge) {
+                    ImGui::NewLine();
+                }
             }
+            first_in_flow = false;
             const auto min = ImGui::GetCursorScreenPos();
             ImGui::PushID(pcon);
             const auto clicked = ImGui::InvisibleButton("##pick", {icon_size, icon_size});
@@ -153,13 +161,14 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         }
     }
     const auto scale = ImGui::FontScale();
-    const auto icon = 26.f * scale;
+    const auto icon = 32.f * scale;
     const auto gap = 8.f * scale;
-    const auto row_pitch = icon + 8.f * scale;
-    const auto per_row = static_cast<size_t>(std::max(1, settings.icons_per_row));
-    const auto rows = settings.collapsed || shown.empty() ? size_t{1} : (shown.size() + per_row - 1) / per_row;
-    if (rows != last_rows) {
-        last_rows = rows;
+    const auto row_pitch = icon + 10.f * scale;
+    const auto columns = static_cast<size_t>(std::max(1, settings.columns));
+    const auto cells = shown.size() + 1;
+    const auto grid_rows = settings.collapsed ? size_t{0} : (cells + columns - 1) / columns;
+    if (grid_rows != last_rows) {
+        last_rows = grid_rows;
         regrow_frames = 2;
     }
     ImGui::SetNextWindowPos({60.f * scale, 260.f * scale}, ImGuiCond_FirstUseEver);
@@ -168,66 +177,76 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         regrow_frames--;
     }
     PushPanelStyle();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.f * scale, 6.f * scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f * scale, 8.f * scale});
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize) & ~ImGuiWindowFlags_NoMove)) {
         BeginPanelFrame();
         const auto draw_list = ImGui::GetWindowDrawList();
         const auto origin = ImGui::GetCursorScreenPos();
-        const auto dot_column = 14.f * scale;
-        const auto bottom_top = origin.y + static_cast<float>(rows - 1) * row_pitch;
         const auto enabled = window.GetEnabled();
+        const auto line = ImGui::GetTextLineHeight();
+        const auto header_height = std::max(line, 18.f * scale);
+        const auto used_columns = std::min(columns, cells);
+        const auto grid_width = static_cast<float>(used_columns) * (icon + gap) - gap;
 
-        ImGui::SetCursorScreenPos({origin.x, bottom_top});
-        if (ImGui::InvisibleButton("##global", {dot_column, icon})) {
+        const auto track = SwitchSize();
+        const auto label = enabled ? "Pcons allumés" : "Pcons coupés";
+        const auto switch_width = track.x + 8.f * scale + ImGui::CalcTextSize(label).x;
+        ImGui::SetCursorScreenPos(origin);
+        if (ImGui::InvisibleButton("##global", {switch_width, header_height})) {
             window.ToggleEnable();
         }
-        const auto dot_hovered = ImGui::IsItemHovered();
-        const ImVec2 dot_center = {origin.x + dot_column / 2.f, bottom_top + icon / 2.f};
-        const auto dot_radius = 5.5f * scale;
-        if (enabled) {
-            draw_list->AddCircleFilled(dot_center, dot_radius + 3.f * scale, IM_COL32(233, 205, 132, dot_hovered ? 90 : 55));
-            draw_list->AddCircleFilled(dot_center, dot_radius, ImGui::GetColorU32(gold));
-        }
-        else {
-            draw_list->AddCircleFilled(dot_center, dot_radius, IM_COL32(20, 16, 12, 230));
-            draw_list->AddCircle(dot_center, dot_radius, dot_hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 128, 63, 200), 0, 1.5f);
-        }
-        Tooltip(enabled ? "Pcons allumés : clic pour tout couper" : "Pcons coupés : clic pour tout relancer");
+        const auto switch_hovered = ImGui::IsItemHovered();
+        DrawSwitch(draw_list, {origin.x, origin.y + (header_height - track.y) / 2.f}, enabled);
+        draw_list->AddText({origin.x + track.x + 8.f * scale, origin.y + (header_height - line) / 2.f}, enabled ? ImGui::GetColorU32(gold) : switch_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(203, 191, 166, 255), label);
+        Tooltip(enabled ? "Clic pour couper tous les pcons" : "Clic pour rallumer les pcons cochés");
 
-        auto right = origin.x + dot_column;
-        if (settings.collapsed) {
-            const auto square = 16.f * scale;
-            ImGui::SetCursorScreenPos({right + gap, bottom_top + (icon - square) / 2.f});
-            if (GhostSquareButton("##expand", ICON_FA_CHEVRON_RIGHT, square)) {
-                settings.collapsed = false;
-            }
-            Tooltip("Déplier la barre de pcons");
-            right += gap + square;
+        const auto square = 16.f * scale;
+        const auto controls_width = square * 2.f + 4.f * scale;
+        const auto content_width = std::max(settings.collapsed ? 0.f : grid_width, switch_width + 16.f * scale + controls_width);
+        const auto controls_x = origin.x + content_width - controls_width;
+        const auto controls_y = origin.y + (header_height - square) / 2.f;
+        ImGui::SetCursorScreenPos({controls_x, controls_y});
+        if (GhostSquareButton("##collapse", settings.collapsed ? ICON_FA_CHEVRON_DOWN : ICON_FA_MINUS, square)) {
+            settings.collapsed = !settings.collapsed;
         }
-        else {
-            const auto grid_left = origin.x + dot_column + gap;
+        Tooltip(settings.collapsed ? "Déplier la barre" : "Replier : garder seulement l'interrupteur");
+        ImGui::SetCursorScreenPos({controls_x + square + 4.f * scale, controls_y});
+        if (GhostSquareButton("##close", ICON_FA_TIMES, square)) {
+            visible = false;
+        }
+        Tooltip("Fermer la barre (Réglages › Pcons pour la rouvrir)");
+
+        auto bottom = origin.y + header_height;
+        if (!settings.collapsed) {
+            const auto grid_top = origin.y + header_height + 8.f * scale;
             const auto alert = settings.alert_threshold;
-            for (size_t i = 0; i < shown.size(); i++) {
-                const auto pcon = shown[i];
-                const auto column = i % per_row;
-                const auto row = i / per_row;
-                const ImVec2 min = {grid_left + static_cast<float>(column) * (icon + gap), origin.y + static_cast<float>(row) * row_pitch};
+            for (size_t i = 0; i < cells; i++) {
+                const ImVec2 min = {origin.x + static_cast<float>(i % columns) * (icon + gap), grid_top + static_cast<float>(i / columns) * row_pitch};
                 const ImVec2 max = {min.x + icon, min.y + icon};
                 ImGui::SetCursorScreenPos(min);
+                if (i == shown.size()) {
+                    if (GhostSquareButton("##add", ICON_FA_PLUS, icon)) {
+                        ImGui::OpenPopup("##lite_pcons_picker");
+                    }
+                    Tooltip("Choisir les pcons de la barre");
+                    continue;
+                }
+                const auto pcon = shown[i];
                 ImGui::PushID(pcon);
                 const auto clicked = ImGui::InvisibleButton("##pcon", {icon, icon});
                 const auto hovered = ImGui::IsItemHovered();
                 ImGui::PopID();
                 const auto maintained = pcon->IsEnabled();
-                DrawPconIcon(draw_list, pcon, min, icon, maintained ? (enabled ? 255 : 170) : 85);
-                if (maintained && enabled) {
-                    draw_list->AddRect({min.x - 1.f, min.y - 1.f}, {max.x + 1.f, max.y + 1.f}, IM_COL32(233, 205, 132, 210), 3.f * scale, 0, 1.f);
+                draw_list->AddRectFilled(min, max, IM_COL32(0, 0, 0, 120), 3.f * scale);
+                DrawPconIcon(draw_list, pcon, min, icon, maintained ? (enabled ? 255 : 200) : hovered ? 230 : 150);
+                if (maintained) {
+                    draw_list->AddRect({min.x - 1.f, min.y - 1.f}, {max.x + 1.f, max.y + 1.f}, enabled ? IM_COL32(233, 205, 132, 230) : IM_COL32(168, 128, 63, 200), 3.f * scale, 0, 1.5f);
                 }
                 else if (hovered) {
                     draw_list->AddRect(min, max, IM_COL32(203, 191, 166, 160), 3.f * scale, 0, 1.f);
                 }
                 const auto stock_color = pcon->quantity <= 0 ? IM_COL32(230, 86, 66, 255) : pcon->quantity < alert ? IM_COL32(240, 160, 60, 255) : IM_COL32(241, 233, 216, 255);
-                SmallCornerText(draw_list, {max.x + 2.f * scale, max.y + 2.f * scale}, stock_color, std::to_string(pcon->quantity));
+                SmallCornerText(draw_list, {max.x + 1.f * scale, max.y + 1.f * scale}, stock_color, std::to_string(pcon->quantity));
                 if (maintained) {
                     if (const auto fraction = pcon->EffectFraction(); fraction > 0.f) {
                         const auto bar_top = max.y + 3.f * scale;
@@ -241,27 +260,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
                     pcon->Toggle();
                 }
             }
-            const auto columns = std::min(per_row, shown.size());
-            right = grid_left + (columns ? static_cast<float>(columns) * (icon + gap) - gap : -gap);
-            const auto add = 22.f * scale;
-            ImGui::SetCursorScreenPos({right + gap, bottom_top + (icon - add) / 2.f});
-            if (GhostSquareButton("##add", ICON_FA_PLUS, add)) {
-                ImGui::OpenPopup("##lite_pcons_picker");
-            }
-            Tooltip("Choisir les pcons de la barre");
-            right += gap + add;
-            const auto square = 16.f * scale;
-            ImGui::SetCursorScreenPos({right + gap, bottom_top + (icon - square) / 2.f});
-            if (GhostSquareButton("##collapse", ICON_FA_MINUS, square)) {
-                settings.collapsed = true;
-            }
-            Tooltip("Replier : garder seulement le point");
-            ImGui::SameLine(0.f, 4.f * scale);
-            if (GhostSquareButton("##close", ICON_FA_TIMES, square)) {
-                visible = false;
-            }
-            Tooltip("Fermer la barre (Réglages › Pcons pour la rouvrir)");
-            right += gap + square * 2.f + 4.f * scale;
+            bottom = grid_top + static_cast<float>(grid_rows - 1) * row_pitch + icon + 5.f * scale;
         }
 
         ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.04f, 0.03f, 0.02f, 0.96f));
@@ -274,7 +273,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
             if (GhostSquareButton("##close_picker", ICON_FA_TIMES, ImGui::GetFrameHeight() - 4.f * scale)) {
                 ImGui::CloseCurrentPopup();
             }
-            DrawPconGroups(26.f * scale, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
+            DrawPconGroups(28.f * scale, true, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
             GoldDivider();
             if (Chip("Ouvrir les Réglages ›", false)) {
                 SettingsWindow::Instance().OpenLiteTab(5);
@@ -286,13 +285,13 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         ImGui::PopStyleColor(2);
 
         ImGui::SetCursorScreenPos(origin);
-        ImGui::Dummy({right - origin.x, static_cast<float>(rows - 1) * row_pitch + icon + 4.f * scale});
+        ImGui::Dummy({content_width, bottom - origin.y});
 
         const auto window_pos = ImGui::GetWindowPos();
         last_bottom_left = {window_pos.x, window_pos.y + ImGui::GetWindowHeight()};
         draw_list->ChannelsSetCurrent(0);
         draw_list->PushClipRectFullScreen();
-        RoundedVeil(draw_list, window_pos, {window_pos.x + ImGui::GetWindowWidth(), window_pos.y + ImGui::GetWindowHeight()}, {{0.f, 102}, {1.f, 102}}, IM_COL32(10, 8, 6, 0), true, veil_rounding, ImDrawFlags_RoundCornersAll);
+        RoundedVeil(draw_list, window_pos, {window_pos.x + ImGui::GetWindowWidth(), window_pos.y + ImGui::GetWindowHeight()}, {{0.f, 204}, {1.f, 204}}, IM_COL32(10, 8, 6, 0), true, veil_rounding, ImDrawFlags_RoundCornersAll);
         draw_list->PopClipRect();
         draw_list->ChannelsMerge();
     }
@@ -317,28 +316,31 @@ void LitePconsWidget::DrawLiteSettings()
 {
     const auto scale = ImGui::FontScale();
     auto& window = PconsWindow::Instance();
-    SwitchRow("Afficher la barre de pcons", &visible, "Le point doré allume ou coupe tous les pcons");
+    const auto switch_row = [](const char* label, bool* value, const char* help) {
+        const auto clicked = SwitchRow(label, value);
+        Tooltip(help);
+        return clicked;
+    };
+    switch_row("Afficher la barre de pcons", &visible, "L'interrupteur de la barre allume ou coupe tous les pcons");
 
-    SectionLabel("MA BARRE DE PCONS");
-    ImGui::PushTextWrapPos(0.f);
-    ImGui::TextColored(muted, "Coche les pcons à afficher dans ta barre en jeu. Tu peux aussi le faire directement depuis la barre, avec le bouton +.");
-    ImGui::PopTextWrapPos();
-    DrawPconGroups(30.f * scale, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
+    SectionLabel("MA BARRE");
+    ImGui::TextColored(muted, "Coche ceux à afficher (aussi possible avec le + de la barre).");
+    DrawPconGroups(30.f * scale, false, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
 
     SectionLabel("FONCTIONNEMENT");
-    SwitchRow("Compléter depuis le coffre", &Pcon::refill_if_below_threshold, "En avant-poste, reprend des pcons dans le coffre quand il en manque");
-    SwitchRow("Couper un pcon introuvable", &Pcon::disable_when_not_found, "Arrête un pcon quand il n'y en a plus dans ton inventaire");
+    switch_row("Compléter depuis le coffre", &Pcon::refill_if_below_threshold, "En avant-poste, reprend des pcons dans le coffre quand il en manque");
+    switch_row("Couper un pcon introuvable", &Pcon::disable_when_not_found, "Arrête un pcon quand il n'y en a plus dans ton inventaire");
     auto& pcon_settings = window.settings;
     auto stop_at_end = pcon_settings.disable_cons_on_mission_completion;
-    if (SwitchRow("Couper en fin de mission", &stop_at_end, "Mission, donjon ou vanquish terminé")) {
+    if (switch_row("Couper en fin de mission", &stop_at_end, "Mission, donjon ou vanquish terminé")) {
         pcon_settings.disable_cons_on_mission_completion = stop_at_end;
         pcon_settings.disable_cons_on_dungeon_completion = stop_at_end;
         pcon_settings.disable_cons_on_vanquish_completion = stop_at_end;
     }
-    SwitchRow("Couper en quittant la zone", &pcon_settings.disable_pcons_on_map_change, "Tout s'arrête quand tu quittes une zone de combat");
-    SwitchRow("Un réglage par personnage", &Pcon::pcons_by_character, "Chaque personnage garde ses propres pcons allumés");
+    switch_row("Couper en quittant la zone", &pcon_settings.disable_pcons_on_map_change, "Tout s'arrête quand tu quittes une zone de combat");
+    switch_row("Un réglage par personnage", &Pcon::pcons_by_character, "Chaque personnage garde ses propres pcons allumés");
     auto hide_effects = Pcon::suppress_drunk_effect && Pcon::suppress_lunar_skills;
-    if (SwitchRow("Cacher l'ivresse et les lunars", &hide_effects, "Pas d'écran flou ni de messages d'ivresse, pas de compétences lunaires")) {
+    if (switch_row("Cacher l'ivresse et les lunars", &hide_effects, "Pas d'écran flou ni de messages d'ivresse, pas de compétences lunaires")) {
         Pcon::suppress_drunk_effect = hide_effects;
         Pcon::suppress_drunk_text = hide_effects;
         Pcon::suppress_drunk_emotes = hide_effects;
@@ -358,5 +360,5 @@ void LitePconsWidget::DrawLiteSettings()
         ImGui::SliderInt(id, value, min, max, format, ImGuiSliderFlags_AlwaysClamp);
     };
     slider_row("Seuil d'alerte", "##alert_threshold", &settings.alert_threshold, 1, 50, "%d restants");
-    slider_row("Icônes par ligne", "##icons_per_row", &settings.icons_per_row, 3, 18, "%d");
+    slider_row("Icônes par ligne", "##columns", &settings.columns, 3, 10, "%d");
 }

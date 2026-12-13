@@ -913,7 +913,7 @@ namespace {
             const auto& style = ImGui::GetStyle();
             if (pcons_editing == &build) {
                 Lite::SectionLabel("PCONS DE CE BUILD");
-                LitePconsWidget::DrawPconGroups(26.f * scale, [](const Pcon* pcon) { return pcons_draft.contains(pcon->ini); }, [](Pcon* pcon) {
+                LitePconsWidget::DrawPconGroups(28.f * scale, false, [](const Pcon* pcon) { return pcons_draft.contains(pcon->ini); }, [](Pcon* pcon) {
                     if (!pcons_draft.erase(pcon->ini)) {
                         pcons_draft.insert(pcon->ini);
                     }

@@ -20,7 +20,7 @@ public:
 
     struct Settings {
         bool collapsed = false;
-        int icons_per_row = 9;
+        int columns = 5;
         int alert_threshold = 5;
     };
 
@@ -31,7 +31,7 @@ public:
     void ShowToast(std::string text);
 
     static IDirect3DTexture9** PconIcon(Pcon* pcon);
-    static void DrawPconGroups(float icon_size, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle);
+    static void DrawPconGroups(float icon_size, bool labels, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle);
 
 private:
     Settings settings;
