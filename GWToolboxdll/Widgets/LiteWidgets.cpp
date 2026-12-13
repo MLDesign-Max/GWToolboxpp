@@ -18,6 +18,7 @@
 #include <GWToolbox.h>
 #include <Widgets/LiteWidgets.h>
 #include <Widgets/LiteHeroes.h>
+#include <Widgets/LitePcons.h>
 #include <Windows/PconsWindow.h>
 #include <Windows/ArmoryWindow.h>
 #include <Windows/BuildsWindow.h>
@@ -802,6 +803,20 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
                 window->ToggleVisible();
             }
         }
+        ImGui::SameLine(0.f, gap);
+        auto& pcons_bar = LitePconsWidget::Instance();
+        if (image_button("##pcons", "pcons.png", pcons_bar.visible, "Barre de pcons\nClic : afficher / masquer · Clic droit : allumer / couper")) {
+            pcons_bar.ToggleVisible();
+        }
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            PconsWindow::Instance().ToggleEnable();
+        }
+        if (PconsWindow::Instance().GetEnabled()) {
+            const auto corner = ImVec2(ImGui::GetItemRectMax().x - 4.f * scale, ImGui::GetItemRectMin().y + 4.f * scale);
+            const auto dot_color = pcons_bar.LowStock() ? IM_COL32(240, 160, 60, 255) : IM_COL32(233, 205, 132, 255);
+            draw_list->AddCircleFilled(corner, 3.5f * scale, IM_COL32(10, 8, 6, 200));
+            draw_list->AddCircleFilled(corner, 2.5f * scale, dot_color);
+        }
         separator();
 
         ImGui::SameLine(0.f, gap);
@@ -961,13 +976,16 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
         const Shortcut* shortcut;
         bool is_open;
         void (*action)();
+        const char* state = nullptr;
     };
+    const auto pcons_on = PconsWindow::Instance().GetEnabled();
     const Entry entries[] = {
         {"Voyager", Image("quickbar", "portal.png"), &shortcuts.travel, TravelWindow::Instance().visible, [] { TravelWindow::Instance().ToggleVisible(); }},
         {"Aujourd'hui", Image("quickbar", "coin.png"), &shortcuts.today, TodayWidget::Instance().visible, [] { TodayWidget::Instance().ToggleVisible(); }},
         {"Coffre", Image("quickbar", "chest.png"), &shortcuts.chest, false, [] { ToggleChest(); }},
         {"Changer de personnage", profession_icon, &shortcuts.character, RerollWindow::Instance().visible, [] { RerollWindow::Instance().ToggleVisible(); }},
         {"Armurerie", Image("quickbar", "armory.png"), &shortcuts.armory, ArmoryWindow::Instance().visible, [] { ArmoryWindow::Instance().ToggleVisible(); }},
+        {"Pcons", Image("quickbar", "pcons.png"), &shortcuts.pcons, LitePconsWidget::Instance().visible, [] { LitePconsWidget::Instance().ToggleVisible(); }, pcons_on ? "allumés" : "coupés"},
         {"Builds", BuildsWindow::ProfessionEliteIcon(), &shortcuts.builds, BuildsWindow::Instance().visible, [] { BuildsWindow::Instance().ToggleVisible(); }},
         {"Réglages", Image("quickbar", "settings.png"), &shortcuts.settings_window, SettingsWindow::Instance().visible, [] { SettingsWindow::Instance().ToggleVisible(); }},
     };
@@ -1004,6 +1022,14 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
             const auto key_max = ImVec2(pos.x + content_width, key_min.y + line + 4.f * scale);
             draw_list->AddRect(key_min, key_max, IM_COL32(168, 128, 63, 200), 3.f * scale, 0, 1.f);
             draw_list->AddText({key_min.x + 6.f * scale, key_min.y + 2.f * scale}, IM_COL32(241, 226, 189, 255), key_label.c_str());
+            if (entry.state) {
+                const auto state_text = ImGui::CalcTextSize(entry.state);
+                const auto state_max = ImVec2(key_min.x - 8.f * scale, key_max.y);
+                const auto state_min = ImVec2(state_max.x - state_text.x - 16.f * scale, key_min.y);
+                const auto state_color = pcons_on ? IM_COL32(233, 205, 132, 255) : IM_COL32(168, 158, 138, 255);
+                draw_list->AddRect(state_min, state_max, state_color, (state_max.y - state_min.y) / 2.f, 0, 1.f);
+                draw_list->AddText({state_min.x + 8.f * scale, state_min.y + 2.f * scale}, state_color, entry.state);
+            }
         }
         if (clicked) {
             entry.action();

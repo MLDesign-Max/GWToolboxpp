@@ -147,6 +147,13 @@ void LitePconsWidget::DrawToast() const
     PopPanelStyle();
 }
 
+bool LitePconsWidget::LowStock() const
+{
+    return std::ranges::any_of(PconsWindow::Instance().pcons, [this](const Pcon* pcon) {
+        return pcon->IsEnabled() && IsBarPcon(pcon) && pcon->quantity < settings.alert_threshold;
+    });
+}
+
 void LitePconsWidget::Draw(IDirect3DDevice9*)
 {
     DrawToast();
@@ -214,7 +221,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         if (GhostSquareButton("##close", ICON_FA_TIMES, square)) {
             visible = false;
         }
-        Tooltip("Fermer la barre (Réglages › Pcons pour la rouvrir)");
+        Tooltip("Fermer la barre (l'icône Pcons de la barre rapide la rouvre)");
 
         auto bottom = origin.y + header_height;
         if (!settings.collapsed) {

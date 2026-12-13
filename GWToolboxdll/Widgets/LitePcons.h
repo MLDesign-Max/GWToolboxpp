@@ -29,6 +29,7 @@ public:
     void SaveSettings(SettingsDoc& doc) override;
     void DrawLiteSettings();
     void ShowToast(std::string text);
+    [[nodiscard]] bool LowStock() const;
 
     static IDirect3DTexture9** PconIcon(Pcon* pcon);
     static void DrawPconGroups(float icon_size, bool labels, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle);
