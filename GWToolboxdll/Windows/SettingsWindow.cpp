@@ -44,7 +44,7 @@ namespace {
         int tab;
         const char* keywords;
     };
-    constexpr const char* lite_tabs[] = {"Raccourcis", "Filtre du chat", "Minicarte", "Widgets", "Pcons", "Avancé"};
+    constexpr const char* lite_tabs[] = {"Raccourcis", "Héros", "Filtre du chat", "Minicarte", "Widgets", "Pcons", "Avancé"};
     constexpr LiteSetting lite_settings[] = {
         {"Ouvrir Voyager", 0, "raccourci touche voyager voyage travel ctrl"},
         {"Afficher / masquer Aujourd'hui", 0, "raccourci touche aujourd'hui zaishen nicholas"},
@@ -54,44 +54,44 @@ namespace {
         {"Ouvrir les Réglages", 0, "raccourci touche reglages parametres"},
         {"Ouvrir les Builds", 0, "raccourci touche builds"},
         {"Allumer / couper les pcons", 0, "raccourci touche pcons consommables"},
-        {"Anneau de bulles autour de la minicarte", 0, "heros drapeaux flag anneau bulles minicarte"},
-        {"Placer les héros", 0, "heros drapeaux flag touches raccourci"},
-        {"Mes formations", 0, "formation heros drapeaux flag eventail ligne derriere"},
+        {"Anneau de bulles autour de la minicarte", 1, "heros drapeaux flag anneau bulles minicarte"},
+        {"Placer les héros", 1, "heros drapeaux flag touches raccourci"},
+        {"Mes formations", 1, "formation heros drapeaux flag eventail ligne derriere"},
         {"Tous les raccourcis de la Toolbox", 0, "hotkeys raccourcis touches"},
-        {"Masquer le butin", 1, "butin objet rare commun drop loot chat"},
-        {"Masquer les messages du jeu", 1, "messages jeu faction points competence faveur inventaire plein chat"},
-        {"Masquer les messages contenant", 1, "mots messages contenant filtre chat"},
-        {"Canaux à filtrer", 1, "canaux local guilde equipe commerce alliance emotes chat"},
-        {"Coller à la boussole du jeu", 2, "minicarte boussole compass"},
-        {"Rotation de la carte", 2, "minicarte rotation"},
-        {"Masquer la boussole du jeu", 2, "minicarte boussole compass"},
-        {"Toutes les quêtes sur la carte", 2, "minicarte quetes"},
-        {"Cercles de portée", 2, "minicarte cercles portee aggro sorts esprits range"},
-        {"Clic à travers la minicarte", 2, "minicarte clic souris"},
-        {"Barre rapide", 3, "widget barre rapide afficher verrouiller"},
-        {"Aujourd'hui", 3, "widget aujourd'hui zaishen nicholas"},
-        {"Dégâts du groupe", 3, "widget degats groupe damage"},
-        {"Suivi de Vanquish", 3, "widget vanquish ennemis"},
-        {"Chrono", 3, "widget chrono timer temps"},
-        {"Rechargement des compétences", 3, "widget recharge competences cooldown skillbar"},
-        {"Minicarte", 3, "widget minicarte afficher"},
-        {"Barre de pcons", 3, "widget pcons barre afficher"},
-        {"Ma barre de pcons", 4, "pcons consommables barre conset bonbons"},
-        {"Compléter depuis le coffre", 4, "pcons coffre refill"},
-        {"Couper un pcon introuvable", 4, "pcons introuvable"},
-        {"Couper en fin de mission", 4, "pcons mission donjon vanquish fin"},
-        {"Couper en quittant la zone", 4, "pcons zone quitter"},
-        {"Un réglage par personnage", 4, "pcons personnage"},
-        {"Cacher l'ivresse et les lunars", 4, "pcons alcool ivresse lunars"},
-        {"Seuil d'alerte", 4, "pcons seuil stock alerte"},
-        {"Icônes par ligne", 4, "pcons icones ligne"},
-        {"Corriger la caméra et la souris", 5, "camera souris mouse"},
-        {"Débloquer les images par seconde", 5, "fps images seconde"},
-        {"Optimiser le jeu", 5, "optimiser performances"},
-        {"Bloquer le clavier anglais", 5, "clavier anglais langue"},
-        {"Notifications Windows", 5, "notifications windows toast"},
-        {"Améliorations du journal de quêtes", 5, "quetes journal"},
-        {"Ouvrir les réglages complets", 5, "complets avance tous"},
+        {"Masquer le butin", 2, "butin objet rare commun drop loot chat"},
+        {"Masquer les messages du jeu", 2, "messages jeu faction points competence faveur inventaire plein chat"},
+        {"Masquer les messages contenant", 2, "mots messages contenant filtre chat"},
+        {"Canaux à filtrer", 2, "canaux local guilde equipe commerce alliance emotes chat"},
+        {"Coller à la boussole du jeu", 3, "minicarte boussole compass"},
+        {"Rotation de la carte", 3, "minicarte rotation"},
+        {"Masquer la boussole du jeu", 3, "minicarte boussole compass"},
+        {"Toutes les quêtes sur la carte", 3, "minicarte quetes"},
+        {"Cercles de portée", 3, "minicarte cercles portee aggro sorts esprits range"},
+        {"Clic à travers la minicarte", 3, "minicarte clic souris"},
+        {"Barre rapide", 4, "widget barre rapide afficher verrouiller"},
+        {"Aujourd'hui", 4, "widget aujourd'hui zaishen nicholas"},
+        {"Dégâts du groupe", 4, "widget degats groupe damage"},
+        {"Suivi de Vanquish", 4, "widget vanquish ennemis"},
+        {"Chrono", 4, "widget chrono timer temps"},
+        {"Rechargement des compétences", 4, "widget recharge competences cooldown skillbar"},
+        {"Minicarte", 4, "widget minicarte afficher"},
+        {"Barre de pcons", 4, "widget pcons barre afficher"},
+        {"Ma barre de pcons", 5, "pcons consommables barre conset bonbons"},
+        {"Compléter depuis le coffre", 5, "pcons coffre refill"},
+        {"Couper un pcon introuvable", 5, "pcons introuvable"},
+        {"Couper en fin de mission", 5, "pcons mission donjon vanquish fin"},
+        {"Couper en quittant la zone", 5, "pcons zone quitter"},
+        {"Un réglage par personnage", 5, "pcons personnage"},
+        {"Cacher l'ivresse et les lunars", 5, "pcons alcool ivresse lunars"},
+        {"Seuil d'alerte", 5, "pcons seuil stock alerte"},
+        {"Icônes par ligne", 5, "pcons icones ligne"},
+        {"Corriger la caméra et la souris", 6, "camera souris mouse"},
+        {"Débloquer les images par seconde", 6, "fps images seconde"},
+        {"Optimiser le jeu", 6, "optimiser performances"},
+        {"Bloquer le clavier anglais", 6, "clavier anglais langue"},
+        {"Notifications Windows", 6, "notifications windows toast"},
+        {"Améliorations du journal de quêtes", 6, "quetes journal"},
+        {"Ouvrir les réglages complets", 6, "complets avance tous"},
     };
 
     bool LiteSettingMatches(const LiteSetting& setting, const std::string& query)
@@ -532,19 +532,21 @@ void SettingsWindow::DrawLite()
         else switch (lite_tab) {
             case 0:
                 QuickBarWidget::Instance().DrawShortcutSettings();
-                LiteHeroes::Instance().DrawSettings();
                 Lite::SectionLabel("AUTRES RACCOURCIS");
                 if (Lite::Chip("Tous les raccourcis de la Toolbox", false)) {
                     HotkeysWindow::Instance().visible = true;
                 }
                 break;
             case 1:
-                ChatFilter::Instance().DrawLiteSettings();
+                LiteHeroes::Instance().DrawSettings();
                 break;
             case 2:
+                ChatFilter::Instance().DrawLiteSettings();
+                break;
+            case 3:
                 Minimap::Instance().DrawLiteSettings();
                 break;
-            case 3: {
+            case 4: {
                 Lite::SectionLabel("AFFICHER ET VERROUILLER");
                 const std::tuple<ToolboxUIElement*, const char*, const char*> widgets[] = {
                     {&QuickBarWidget::Instance(), "Barre rapide", "Coffre, Voyager, Aujourd'hui, Armurerie, personnage, réglages"},
@@ -574,10 +576,10 @@ void SettingsWindow::DrawLite()
                 }
                 break;
             }
-            case 4:
+            case 5:
                 LitePconsWidget::Instance().DrawLiteSettings();
                 break;
-            case 5:
+            case 6:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");
                 ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
                 ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Le jeu bloque à 90 images/s, même si ton écran va plus haut");

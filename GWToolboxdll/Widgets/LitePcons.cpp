@@ -36,13 +36,26 @@ namespace {
         draw_list->AddText(ImGui::GetFont(), font_size, pos, color, text.c_str());
     }
 
+    bool IsBarPcon(const Pcon* pcon)
+    {
+        return std::ranges::any_of(PconGroups(), [pcon](const PconGroup& group) {
+            return std::ranges::find(group.inis, std::string_view(pcon->ini)) != group.inis.end();
+        });
+    }
+
     void DrawPconIcon(ImDrawList* draw_list, Pcon* pcon, const ImVec2& min, const float size, const int alpha)
     {
-        const auto texture = pcon->GetTexture();
+        const auto texture = LitePconsWidget::PconIcon(pcon);
         if (texture && *texture) {
             draw_list->AddImage(*texture, min, {min.x + size, min.y + size}, {0.f, 0.f}, {1.f, 1.f}, IM_COL32(255, 255, 255, alpha));
         }
     }
+}
+
+IDirect3DTexture9** LitePconsWidget::PconIcon(Pcon* pcon)
+{
+    const auto texture = Image("pcons", pcon->ini + ".png");
+    return texture && *texture ? texture : pcon->GetTexture();
 }
 
 void LitePconsWidget::DrawPconGroups(const float icon_size, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle)
@@ -50,15 +63,6 @@ void LitePconsWidget::DrawPconGroups(const float icon_size, const std::function<
     const auto scale = ImGui::FontScale();
     const auto& pcons = PconsWindow::Instance().pcons;
     const auto draw_list = ImGui::GetWindowDrawList();
-    std::vector<Pcon*> others;
-    for (const auto pcon : pcons) {
-        const auto grouped = std::ranges::any_of(PconGroups(), [pcon](const PconGroup& group) {
-            return std::ranges::find(group.inis, std::string_view(pcon->ini)) != group.inis.end();
-        });
-        if (!pcon->chat.empty() && !grouped) {
-            others.push_back(pcon);
-        }
-    }
     const auto draw_row = [&](const char* label, const std::vector<Pcon*>& members) {
         if (members.empty()) {
             return;
@@ -104,7 +108,6 @@ void LitePconsWidget::DrawPconGroups(const float icon_size, const std::function<
         }
         draw_row(group.label, members);
     }
-    draw_row("Autres", others);
 }
 
 void LitePconsWidget::ShowToast(std::string text)
@@ -145,7 +148,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
     auto& window = PconsWindow::Instance();
     std::vector<Pcon*> shown;
     for (const auto pcon : window.pcons) {
-        if (!pcon->chat.empty() && pcon->visible) {
+        if (pcon->visible && IsBarPcon(pcon)) {
             shown.push_back(pcon);
         }
     }
@@ -274,7 +277,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
             DrawPconGroups(26.f * scale, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
             GoldDivider();
             if (Chip("Ouvrir les Réglages ›", false)) {
-                SettingsWindow::Instance().OpenLiteTab(4);
+                SettingsWindow::Instance().OpenLiteTab(5);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();
@@ -314,7 +317,7 @@ void LitePconsWidget::DrawLiteSettings()
 {
     const auto scale = ImGui::FontScale();
     auto& window = PconsWindow::Instance();
-    SwitchRow("Afficher la barre de pcons", &visible, "Le point doré allume ou coupe tout, un clic sur une icône la maintient ou l'arrête");
+    SwitchRow("Afficher la barre de pcons", &visible, "Le point doré allume ou coupe tous les pcons");
 
     SectionLabel("MA BARRE DE PCONS");
     ImGui::PushTextWrapPos(0.f);

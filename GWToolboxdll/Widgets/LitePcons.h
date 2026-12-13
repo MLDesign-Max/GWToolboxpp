@@ -30,6 +30,7 @@ public:
     void DrawLiteSettings();
     void ShowToast(std::string text);
 
+    static IDirect3DTexture9** PconIcon(Pcon* pcon);
     static void DrawPconGroups(float icon_size, const std::function<bool(const Pcon*)>& is_on, const std::function<void(Pcon*)>& toggle);
 
 private:

@@ -1,5 +1,7 @@
 #include "stdafx.h"
 
+#include <GWCA/Context/GameContext.h>
+#include <GWCA/Context/PartyContext.h>
 #include <GWCA/Context/WorldContext.h>
 #include <GWCA/GameEntities/Agent.h>
 #include <GWCA/GameEntities/Hero.h>
@@ -57,7 +59,8 @@ namespace {
     std::vector<GW::AgentID> PlayerHeroes()
     {
         std::vector<GW::AgentID> heroes;
-        Minimap::GetPlayerHeroes(GW::PartyMgr::GetPartyInfo(), heroes);
+        const auto game = GW::GetGameContext();
+        Minimap::GetPlayerHeroes(game && game->party ? game->party->player_party : nullptr, heroes);
         return heroes;
     }
 
@@ -252,7 +255,7 @@ void LiteHeroes::DrawFormationMenu()
         }
         Lite::GoldDivider();
         if (Lite::Chip("Modifier dans les Réglages ›", false)) {
-            SettingsWindow::Instance().OpenLiteTab(0);
+            SettingsWindow::Instance().OpenLiteTab(1);
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -410,8 +413,9 @@ void LiteHeroes::DrawSettings()
 {
     EnsureDefaults();
     const auto scale = ImGui::FontScale();
-    Lite::SectionLabel("PLACER LES HÉROS");
+    Lite::SectionLabel("ANNEAU AUTOUR DE LA MINICARTE");
     Lite::SwitchRow("Anneau de bulles autour de la minicarte", &settings.show_ring, "Seulement en zone de combat, une bulle par héros présent");
+    Lite::SectionLabel("UNE TOUCHE PAR HÉROS");
     const auto gap = 16.f * scale;
     const auto column = (ImGui::GetContentRegionAvail().x - gap) / 2.f;
     const auto left = ImGui::GetCursorScreenPos().x;
@@ -502,7 +506,7 @@ void LiteHeroes::DrawSettings()
         renaming_formation = -1;
         applied_formation = -1;
     }
-    ImGui::Dummy({0.f, 2.f * scale});
+    ImGui::EndGroup();
     if (Lite::Chip(ICON_FA_PLUS "  Nouvelle", false)) {
         Lite::CancelShortcutCapture();
         auto formation = settings.formations[selected_formation];
@@ -522,6 +526,5 @@ void LiteHeroes::DrawSettings()
     }
     ImGui::EndDisabled();
     Lite::Tooltip(can_copy ? "Reprend les drapeaux posés en jeu dans la formation choisie" : "Pose tes drapeaux en zone de combat, puis copie-les ici");
-    ImGui::EndGroup();
     Lite::SwitchRow("Orienter vers la cible", &settings.face_target, "Sinon, la formation suit la direction où tu regardes");
 }

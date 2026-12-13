@@ -944,7 +944,7 @@ namespace {
                 any = true;
                 ImGui::SameLine(0.f, 4.f * scale);
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - icon) / 2.f);
-                Lite::DrawImage(pcon->GetTexture(), icon);
+                Lite::DrawImage(LitePconsWidget::PconIcon(pcon), icon);
                 Lite::Tooltip(pcon->chat.empty() ? pcon->ini.c_str() : pcon->chat.c_str());
             }
             if (!any) {
