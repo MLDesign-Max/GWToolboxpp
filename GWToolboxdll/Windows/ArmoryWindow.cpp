@@ -1383,7 +1383,9 @@ namespace GWArmory {
         const auto popup_open = ImGui::BeginPopup("pieces");
         ImGui::PopStyleColor(2);
         if (popup_open) {
-            const auto& all_pieces = combo_list_states[slot].pieces;
+            const auto has_verified_name = [](const Armor* piece) { return !piece->label || !std::string_view(piece->label).starts_with("0x"); };
+            std::vector<Armor*> all_pieces;
+            std::ranges::copy_if(combo_list_states[slot].pieces, std::back_inserter(all_pieces), has_verified_name);
             const auto query = TextUtils::ToLower(lite_piece_search);
             const auto header_pos = ImGui::GetCursorScreenPos();
             const auto header_width = ImGui::GetContentRegionAvail().x;
