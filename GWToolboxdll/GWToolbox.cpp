@@ -491,11 +491,11 @@ namespace {
 
         if (Message == WM_CLOSE) {
             GWToolbox::ForceTerminate(false);
-            return CallWindowProc(OldWndProc, hWnd, Message, wParam, lParam);
+            return CallWindowProcW(OldWndProc, hWnd, Message, wParam, lParam);
         }
 
         if (!(can_render_toolbox && GWToolbox::IsInitialized())) {
-            return CallWindowProc(OldWndProc, hWnd, Message, wParam, lParam);
+            return CallWindowProcW(OldWndProc, hWnd, Message, wParam, lParam);
         }
 
         auto& io = ImGui::GetIO();
@@ -632,7 +632,7 @@ namespace {
                 break;
         }
 
-        return CallWindowProc(OldWndProc, hWnd, Message, wParam, lParam);
+        return CallWindowProcW(OldWndProc, hWnd, Message, wParam, lParam);
     }
 
     LRESULT CALLBACK SafeWndProc(const HWND hWnd, const UINT Message, const WPARAM wParam, const LPARAM lParam) noexcept
@@ -640,7 +640,7 @@ namespace {
         __try {
             return WndProc(hWnd, Message, wParam, lParam);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
-            return CallWindowProc(OldWndProc, hWnd, Message, wParam, lParam);
+            return CallWindowProcW(OldWndProc, hWnd, Message, wParam, lParam);
         }
     }
 
@@ -694,7 +694,7 @@ namespace {
         // NB: Don't unregister the raw input - Guild Wars needs it
         // DEBUG_ASSERT(RegisterRawInputs(false));
 
-        SetWindowLongPtr(gw_window_handle, GWL_WNDPROC, reinterpret_cast<LONG>(OldWndProc));
+        SetWindowLongPtrW(gw_window_handle, GWL_WNDPROC, reinterpret_cast<LONG>(OldWndProc));
         event_handler_attached = false;
         return true;
     }
