@@ -241,29 +241,40 @@ static InjectScanResult RunScan()
 
 static bool ElevatedGuildWarsRunning()
 {
-    for (auto window = FindWindowExW(nullptr, nullptr, L"ArenaNet_Dialog_Class", nullptr); window; window = FindWindowExW(nullptr, window, L"ArenaNet_Dialog_Class", nullptr)) {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(window, &pid);
-        const auto handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, pid);
-        if (!handle) {
-            if (GetLastError() == ERROR_ACCESS_DENIED) {
-                return true;
-            }
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    PROCESSENTRY32W entry{.dwSize = sizeof(PROCESSENTRY32W)};
+    auto elevated = false;
+    for (auto more = Process32FirstW(snapshot, &entry); more && !elevated; more = Process32NextW(snapshot, &entry)) {
+        if (_wcsicmp(entry.szExeFile, L"Gw.exe") != 0) {
             continue;
         }
-        CloseHandle(handle);
+        const auto handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, entry.th32ProcessID);
+        if (handle) {
+            CloseHandle(handle);
+        }
+        else {
+            elevated = GetLastError() == ERROR_ACCESS_DENIED;
+        }
     }
-    return false;
+    CloseHandle(snapshot);
+    return elevated;
+}
+
+static void RestartElevatedIfGuildWarsIs(const InjectScanResult& scan)
+{
+    if (!scan.m_Found && !IsRunningAsAdmin() && ElevatedGuildWarsRunning()) {
+        fprintf(stderr, "Guild Wars runs as administrator, restarting elevated\n");
+        RestartWithSameArgs(true);
+    }
 }
 
 InjectReply InjectWindow::AskInjectProcess(InjectSelection* selection)
 {
     InjectScanResult scan = RunScan();
-
-    if (!scan.m_Found && !IsRunningAsAdmin() && ElevatedGuildWarsRunning()) {
-        fprintf(stderr, "Guild Wars runs as administrator, restarting elevated\n");
-        RestartWithSameArgs(true);
-    }
+    RestartElevatedIfGuildWarsIs(scan);
 
     if (settings.quiet) {
         if (scan.m_Found && scan.m_Processes.size() == 1) {
@@ -522,6 +533,7 @@ void InjectWindow::BuildControls(HWND hWnd)
 void InjectWindow::Rescan()
 {
     m_ScanResult = RunScan();
+    RestartElevatedIfGuildWarsIs(m_ScanResult);
     BuildControls(m_hWnd);
 }
 

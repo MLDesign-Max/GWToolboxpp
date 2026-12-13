@@ -36,6 +36,7 @@
 #include <Shlobj.h>
 #include <shlwapi.h>
 #include <psapi.h>
+#include <TlHelp32.h>
 
 #include <assert.h>
 #include <cstdint>
