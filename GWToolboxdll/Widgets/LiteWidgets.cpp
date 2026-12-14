@@ -22,6 +22,7 @@
 #include <Windows/PconsWindow.h>
 #include <Windows/ArmoryWindow.h>
 #include <Windows/BuildsWindow.h>
+#include <Windows/CompletionWindow.h>
 #include <Windows/DailyQuestsWindow.h>
 #include <Windows/MainWindow.h>
 #include <Windows/RerollWindow.h>
@@ -817,6 +818,10 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
             draw_list->AddCircleFilled(corner, 3.5f * scale, IM_COL32(10, 8, 6, 200));
             draw_list->AddCircleFilled(corner, 2.5f * scale, dot_color);
         }
+        ImGui::SameLine(0.f, gap);
+        if (image_button("##completion", "completion.png", CompletionWindow::Instance().visible, "Complétion")) {
+            CompletionWindow::Instance().ToggleVisible();
+        }
         separator();
 
         ImGui::SameLine(0.f, gap);
@@ -911,6 +916,9 @@ bool QuickBarWidget::WndProc(const UINT Message, const WPARAM wParam, LPARAM)
     else if (matches(shortcuts.pcons)) {
         PconsWindow::Instance().ToggleEnable();
     }
+    else if (matches(shortcuts.completion)) {
+        CompletionWindow::Instance().ToggleVisible();
+    }
     else {
         return LiteHeroes::Instance().OnShortcut(pressed);
     }
@@ -928,6 +936,7 @@ std::vector<ShortcutEntry> QuickBarWidget::ShortcutEntries()
         {"Ouvrir les Builds", &shortcuts.builds},
         {"Ouvrir les Réglages", &shortcuts.settings_window},
         {"Allumer / couper les pcons", &shortcuts.pcons},
+        {"Ouvrir Complétion", &shortcuts.completion},
     };
 }
 
@@ -986,6 +995,7 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
         {"Changer de personnage", profession_icon, &shortcuts.character, RerollWindow::Instance().visible, [] { RerollWindow::Instance().ToggleVisible(); }},
         {"Armurerie", Image("quickbar", "armory.png"), &shortcuts.armory, ArmoryWindow::Instance().visible, [] { ArmoryWindow::Instance().ToggleVisible(); }},
         {"Pcons", Image("quickbar", "pcons.png"), &shortcuts.pcons, LitePconsWidget::Instance().visible, [] { LitePconsWidget::Instance().ToggleVisible(); }, pcons_on ? "allumés" : "coupés"},
+        {"Complétion", Image("quickbar", "completion.png"), &shortcuts.completion, CompletionWindow::Instance().visible, [] { CompletionWindow::Instance().ToggleVisible(); }},
         {"Builds", BuildsWindow::ProfessionEliteIcon(), &shortcuts.builds, BuildsWindow::Instance().visible, [] { BuildsWindow::Instance().ToggleVisible(); }},
         {"Réglages", Image("quickbar", "settings.png"), &shortcuts.settings_window, SettingsWindow::Instance().visible, [] { SettingsWindow::Instance().ToggleVisible(); }},
     };
@@ -1096,7 +1106,7 @@ void QuickBarWidget::DrawShortcutSettings()
 {
     SectionLabel("GÉNÉRAL");
     for (const auto& entry : ShortcutEntries()) {
-        ShortcutRow(entry.label.c_str(), entry.shortcut, 0.f, entry.shortcut == &shortcuts.pcons ? "nouveau" : nullptr);
+        ShortcutRow(entry.label.c_str(), entry.shortcut, 0.f, entry.shortcut == &shortcuts.completion ? "nouveau" : nullptr);
     }
 }
 

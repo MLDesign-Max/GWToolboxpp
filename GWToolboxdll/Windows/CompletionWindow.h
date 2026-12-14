@@ -21,7 +21,6 @@ namespace Missions {
         GW::Constants::QuestID zm_quest;
 
         uint8_t mission_state = 0;
-        // Array of placeholder pointers; the actual IDirect3DTexture9* is loaded from dx9
         IDirect3DTexture9** icons[4] = { nullptr };
         bool icons_loaded = false;
         ImVec2 icon_uv_offset[2] = { { .0f,.0f },{0.f,0.f} };
@@ -35,6 +34,11 @@ namespace Missions {
         Mission(GW::Constants::MapID, GW::Constants::QuestID = static_cast<GW::Constants::QuestID>(0));
         static ImVec2 icon_size;
         [[nodiscard]] GW::Constants::MapID GetOutpost() const;
+        [[nodiscard]] GW::Constants::MapID Area() const { return outpost; }
+        [[nodiscard]] uint8_t State() const { return mission_state; }
+        [[nodiscard]] ImVec2 IconUv0() const { return icon_uv_offset[0]; }
+        [[nodiscard]] ImVec2 IconUv1() const { return icon_uv_offset[1]; }
+        [[nodiscard]] IDirect3DTexture9** Icon() const { return icons[0]; }
 
         bool is_completed = false;
         bool bonus = false;
@@ -67,6 +71,7 @@ namespace Missions {
         GW::Constants::ProfessionByte profession = (GW::Constants::ProfessionByte)0;
         bool is_account_unlocked = false;
         PvESkill(GW::Constants::SkillID _skill_id);
+        [[nodiscard]] GW::Constants::SkillID SkillId() const { return skill_id; }
         bool IsDaily() override { return false; }
         bool HasQuest() override { return false; }
 
@@ -267,6 +272,8 @@ public:
         bool hide_completed_missions = false;
         bool hide_collected_hats = false;
         bool only_show_account_chars = true;
+        bool lite_hide_done = true;
+        bool lite_wiki_no_ask = false;
     };
 
     // Per-character payload of character_completion.json (utf8 strings; live data is CharacterCompletion)
@@ -296,6 +303,7 @@ public:
     static void Initialize_Dungeons();
     void Terminate() override;
     void Draw(IDirect3DDevice9* pDevice) override;
+    void DrawLegacy(IDirect3DDevice9* device);
     void Update(float) override;
     static void DrawHallOfMonuments(IDirect3DDevice9* device);
 

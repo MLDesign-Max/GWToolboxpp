@@ -82,6 +82,7 @@ public:
         Shortcut builds = {'K', true, false, false};
         Shortcut settings_window = {};
         Shortcut pcons = {'P', false, false, true};
+        Shortcut completion = {};
     };
 
     void Draw(IDirect3DDevice9* pDevice) override;

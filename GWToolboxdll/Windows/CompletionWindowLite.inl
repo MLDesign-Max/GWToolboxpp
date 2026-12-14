@@ -1,0 +1,1263 @@
+#include <Widgets/LiteWidgets.h>
+
+namespace {
+    enum class LiteSection { Missions, Vanquish, Outposts, Elites, Heroes };
+
+    struct LiteTally {
+        size_t done = 0;
+        size_t total = 0;
+        void Add(const LiteTally& other)
+        {
+            done += other.done;
+            total += other.total;
+        }
+    };
+
+    struct LiteTab {
+        Campaign campaign;
+        const char* label;
+        const char* art;
+        ImU32 color;
+    };
+
+    constexpr LiteTab lite_tabs[] = {
+        {Campaign::Prophecies, "Prophéties", "prophecies_tab.jpg", IM_COL32(37, 43, 75, 255)},
+        {Campaign::Factions, "Factions", "factions_tab.jpg", IM_COL32(74, 42, 26, 255)},
+        {Campaign::Nightfall, "Nightfall", "nightfall_tab.jpg", IM_COL32(26, 39, 70, 255)},
+        {Campaign::EyeOfTheNorth, "EotN", "eotn_tab.jpg", IM_COL32(116, 40, 26, 255)},
+    };
+
+    constexpr const char* lite_profession_names[] = {"Toutes", "Guerrier", "Rôdeur", "Moine", "Nécromant", "Envoûteur", "Élémentaliste", "Assassin", "Ritualiste", "Parangon", "Derviche"};
+    constexpr ImU32 lite_gold = IM_COL32(233, 205, 132, 255);
+    constexpr ImU32 lite_text = IM_COL32(232, 220, 194, 255);
+    constexpr ImU32 lite_muted = IM_COL32(203, 191, 166, 255);
+    constexpr ImU32 lite_dim = IM_COL32(163, 157, 146, 255);
+    constexpr uint32_t hard_mode_texture = 0x45563;
+
+    LiteSection lite_section = LiteSection::Missions;
+    std::map<LiteSection, Campaign> lite_campaign = {
+        {LiteSection::Missions, Campaign::Prophecies},
+        {LiteSection::Vanquish, Campaign::Prophecies},
+        {LiteSection::Outposts, Campaign::Prophecies},
+        {LiteSection::Heroes, Campaign::Nightfall},
+    };
+    bool lite_dungeons = false;
+    int lite_profession = -1;
+    std::function<void()> lite_wiki_action;
+    bool lite_wiki_requested = false;
+    ImVec2 lite_wiki_anchor;
+
+    bool LiteDone(LiteSection section, Mission* m)
+    {
+        return section == LiteSection::Missions ? m->is_completed && m->bonus : m->is_completed;
+    }
+
+    template <typename T>
+    LiteTally LiteCount(LiteSection section, const std::vector<T*>& list)
+    {
+        LiteTally tally;
+        for (const auto m : list) {
+            tally.total++;
+            if (LiteDone(section, m)) tally.done++;
+        }
+        return tally;
+    }
+
+    template <typename T>
+    LiteTally LiteCountIn(LiteSection section, const std::map<Campaign, std::vector<T*>>& by_campaign, Campaign campaign)
+    {
+        const auto found = by_campaign.find(campaign);
+        return found == by_campaign.end() ? LiteTally{} : LiteCount(section, found->second);
+    }
+
+    std::vector<Mission*> LiteList(LiteSection section, Campaign campaign)
+    {
+        std::vector<Mission*> out;
+        const auto append = [&out](const auto& by_campaign, Campaign key) {
+            if (const auto found = by_campaign.find(key); found != by_campaign.end()) {
+                out.insert(out.end(), found->second.begin(), found->second.end());
+            }
+        };
+        switch (section) {
+            case LiteSection::Missions:
+                append(missions, campaign == Campaign::EyeOfTheNorth && lite_dungeons ? Campaign::BonusMissionPack : campaign);
+                break;
+            case LiteSection::Vanquish:
+                append(vanquishes, campaign);
+                break;
+            case LiteSection::Outposts:
+                append(outposts, campaign);
+                break;
+            case LiteSection::Heroes:
+                append(heros, campaign);
+                break;
+            case LiteSection::Elites:
+                break;
+        }
+        return out;
+    }
+
+    LiteTally LiteTabTally(LiteSection section, Campaign campaign)
+    {
+        switch (section) {
+            case LiteSection::Missions: {
+                auto tally = LiteCountIn(section, missions, campaign);
+                if (campaign == Campaign::EyeOfTheNorth) tally.Add(LiteCountIn(section, missions, Campaign::BonusMissionPack));
+                return tally;
+            }
+            case LiteSection::Vanquish:
+                return LiteCountIn(section, vanquishes, campaign);
+            case LiteSection::Outposts:
+                return LiteCountIn(section, outposts, campaign);
+            case LiteSection::Heroes:
+                return LiteCountIn(section, heros, campaign);
+            case LiteSection::Elites:
+                return LiteCountIn(section, elite_skills, campaign);
+        }
+        return {};
+    }
+
+    std::vector<Campaign> LiteCampaigns(LiteSection section)
+    {
+        switch (section) {
+            case LiteSection::Vanquish:
+                return {Campaign::Prophecies, Campaign::Factions, Campaign::Nightfall};
+            case LiteSection::Heroes: {
+                std::vector<Campaign> out;
+                for (const auto c : {Campaign::Nightfall, Campaign::EyeOfTheNorth, Campaign::Factions, Campaign::Prophecies, Campaign::Core}) {
+                    if (heros.contains(c) && !heros.at(c).empty()) out.push_back(c);
+                }
+                return out;
+            }
+            default:
+                return {Campaign::Prophecies, Campaign::Factions, Campaign::Nightfall, Campaign::EyeOfTheNorth};
+        }
+    }
+
+    LiteTally LiteSectionTally(LiteSection section)
+    {
+        LiteTally tally;
+        if (section == LiteSection::Elites) {
+            for (const auto& [campaign, list] : elite_skills) tally.Add(LiteCount(section, list));
+            return tally;
+        }
+        for (const auto c : LiteCampaigns(section)) tally.Add(LiteTabTally(section, c));
+        return tally;
+    }
+
+    const LiteTab* LiteTabFor(Campaign campaign)
+    {
+        for (const auto& tab : lite_tabs) {
+            if (tab.campaign == campaign) return &tab;
+        }
+        return nullptr;
+    }
+
+    const char* LiteCampaignLabel(Campaign campaign)
+    {
+        if (const auto tab = LiteTabFor(campaign)) return tab->label;
+        return campaign == Campaign::Core ? "Commun" : CampaignName(campaign);
+    }
+
+    CharacterCompletion* LiteChosen()
+    {
+        const auto found = character_completion.find(chosen_player_name);
+        return found == character_completion.end() ? nullptr : found->second;
+    }
+
+    bool LiteHasData(const CharacterCompletion* c)
+    {
+        return c && !(c->mission.empty() && c->maps_unlocked.empty() && c->skills.empty() && c->heroes.empty());
+    }
+
+    void LiteChoose(const std::wstring& name)
+    {
+        chosen_player_name = name;
+        chosen_player_name_s = TextUtils::WStringToString(name);
+        CompletionWindow::Instance().CheckProgress();
+    }
+
+    void LiteGauge(ImDrawList* draw_list, const ImVec2& min, const ImVec2& max, float fraction, bool bright)
+    {
+        draw_list->AddRectFilled(min, max, IM_COL32(0, 0, 0, 165), 2.f);
+        const auto vertical = max.y - min.y > max.x - min.x;
+        const auto fill_min = vertical ? ImVec2(min.x, max.y - (max.y - min.y) * fraction) : min;
+        const auto fill_max = vertical ? max : ImVec2(min.x + (max.x - min.x) * fraction, max.y);
+        if (fraction > 0.f) draw_list->AddRectFilled(fill_min, fill_max, bright ? lite_gold : IM_COL32(233, 205, 132, 150), 2.f);
+    }
+
+    float LiteFraction(const LiteTally& t)
+    {
+        return t.total ? static_cast<float>(t.done) / static_cast<float>(t.total) : 0.f;
+    }
+
+    void LiteCover(ImDrawList* draw_list, IDirect3DTexture9* texture, const ImVec2& min, const ImVec2& max, ImU32 tint, float rounding)
+    {
+        D3DSURFACE_DESC desc{};
+        if (!texture || FAILED(texture->GetLevelDesc(0, &desc)) || !desc.Height || max.x <= min.x || max.y <= min.y) return;
+        const auto target_ratio = (max.x - min.x) / (max.y - min.y);
+        const auto texture_ratio = static_cast<float>(desc.Width) / static_cast<float>(desc.Height);
+        ImVec2 uv0 = {0.f, 0.f};
+        ImVec2 uv1 = {1.f, 1.f};
+        if (texture_ratio > target_ratio) {
+            uv0.x = (1.f - target_ratio / texture_ratio) / 2.f;
+            uv1.x = 1.f - uv0.x;
+        }
+        else {
+            uv0.y = (1.f - texture_ratio / target_ratio) / 2.f;
+            uv1.y = 1.f - uv0.y;
+        }
+        draw_list->AddImageRounded(texture, min, max, uv0, uv1, tint, rounding);
+    }
+
+    void LiteArt(ImDrawList* draw_list, IDirect3DTexture9** texture, const ImVec2& min, const ImVec2& max, ImU32 background, bool lit)
+    {
+        const auto scale = ImGui::FontScale();
+        draw_list->AddRectFilled(min, max, background, 5.f * scale);
+        if (texture && *texture) {
+            const auto height = max.y - min.y;
+            const auto art_min = ImVec2(std::max(min.x, max.x - height * 2.f), min.y);
+            LiteCover(draw_list, *texture, art_min, max, lit ? IM_COL32_WHITE : IM_COL32(150, 140, 130, 255), 5.f * scale);
+            Lite::GradientRect(draw_list, art_min, {art_min.x + (max.x - art_min.x) * 0.45f, max.y}, {{0.f, 255}, {1.f, 0}}, background, true);
+        }
+        Lite::GradientRect(draw_list, min, {min.x + (max.x - min.x) * 0.6f, max.y}, {{0.f, 235}, {1.f, 0}}, IM_COL32(12, 9, 6, 0), true);
+    }
+
+    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size)
+    {
+        IDirect3DTexture9* icons_out[4] = {nullptr};
+        const auto count = m->GetLoadedIcons(icons_out);
+        for (size_t i = 0; i < count; i++) {
+            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), m->IconUv1());
+        }
+    }
+
+    void LiteAskWiki(std::function<void()> action)
+    {
+        if (settings.lite_wiki_no_ask) {
+            action();
+            return;
+        }
+        lite_wiki_action = std::move(action);
+        lite_wiki_requested = true;
+        lite_wiki_anchor = ImGui::GetMousePos();
+    }
+
+    void LiteCharactersTooltip(const std::vector<CharacterCompletion*>& missing, const char* title)
+    {
+        std::vector<CharacterCompletion*> others;
+        for (const auto c : missing) {
+            if (c && c->name_str != chosen_player_name_s) others.push_back(c);
+        }
+        if (others.empty()) return;
+        ImGui::Separator();
+        ImGui::TextColored(Lite::muted, "%s", title);
+        const auto line = ImGui::GetTextLineHeight();
+        for (const auto c : others) {
+            if (const auto icon = Resources::GetProfessionIcon(c->profession); icon && *icon) {
+                ImGui::Image(*icon, {line, line});
+                ImGui::SameLine();
+            }
+            ImGui::TextUnformatted(c->name_str.c_str());
+        }
+    }
+
+    std::string LiteMissionSub(Mission* m)
+    {
+        const auto state = m->State();
+        if (m->is_completed && m->bonus) return "Terminée";
+        if (!m->is_completed && !(state & ToolboxUtils::MissionState::Primary)) return "Jamais faite";
+        const auto info = GW::Map::GetMapInfo(m->Area());
+        const auto three_rewards = info && (info->campaign == Campaign::Factions || info->campaign == Campaign::Nightfall);
+        if (!three_rewards) return "Faite · il manque le bonus";
+        const auto expert = (state & ToolboxUtils::MissionState::Expert) != 0;
+        const auto master = (state & ToolboxUtils::MissionState::Master) != 0;
+        if (!expert && !master) return "Faite · il manque Expert et Maître";
+        return expert ? "Faite · il manque Maître" : "Faite · il manque Expert";
+    }
+
+    std::string LiteSub(LiteSection section, Mission* m)
+    {
+        switch (section) {
+            case LiteSection::Missions:
+                return LiteMissionSub(m);
+            case LiteSection::Vanquish:
+                return m->is_completed ? "Vaincue" : "Pas encore vaincue";
+            case LiteSection::Outposts:
+                return m->is_completed ? "Débloqué" : "Pas encore débloqué";
+            default:
+                return {};
+        }
+    }
+
+    void LiteRowTooltip(LiteSection section, Mission* m)
+    {
+        ImGui::BeginTooltip();
+        ImGui::TextColored(Lite::gold, "%s", m->Name());
+        ImGui::SameLine();
+        ImGui::TextUnformatted(section == LiteSection::Outposts && !m->is_completed ? "· on t'envoie à l'avant-poste débloqué le plus proche" : "· clic : voyager");
+        switch (section) {
+            case LiteSection::Missions:
+                LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutAreaComplete(m->Area(), hard_mode ? CompletionCheck::HardMode : CompletionCheck::NormalMode), "Encore à faire pour");
+                break;
+            case LiteSection::Vanquish:
+                LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutAreaComplete(m->Area(), CompletionCheck::HardMode), "Encore à vaincre pour");
+                break;
+            case LiteSection::Outposts:
+                LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutAreaUnlocked(m->Area()), "Encore à débloquer pour");
+                break;
+            default:
+                break;
+        }
+        ImGui::EndTooltip();
+    }
+
+    void LiteZaishenPill(ImDrawList* draw_list, const ImVec2& right_center)
+    {
+        const auto scale = ImGui::FontScale();
+        constexpr auto label = "Zaishen du jour";
+        const auto text = ImGui::CalcTextSize(label);
+        const auto pad = ImVec2(9.f * scale, 4.f * scale);
+        const auto star = ImGui::CalcTextSize(ICON_FA_STAR);
+        const auto width = star.x * 0.8f + 4.f * scale + text.x + pad.x * 2.f;
+        const auto min = ImVec2(right_center.x - width, right_center.y - text.y / 2.f - pad.y);
+        const auto max = ImVec2(right_center.x, right_center.y + text.y / 2.f + pad.y);
+        draw_list->AddRectFilled(min, max, IM_COL32(233, 205, 132, 20), (max.y - min.y) / 2.f);
+        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.8f, {min.x + pad.x, min.y + pad.y + 1.f}, lite_gold, ICON_FA_STAR);
+        draw_list->AddText({min.x + pad.x + star.x * 0.8f + 4.f * scale, min.y + pad.y}, IM_COL32(217, 196, 142, 255), label);
+    }
+
+    void LiteTravelButton(ImDrawList* draw_list, const ImVec2& right_center)
+    {
+        const auto scale = ImGui::FontScale();
+        constexpr auto label = ICON_FA_ARROW_RIGHT "  Voyager";
+        const auto text = ImGui::CalcTextSize(label);
+        const auto min = ImVec2(right_center.x - text.x - 18.f * scale, right_center.y - 11.f * scale);
+        const auto max = ImVec2(right_center.x, right_center.y + 11.f * scale);
+        draw_list->AddRectFilledMultiColor(min, max, IM_COL32(90, 74, 51, 255), IM_COL32(90, 74, 51, 255), IM_COL32(44, 35, 24, 255), IM_COL32(44, 35, 24, 255));
+        draw_list->AddRect(min, max, IM_COL32(168, 128, 63, 200), 3.f * scale);
+        Lite::ShadowText(draw_list, {min.x + 9.f * scale, right_center.y - text.y / 2.f}, lite_text, label);
+    }
+
+    void LiteListRow(LiteSection section, Mission* m)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto height = 44.f * scale;
+        const auto pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(m);
+        const auto clicked = ImGui::InvisibleButton("##row", {width, height});
+        const auto hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        if (hovered) {
+            Lite::GradientRect(draw_list, pos, {pos.x + width, pos.y + height}, {{0.f, 60}, {1.f, 12}}, IM_COL32(184, 135, 62, 0), true);
+        }
+        const auto thumb_min = ImVec2(pos.x + 14.f * scale, pos.y + 5.f * scale);
+        const auto thumb_max = ImVec2(thumb_min.x + 58.f * scale, thumb_min.y + 34.f * scale);
+        draw_list->AddRectFilled(thumb_min, thumb_max, IM_COL32(20, 16, 12, 255), 4.f * scale);
+        if (const auto place = TravelWindow::PlaceImage(m->Area()); place && *place) {
+            LiteCover(draw_list, *place, thumb_min, thumb_max, m->is_completed || section != LiteSection::Outposts ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 255), 4.f * scale);
+        }
+        draw_list->AddRect(thumb_min, thumb_max, IM_COL32(168, 128, 63, 128), 4.f * scale);
+        const auto text_x = thumb_max.x + 10.f * scale;
+        const auto line = ImGui::GetTextLineHeight();
+        const auto top = pos.y + (height - line * 2.f) / 2.f;
+        Lite::ShadowText(draw_list, {text_x, top}, lite_text, m->Name());
+        const auto sub = LiteSub(section, m);
+        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {text_x, top + line + 1.f}, lite_dim, sub.c_str());
+
+        const auto right = ImVec2(pos.x + width - 14.f * scale, pos.y + height / 2.f);
+        if (hovered) {
+            LiteTravelButton(draw_list, right);
+            LiteRowTooltip(section, m);
+        }
+        else {
+            const auto icon_size = 34.f * scale;
+            if (section == LiteSection::Outposts && !m->is_completed) {
+                const auto lock = ImGui::CalcTextSize(ICON_FA_LOCK);
+                draw_list->AddText({right.x - lock.x - 8.f * scale, right.y - lock.y / 2.f}, IM_COL32(203, 191, 166, 200), ICON_FA_LOCK);
+            }
+            else {
+                LiteIcons(draw_list, m, {right.x - icon_size, right.y - icon_size / 2.f}, icon_size);
+            }
+            if (m->IsDaily()) {
+                LiteZaishenPill(draw_list, {right.x - icon_size - 12.f * scale, right.y});
+            }
+        }
+        if (clicked) {
+            m->OnClick();
+        }
+    }
+
+    bool LiteSwitch(const char* label, bool* value)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto text = ImGui::CalcTextSize(label);
+        const auto sw = Lite::SwitchSize();
+        const auto width = text.x + 10.f * scale + sw.x;
+        const auto height = std::max(text.y, sw.y);
+        const auto pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(label);
+        const auto clicked = ImGui::InvisibleButton("##switch", {width, height});
+        ImGui::PopID();
+        if (clicked) *value = !*value;
+        const auto draw_list = ImGui::GetWindowDrawList();
+        Lite::ShadowText(draw_list, {pos.x, pos.y + (height - text.y) / 2.f}, lite_text, label);
+        Lite::DrawSwitch(draw_list, {pos.x + text.x + 10.f * scale, pos.y + (height - sw.y) / 2.f}, *value);
+        return clicked;
+    }
+
+    void LiteToolbar(const std::string& left_text, bool show_switch)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto start = ImGui::GetCursorPos();
+        ImGui::SetCursorPosX(start.x + 14.f * scale);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(left_text.c_str());
+        if (show_switch) {
+            const auto label = "Masquer ce qui est fait";
+            const auto switch_width = ImGui::CalcTextSize(label).x + 10.f * scale + Lite::SwitchSize().x;
+            ImGui::SameLine(start.x + width - switch_width - 14.f * scale);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) / 2.f);
+            LiteSwitch(label, &settings.lite_hide_done);
+        }
+    }
+
+    void LiteCampaignTabs(LiteSection section)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto campaigns = LiteCampaigns(section);
+        if (campaigns.empty()) return;
+        auto& active = lite_campaign[section];
+        if (std::ranges::find(campaigns, active) == campaigns.end()) active = campaigns.front();
+        const auto width = ImGui::GetContentRegionAvail().x - 28.f * scale;
+        const auto gap = 6.f * scale;
+        const auto tab_count = static_cast<float>(campaigns.size());
+        const auto tab_width = (width - gap * (tab_count - 1.f)) / tab_count;
+        const auto height = 56.f * scale;
+        const auto origin = ImGui::GetCursorScreenPos();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        for (size_t i = 0; i < campaigns.size(); i++) {
+            const auto campaign = campaigns[i];
+            const auto tab = LiteTabFor(campaign);
+            const auto min = ImVec2(origin.x + 14.f * scale + static_cast<float>(i) * (tab_width + gap), origin.y);
+            const auto max = ImVec2(min.x + tab_width, min.y + height);
+            ImGui::SetCursorScreenPos(min);
+            ImGui::PushID(static_cast<int>(campaign));
+            if (ImGui::InvisibleButton("##tab", {tab_width, height})) active = campaign;
+            const auto hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const auto on = active == campaign;
+            LiteArt(draw_list, tab ? Lite::Image("completion", tab->art) : nullptr, min, max, tab ? tab->color : IM_COL32(30, 24, 18, 255), on || hovered);
+            const auto tally = LiteTabTally(section, campaign);
+            const auto line = ImGui::GetTextLineHeight();
+            const auto top = min.y + (height - line * 2.f) / 2.f;
+            Lite::ShadowText(draw_list, {min.x + 12.f * scale, top}, on ? lite_gold : lite_text, LiteCampaignLabel(campaign));
+            const auto count = std::format("{}/{}", tally.done, tally.total);
+            Lite::ShadowText(draw_list, {min.x + 12.f * scale, top + line}, tally.done == tally.total && tally.total ? IM_COL32(159, 194, 122, 255) : lite_muted, count.c_str());
+            draw_list->AddRect(min, max, on ? lite_gold : IM_COL32(168, 128, 63, 90), 5.f * scale, 0, on ? 1.5f : 1.f);
+        }
+        ImGui::SetCursorScreenPos({origin.x, origin.y + height + 8.f * scale});
+    }
+
+    void LiteEmpty(IDirect3DTexture9** icon, const char* title, const char* text)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto avail = ImGui::GetContentRegionAvail();
+        const auto origin = ImGui::GetCursorScreenPos();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto icon_size = 44.f * scale;
+        const auto wrap = std::min(avail.x - 60.f * scale, 380.f * scale);
+        const auto title_size = ImGui::CalcTextSize(title);
+        const auto text_size = ImGui::CalcTextSize(text, nullptr, false, wrap);
+        const auto block = icon_size + 10.f * scale + title_size.y + 8.f * scale + text_size.y;
+        auto y = origin.y + std::max(0.f, (avail.y - block) / 2.f);
+        const auto cx = origin.x + avail.x / 2.f;
+        if (icon && *icon) {
+            draw_list->AddImage(*icon, {cx - icon_size / 2.f, y}, {cx + icon_size / 2.f, y + icon_size});
+        }
+        y += icon_size + 10.f * scale;
+        Lite::ShadowText(draw_list, {cx - title_size.x / 2.f, y}, lite_gold, title);
+        y += title_size.y + 8.f * scale;
+        ImGui::SetCursorScreenPos({cx - wrap / 2.f, y});
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+        ImGui::TextColored(Lite::muted, "%s", text);
+        ImGui::PopTextWrapPos();
+    }
+
+    void LiteBeginList(const char* id)
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 5.f * ImGui::FontScale());
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, IM_COL32(0, 0, 0, 90));
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, IM_COL32(233, 205, 132, 190));
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, lite_gold);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, lite_gold);
+        ImGui::BeginChild(id, {0.f, 0.f}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    }
+
+    void LiteEndList()
+    {
+        ImGui::EndChild();
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar();
+    }
+
+    void LiteSegment(const char* left, const char* right, bool* right_on)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto pad = ImVec2(12.f * scale, 4.f * scale);
+        const char* labels[] = {left, right};
+        auto pos = ImGui::GetCursorScreenPos();
+        const auto height = ImGui::GetTextLineHeight() + pad.y * 2.f;
+        const auto start = pos;
+        for (int i = 0; i < 2; i++) {
+            const auto size = ImGui::CalcTextSize(labels[i]);
+            const auto w = size.x + pad.x * 2.f;
+            ImGui::SetCursorScreenPos(pos);
+            ImGui::PushID(i);
+            if (ImGui::InvisibleButton("##seg", {w, height})) *right_on = i == 1;
+            ImGui::PopID();
+            const auto on = (i == 1) == *right_on;
+            if (on) {
+                draw_list->AddRectFilled(pos, {pos.x + w, pos.y + height}, IM_COL32(184, 135, 62, 77), 3.f * scale);
+                draw_list->AddRect(pos, {pos.x + w, pos.y + height}, lite_gold, 3.f * scale);
+            }
+            Lite::ShadowText(draw_list, {pos.x + pad.x, pos.y + pad.y}, on ? lite_gold : lite_text, labels[i]);
+            pos.x += w;
+        }
+        draw_list->AddRect(start, {pos.x, start.y + height}, IM_COL32(168, 128, 63, 115), 3.f * scale);
+        ImGui::SetCursorScreenPos({pos.x, start.y});
+        ImGui::Dummy({0.f, height});
+    }
+
+    void LiteDrawList(LiteSection section)
+    {
+        const auto scale = ImGui::FontScale();
+        LiteCampaignTabs(section);
+        const auto campaign = lite_campaign[section];
+        const auto list = LiteList(section, campaign);
+        const auto tally = LiteCount(section, list);
+        const auto left = tally.total - tally.done;
+        const char* noun = section == LiteSection::Vanquish ? "zones à vaincre" : section == LiteSection::Outposts ? "avant-postes à débloquer" : lite_dungeons && campaign == Campaign::EyeOfTheNorth ? "donjons à finir" : "missions à finir";
+        const auto start_y = ImGui::GetCursorPosY();
+        if (section == LiteSection::Missions && campaign == Campaign::EyeOfTheNorth) {
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.f * scale);
+            LiteSegment("Missions", "Donjons", &lite_dungeons);
+            ImGui::SameLine(0.f, 12.f * scale);
+            ImGui::SetCursorPosY(start_y);
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%zu %s", left, noun);
+            ImGui::SameLine();
+            ImGui::SetCursorPosY(start_y);
+            ImGui::SetCursorPosX(0.f);
+            LiteToolbar("", true);
+        }
+        else {
+            LiteToolbar(std::format("{} {} en {}", left, noun, LiteCampaignLabel(campaign)), true);
+        }
+        ImGui::Dummy({0.f, 4.f * scale});
+        LiteBeginList("##lite_list");
+        size_t shown = 0;
+        for (const auto m : list) {
+            if (settings.lite_hide_done && LiteDone(section, m)) continue;
+            LiteListRow(section, m);
+            shown++;
+        }
+        if (!shown) {
+            const auto title = std::format("{} terminé", LiteCampaignLabel(campaign));
+            LiteEmpty(Lite::Image("completion", "missions.png"), title.c_str(), "Tout est fait ici. Coupe « Masquer ce qui est fait » pour revoir la liste.");
+        }
+        LiteEndList();
+    }
+
+    void LiteGridTile(Mission* m, float size, bool done, std::function<void()> tooltip)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(m);
+        const auto clicked = ImGui::InvisibleButton("##tile", {size, size});
+        const auto hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto max = ImVec2(pos.x + size, pos.y + size);
+        IDirect3DTexture9* icons_out[4] = {nullptr};
+        if (m->GetLoadedIcons(icons_out) && icons_out[0]) {
+            draw_list->AddImageRounded(icons_out[0], pos, max, {0.f, 0.f}, {1.f, 1.f}, done ? IM_COL32_WHITE : IM_COL32(110, 104, 98, 255), 3.f * scale);
+        }
+        else {
+            draw_list->AddRectFilled(pos, max, IM_COL32(20, 16, 12, 255), 3.f * scale);
+        }
+        if (!done) {
+            draw_list->AddRectFilled(pos, max, IM_COL32(12, 9, 6, 110), 3.f * scale);
+        }
+        draw_list->AddRect(pos, max, hovered ? IM_COL32(255, 243, 214, 230) : done ? lite_gold : IM_COL32(168, 128, 63, 110), 3.f * scale, 0, done || hovered ? 2.f : 1.f);
+        if (hovered) {
+            ImGui::BeginTooltip();
+            tooltip();
+            ImGui::EndTooltip();
+        }
+        if (clicked) {
+            LiteAskWiki([m] { m->OnClick(); });
+        }
+    }
+
+    struct LiteEliteCounts {
+        std::map<int, LiteTally> by_profession;
+        std::map<Campaign, LiteTally> by_campaign;
+    };
+
+    LiteEliteCounts LiteCountElites()
+    {
+        LiteEliteCounts counts;
+        for (const auto& [campaign, list] : elite_skills) {
+            for (const auto s : list) {
+                auto& p = counts.by_profession[static_cast<int>(s->profession)];
+                auto& c = counts.by_campaign[campaign];
+                p.total++;
+                c.total++;
+                if (s->is_completed) {
+                    p.done++;
+                    c.done++;
+                }
+            }
+        }
+        return counts;
+    }
+
+    bool LiteProfessionUnread(const LiteEliteCounts& counts, int profession)
+    {
+        const auto chosen = LiteChosen();
+        const auto found = counts.by_profession.find(profession);
+        const auto learned = found == counts.by_profession.end() ? 0 : found->second.done;
+        return learned == 0 && !(chosen && static_cast<int>(chosen->profession) == profession);
+    }
+
+    void LiteTitleCards(const LiteEliteCounts& counts)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.f * scale);
+        ImGui::TextColored(Lite::muted, "CHASSEUR DE COMPÉTENCES ÉLITES");
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· titres de %s", chosen_player_name_s.c_str());
+        const auto core = counts.by_campaign.contains(Campaign::Core) ? counts.by_campaign.at(Campaign::Core) : LiteTally{};
+        struct Title {
+            const char* name;
+            const char* from;
+            Campaign campaign;
+            const char* art;
+        };
+        constexpr Title titles[] = {
+            {"Tyrien", "Prophéties + commun", Campaign::Prophecies, "prophecies_tab.jpg"},
+            {"Canthien", "Factions + commun", Campaign::Factions, "factions_tab.jpg"},
+            {"Élonien", "Nightfall + commun", Campaign::Nightfall, "nightfall_tab.jpg"},
+        };
+        const auto width = ImGui::GetContentRegionAvail().x - 28.f * scale;
+        const auto gap = 6.f * scale;
+        const auto card_width = (width - gap * 3.f) / 4.f;
+        const auto height = 62.f * scale;
+        const auto origin = ImVec2(ImGui::GetCursorScreenPos().x + 14.f * scale, ImGui::GetCursorScreenPos().y + 2.f * scale);
+        const auto line = ImGui::GetTextLineHeight();
+        int maxed = 0;
+        for (int i = 0; i < 3; i++) {
+            auto tally = counts.by_campaign.contains(titles[i].campaign) ? counts.by_campaign.at(titles[i].campaign) : LiteTally{};
+            tally.Add(core);
+            if (tally.total && tally.done == tally.total) maxed++;
+            const auto min = ImVec2(origin.x + i * (card_width + gap), origin.y);
+            const auto max = ImVec2(min.x + card_width, min.y + height);
+            LiteArt(draw_list, Lite::Image("completion", titles[i].art), min, max, IM_COL32(12, 9, 6, 255), true);
+            const auto top = min.y + (height - line * 2.f - 8.f * scale) / 2.f;
+            Lite::ShadowText(draw_list, {min.x + 10.f * scale, top}, lite_text, titles[i].name);
+            const auto count = std::format("{}/{}", tally.done, tally.total);
+            const auto name_w = ImGui::CalcTextSize(titles[i].name).x;
+            Lite::ShadowText(draw_list, {min.x + 16.f * scale + name_w, top}, lite_muted, count.c_str());
+            draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, {min.x + 10.f * scale, top + line}, lite_dim, titles[i].from);
+            const auto bar_min = ImVec2(min.x + 10.f * scale, top + line * 2.f + 3.f * scale);
+            LiteGauge(draw_list, bar_min, {bar_min.x + card_width * 0.58f, bar_min.y + 3.f * scale}, LiteFraction(tally), true);
+            draw_list->AddRect(min, max, IM_COL32(168, 128, 63, 128), 5.f * scale);
+        }
+        const auto min = ImVec2(origin.x + 3.f * (card_width + gap), origin.y);
+        const auto max = ImVec2(min.x + card_width, min.y + height);
+        draw_list->AddRectFilled(min, max, IM_COL32(12, 9, 6, 255), 5.f * scale);
+        const char* strips[] = {"prophecies_sq.jpg", "factions_sq.jpg", "nightfall_sq.jpg"};
+        const auto strip_w = card_width * 0.44f / 3.f;
+        for (int i = 0; i < 3; i++) {
+            const auto s_min = ImVec2(max.x - card_width * 0.44f + i * strip_w, min.y);
+            if (const auto tex = Lite::Image("completion", strips[i]); tex && *tex) {
+                LiteCover(draw_list, *tex, s_min, {s_min.x + strip_w - 2.f * scale, max.y}, IM_COL32_WHITE, 0.f);
+            }
+        }
+        Lite::GradientRect(draw_list, {max.x - card_width * 0.48f, min.y}, {max.x - card_width * 0.3f, max.y}, {{0.f, 240}, {1.f, 0}}, IM_COL32(12, 9, 6, 0), true);
+        const auto top = min.y + (height - line * 2.f - 8.f * scale) / 2.f;
+        Lite::ShadowText(draw_list, {min.x + 10.f * scale, top}, lite_gold, ICON_FA_STAR " Légendaire");
+        const auto legend = std::format("{} sur 3 titres", maxed);
+        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, {min.x + 10.f * scale, top + line}, lite_dim, legend.c_str());
+        for (int i = 0; i < 3; i++) {
+            const auto seg_w = (card_width * 0.5f - 6.f * scale) / 3.f;
+            const auto s_min = ImVec2(min.x + 10.f * scale + i * (seg_w + 3.f * scale), top + line * 2.f + 3.f * scale);
+            draw_list->AddRectFilled(s_min, {s_min.x + seg_w, s_min.y + 3.f * scale}, i < maxed ? lite_gold : IM_COL32(0, 0, 0, 165), 2.f);
+        }
+        draw_list->AddRect(min, max, lite_gold, 5.f * scale, 0, 1.5f);
+        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, origin.y + height + 8.f * scale});
+    }
+
+    void LiteProfessionMenu(const LiteEliteCounts& counts)
+    {
+        const auto scale = ImGui::FontScale();
+        ImGui::SetNextWindowSize({290.f * scale, 0.f});
+        if (!ImGui::BeginPopup("##lite_professions")) return;
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto row = [&](int profession, const LiteTally& tally, bool unread) {
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto width = ImGui::GetContentRegionAvail().x;
+            const auto height = 30.f * scale;
+            ImGui::PushID(profession);
+            if (ImGui::InvisibleButton("##prof", {width, height})) {
+                lite_profession = profession;
+                ImGui::CloseCurrentPopup();
+            }
+            const auto hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const auto on = lite_profession == profession;
+            if (on || hovered) {
+                draw_list->AddRectFilled(pos, {pos.x + width, pos.y + height}, on ? IM_COL32(184, 135, 62, 56) : IM_COL32(255, 243, 214, 18), 4.f * scale);
+            }
+            const auto icon_size = 20.f * scale;
+            const auto icon_min = ImVec2(pos.x + 8.f * scale, pos.y + (height - icon_size) / 2.f);
+            if (profession) {
+                if (const auto icon = Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(profession)); icon && *icon) {
+                    draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size}, {0.f, 0.f}, {1.f, 1.f}, unread ? IM_COL32(140, 140, 140, 150) : IM_COL32_WHITE);
+                }
+            }
+            else {
+                draw_list->AddText({icon_min.x + 3.f * scale, pos.y + (height - ImGui::GetTextLineHeight()) / 2.f}, lite_gold, ICON_FA_STAR);
+            }
+            const auto text_y = pos.y + (height - ImGui::GetTextLineHeight()) / 2.f;
+            Lite::ShadowText(draw_list, {icon_min.x + icon_size + 10.f * scale, text_y}, on ? lite_gold : unread ? lite_dim : lite_text, lite_profession_names[profession]);
+            const auto right = pos.x + width - 8.f * scale;
+            if (unread) {
+                const auto label = "à vérifier";
+                const auto size = ImGui::CalcTextSize(label);
+                draw_list->AddText({right - size.x, text_y}, IM_COL32(140, 126, 102, 255), label);
+                return;
+            }
+            const auto count = std::format("{}/{}", tally.done, tally.total);
+            const auto count_w = ImGui::CalcTextSize(count.c_str()).x;
+            draw_list->AddText({right - count_w, text_y}, lite_muted, count.c_str());
+            const auto gauge_min = ImVec2(right - 50.f * scale - 56.f * scale, pos.y + height / 2.f - 1.5f * scale);
+            LiteGauge(draw_list, gauge_min, {gauge_min.x + 56.f * scale, gauge_min.y + 3.f * scale}, LiteFraction(tally), on);
+        };
+        LiteTally all;
+        int unread_count = 0;
+        for (int p = 1; p <= 10; p++) {
+            if (LiteProfessionUnread(counts, p)) {
+                unread_count++;
+                continue;
+            }
+            if (counts.by_profession.contains(p)) all.Add(counts.by_profession.at(p));
+        }
+        row(0, all, false);
+        ImGui::Separator();
+        for (int p = 1; p <= 10; p++) {
+            const auto found = counts.by_profession.find(p);
+            row(p, found == counts.by_profession.end() ? LiteTally{} : found->second, LiteProfessionUnread(counts, p));
+        }
+        if (unread_count) {
+            ImGui::Separator();
+            ImGui::TextColored(Lite::muted, "%d professions pas encore lues.\nÀ faire en avant-poste.", unread_count);
+            const auto current = GetPlayerName();
+            const auto can_check = current && chosen_player_name == current && GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost;
+            const auto check_label = "Vérifier";
+            const auto check_width = ImGui::CalcTextSize(check_label).x + ImGui::GetStyle().FramePadding.x * 2.f;
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - check_width);
+            ImGui::BeginDisabled(!can_check);
+            Lite::PushActionButtonStyle();
+            if (ImGui::Button(check_label)) {
+                GW::GameThread::Enqueue(CheckAllSkills);
+            }
+            Lite::PopActionButtonStyle();
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip(can_check ? "La Toolbox passe ta secondaire sur chaque profession débloquée pour lire tes compétences, puis remet la tienne." : "Possible seulement avec ce perso, en avant-poste.");
+            }
+        }
+        ImGui::EndPopup();
+    }
+
+    void LiteDrawElites()
+    {
+        const auto scale = ImGui::FontScale();
+        const auto chosen = LiteChosen();
+        if (lite_profession < 0) {
+            lite_profession = chosen ? static_cast<int>(chosen->profession) : 0;
+        }
+        const auto counts = LiteCountElites();
+        LiteTitleCards(counts);
+
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto start = ImGui::GetCursorScreenPos();
+        const auto profession_tally = lite_profession ? (counts.by_profession.contains(lite_profession) ? counts.by_profession.at(lite_profession) : LiteTally{}) : LiteSectionTally(LiteSection::Elites);
+        const auto label = std::format("{}  {}/{}  " ICON_FA_CARET_DOWN, lite_profession_names[lite_profession], profession_tally.done, profession_tally.total);
+        const auto label_size = ImGui::CalcTextSize(label.c_str());
+        const auto icon_size = 18.f * scale;
+        const auto button_size = ImVec2(icon_size + label_size.x + 26.f * scale, ImGui::GetFrameHeight() + 4.f * scale);
+        const auto button_min = ImVec2(start.x + 14.f * scale, start.y);
+        ImGui::SetCursorScreenPos(button_min);
+        if (ImGui::InvisibleButton("##profession_button", button_size)) {
+            ImGui::OpenPopup("##lite_professions");
+        }
+        const auto button_max = ImVec2(button_min.x + button_size.x, button_min.y + button_size.y);
+        draw_list->AddRectFilled(button_min, button_max, IM_COL32(184, 135, 62, 56), 4.f * scale);
+        draw_list->AddRect(button_min, button_max, lite_gold, 4.f * scale);
+        const auto icon_min = ImVec2(button_min.x + 8.f * scale, button_min.y + (button_size.y - icon_size) / 2.f);
+        if (lite_profession) {
+            if (const auto icon = Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(lite_profession)); icon && *icon) {
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+            }
+        }
+        else {
+            draw_list->AddText({icon_min.x + 2.f * scale, button_min.y + (button_size.y - label_size.y) / 2.f}, lite_gold, ICON_FA_STAR);
+        }
+        Lite::ShadowText(draw_list, {icon_min.x + icon_size + 8.f * scale, button_min.y + (button_size.y - label_size.y) / 2.f}, lite_gold, label.c_str());
+        ImGui::SetNextWindowPos({button_min.x, button_max.y + 2.f * scale});
+        LiteProfessionMenu(counts);
+
+        std::vector<std::pair<Campaign, std::vector<PvESkill*>>> groups;
+        LiteTally shown_tally;
+        for (const auto campaign : {Campaign::Core, Campaign::Prophecies, Campaign::Factions, Campaign::Nightfall}) {
+            if (!elite_skills.contains(campaign)) continue;
+            std::vector<PvESkill*> skills;
+            for (const auto s : elite_skills.at(campaign)) {
+                if (lite_profession && static_cast<int>(s->profession) != lite_profession) continue;
+                skills.push_back(s);
+                shown_tally.total++;
+                if (s->is_completed) shown_tally.done++;
+            }
+            if (!skills.empty()) groups.emplace_back(campaign, std::move(skills));
+        }
+        ImGui::SameLine(0.f, 12.f * scale);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.f * scale);
+        const auto summary = settings.lite_hide_done ? std::format("{} élites à capturer", shown_tally.total - shown_tally.done) : std::format("{} sur {} capturées", shown_tally.done, shown_tally.total);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(summary.c_str());
+        const auto toggle_label = "Masquer ce qui est fait";
+        const auto switch_width = ImGui::CalcTextSize(toggle_label).x + 10.f * scale + Lite::SwitchSize().x;
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - switch_width - 14.f * scale);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) / 2.f);
+        LiteSwitch(toggle_label, &settings.lite_hide_done);
+        ImGui::SetCursorScreenPos({start.x, button_max.y + 8.f * scale});
+
+        LiteBeginList("##lite_elites");
+        const auto tile = 40.f * scale;
+        const auto gap = 8.f * scale;
+        const auto per_row = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x - 28.f * scale + gap) / (tile + gap)));
+        size_t shown = 0;
+        for (const auto& [campaign, skills] : groups) {
+            const auto title_for = campaign == Campaign::Core ? "compte pour les 3 titres" : campaign == Campaign::Prophecies ? "titre tyrien" : campaign == Campaign::Factions ? "titre canthien" : "titre élonien";
+            LiteTally group;
+            for (const auto s : skills) {
+                group.total++;
+                if (s->is_completed) group.done++;
+            }
+            if (settings.lite_hide_done && group.done == group.total) continue;
+            ImGui::SetCursorPosX(14.f * scale);
+            ImGui::TextColored(Lite::muted, "%s", LiteCampaignLabel(campaign));
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· %s", title_for);
+            const auto right_text = settings.lite_hide_done ? std::format("{} à capturer sur {}", group.total - group.done, group.total) : std::format("{}/{} capturées", group.done, group.total);
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(right_text.c_str()).x - 14.f * scale);
+            ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "%s", right_text.c_str());
+            int col = 0;
+            for (const auto s : skills) {
+                if (settings.lite_hide_done && s->is_completed) continue;
+                if (col == 0) ImGui::SetCursorPosX(14.f * scale);
+                else ImGui::SameLine(0.f, gap);
+                LiteGridTile(s, tile, s->is_completed, [s, campaign] {
+                    ImGui::TextColored(Lite::gold, "%s", s->Name());
+                    ImGui::SameLine();
+                    ImGui::Text("· %s", s->is_completed ? "capturée par ce perso" : LiteCampaignLabel(campaign));
+                    ImGui::TextColored(Lite::muted, "Clic : page wiki");
+                    LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutSkillUnlocked(s->SkillId()), "Encore à capturer pour");
+                });
+                shown++;
+                col = (col + 1) % per_row;
+            }
+            ImGui::Dummy({0.f, 6.f * scale});
+        }
+        if (!shown) {
+            LiteEmpty(Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(std::max(lite_profession, 0))), "Toutes capturées", "Coupe « Masquer ce qui est fait » pour revoir les élites.");
+        }
+        LiteEndList();
+    }
+
+    void LiteDrawHeroes()
+    {
+        const auto scale = ImGui::FontScale();
+        LiteCampaignTabs(LiteSection::Heroes);
+        const auto campaign = lite_campaign[LiteSection::Heroes];
+        const auto list = LiteList(LiteSection::Heroes, campaign);
+        const auto tally = LiteCount(LiteSection::Heroes, list);
+        LiteToolbar(std::format("{} héros à débloquer", tally.total - tally.done), true);
+        ImGui::Dummy({0.f, 4.f * scale});
+        LiteBeginList("##lite_heroes");
+        const auto tile = 64.f * scale;
+        const auto cell = 84.f * scale;
+        const auto row_height = tile + ImGui::GetTextLineHeight() + 14.f * scale;
+        const auto per_row = std::max<size_t>(1, static_cast<size_t>((ImGui::GetContentRegionAvail().x - 28.f * scale) / cell));
+        const auto grid = ImVec2(ImGui::GetCursorScreenPos().x + 14.f * scale, ImGui::GetCursorScreenPos().y);
+        size_t shown = 0;
+        const auto draw_list = ImGui::GetWindowDrawList();
+        for (const auto m : list) {
+            if (settings.lite_hide_done && m->is_completed) continue;
+            const auto origin = ImVec2(grid.x + static_cast<float>(shown % per_row) * cell, grid.y + static_cast<float>(shown / per_row) * row_height);
+            ImGui::SetCursorScreenPos({origin.x + (cell - tile) / 2.f, origin.y});
+            LiteGridTile(m, tile, m->is_completed, [m] {
+                ImGui::TextColored(Lite::gold, "%s", m->Name());
+                ImGui::SameLine();
+                ImGui::TextUnformatted(m->is_completed ? "· débloqué" : "· pas encore débloqué");
+                ImGui::TextColored(Lite::muted, "Clic : page wiki");
+            });
+            if (!m->is_completed) {
+                const auto badge = ImVec2(origin.x + (cell + tile) / 2.f - 4.f * scale, origin.y + tile - 4.f * scale);
+                draw_list->AddCircleFilled(badge, 8.5f * scale, IM_COL32(12, 9, 6, 235));
+                draw_list->AddCircle(badge, 8.5f * scale, IM_COL32(168, 128, 63, 180));
+                const auto lock_size = ImGui::GetFontSize() * 0.7f;
+                const auto lock = ImGui::GetFont()->CalcTextSizeA(lock_size, FLT_MAX, 0.f, ICON_FA_LOCK);
+                draw_list->AddText(ImGui::GetFont(), lock_size, {badge.x - lock.x / 2.f, badge.y - lock.y / 2.f}, lite_muted, ICON_FA_LOCK);
+            }
+            const auto name = Lite::FitText(m->Name(), cell - 4.f * scale);
+            const auto name_size = ImGui::CalcTextSize(name.c_str());
+            Lite::ShadowText(draw_list, {origin.x + (cell - name_size.x) / 2.f, origin.y + tile + 4.f * scale}, m->is_completed ? lite_text : lite_muted, name.c_str());
+            shown++;
+        }
+        if (shown) {
+            const auto rows = (shown + per_row - 1) / per_row;
+            ImGui::SetCursorScreenPos({grid.x, grid.y + static_cast<float>(rows) * row_height});
+            ImGui::Dummy({0.f, 0.f});
+        }
+        if (!shown) {
+            LiteEmpty(nullptr, "Tous débloqués", "Coupe « Masquer ce qui est fait » pour revoir les héros.");
+        }
+        LiteEndList();
+    }
+
+    IDirect3DTexture9** LiteNavIcon(LiteSection section)
+    {
+        switch (section) {
+            case LiteSection::Missions:
+                return Lite::Image("completion", "missions.png");
+            case LiteSection::Vanquish:
+                return GwDatModule::LoadTextureFromFileId(hard_mode_texture);
+            case LiteSection::Outposts:
+                return Lite::Image("completion", "outposts.png");
+            case LiteSection::Elites: {
+                const auto chosen = LiteChosen();
+                const auto profession = chosen ? chosen->profession : GW::Constants::Profession::None;
+                for (const auto& [campaign, list] : elite_skills) {
+                    for (const auto s : list) {
+                        if (static_cast<GW::Constants::Profession>(s->profession) == profession) {
+                            IDirect3DTexture9* icons_out[4] = {nullptr};
+                            if (s->GetLoadedIcons(icons_out)) return s->Icon();
+                        }
+                    }
+                }
+                return nullptr;
+            }
+            case LiteSection::Heroes:
+                for (const auto& [campaign, list] : heros) {
+                    if (!list.empty()) {
+                        IDirect3DTexture9* icons_out[4] = {nullptr};
+                        if (list.front()->GetLoadedIcons(icons_out)) return list.front()->Icon();
+                    }
+                }
+                return nullptr;
+        }
+        return nullptr;
+    }
+
+    void LiteNav()
+    {
+        const auto scale = ImGui::FontScale();
+        struct Entry {
+            LiteSection section;
+            const char* label;
+        };
+        constexpr Entry entries[] = {
+            {LiteSection::Missions, "Missions"},
+            {LiteSection::Vanquish, "Vainqueur"},
+            {LiteSection::Outposts, "Avant-postes"},
+            {LiteSection::Elites, "Élites"},
+            {LiteSection::Heroes, "Héros"},
+        };
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto height = 46.f * scale;
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto line = ImGui::GetTextLineHeight();
+        for (const auto& entry : entries) {
+            const auto pos = ImGui::GetCursorScreenPos();
+            ImGui::PushID(static_cast<int>(entry.section));
+            if (ImGui::InvisibleButton("##nav", {width, height})) lite_section = entry.section;
+            const auto hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const auto on = lite_section == entry.section;
+            if (on || hovered) {
+                Lite::GradientRect(draw_list, pos, {pos.x + width, pos.y + height}, {{0.f, on ? 77 : 30}, {1.f, 0}}, IM_COL32(184, 135, 62, 0), true);
+            }
+            if (on) {
+                draw_list->AddRectFilled(pos, {pos.x + 2.f * scale, pos.y + height}, lite_gold);
+            }
+            const auto icon_size = 28.f * scale;
+            const auto icon_min = ImVec2(pos.x + 12.f * scale, pos.y + (height - icon_size) / 2.f);
+            if (const auto icon = LiteNavIcon(entry.section); icon && *icon) {
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+            }
+            const auto tally = LiteSectionTally(entry.section);
+            const auto top = pos.y + (height - line * 2.f) / 2.f;
+            const auto text_x = icon_min.x + icon_size + 10.f * scale;
+            Lite::ShadowText(draw_list, {text_x, top}, on ? lite_gold : lite_text, entry.label);
+            const auto count = std::format("{} / {}", tally.done, tally.total);
+            draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, {text_x, top + line}, lite_muted, count.c_str());
+            const auto percent = std::format("{:.0f} %", LiteFraction(tally) * 100.f);
+            const auto percent_w = ImGui::CalcTextSize(percent.c_str()).x * 0.85f;
+            const auto bar_x = pos.x + width - 14.f * scale;
+            draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {bar_x - 8.f * scale - percent_w, pos.y + (height - line) / 2.f}, lite_muted, percent.c_str());
+            LiteGauge(draw_list, {bar_x, pos.y + 8.f * scale}, {bar_x + 3.f * scale, pos.y + height - 8.f * scale}, LiteFraction(tally), on);
+        }
+    }
+
+    void LiteCharacterMenu()
+    {
+        const auto scale = ImGui::FontScale();
+        ImGui::SetNextWindowSize({300.f * scale, 0.f});
+        if (!ImGui::BeginPopup("##lite_characters")) return;
+        ImGui::TextColored(Lite::muted, "TES PERSOS");
+        const auto account_id = GetCurrentAccountId();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        for (const auto& [name, c] : character_completion) {
+            if (name.empty() || !c || c->is_pvp) continue;
+            if (settings.only_show_account_chars && !account_id.empty() && !c->account.empty() && c->account != account_id) continue;
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto width = ImGui::GetContentRegionAvail().x;
+            const auto height = 32.f * scale;
+            ImGui::PushID(c);
+            if (ImGui::InvisibleButton("##char", {width, height})) {
+                LiteChoose(name);
+                ImGui::CloseCurrentPopup();
+            }
+            const auto hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const auto on = name == chosen_player_name;
+            const auto has_data = LiteHasData(c);
+            if (on || hovered) {
+                draw_list->AddRectFilled(pos, {pos.x + width, pos.y + height}, on ? IM_COL32(184, 135, 62, 56) : IM_COL32(255, 243, 214, 18), 4.f * scale);
+            }
+            const auto icon_size = 20.f * scale;
+            const auto icon_min = ImVec2(pos.x + 8.f * scale, pos.y + (height - icon_size) / 2.f);
+            if (const auto icon = Resources::GetProfessionIcon(c->profession); icon && *icon) {
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size}, {0.f, 0.f}, {1.f, 1.f}, has_data ? IM_COL32_WHITE : IM_COL32(140, 140, 140, 150));
+            }
+            const auto text_y = pos.y + (height - ImGui::GetTextLineHeight()) / 2.f;
+            Lite::ShadowText(draw_list, {icon_min.x + icon_size + 10.f * scale, text_y}, on ? lite_gold : has_data ? lite_text : lite_dim, c->name_str.c_str());
+            if (!has_data) {
+                const auto label = "pas encore lu";
+                draw_list->AddText({pos.x + width - 8.f * scale - ImGui::CalcTextSize(label).x, text_y}, IM_COL32(140, 126, 102, 255), label);
+            }
+        }
+        ImGui::EndPopup();
+    }
+
+    void LiteModeToggle(LiteSection section)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto locked = section == LiteSection::Vanquish;
+        if (section != LiteSection::Missions && !locked) return;
+        const auto size = 26.f * scale;
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto icon = [&](IDirect3DTexture9** texture, bool on, const char* id, const char* tip) {
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto clicked = ImGui::InvisibleButton(id, {size, size});
+            Lite::Tooltip(tip);
+            if (texture && *texture) {
+                draw_list->AddImage(*texture, pos, {pos.x + size, pos.y + size}, {0.f, 0.f}, {1.f, 1.f}, on ? IM_COL32_WHITE : IM_COL32(130, 125, 115, 115));
+            }
+            if (on) draw_list->AddRect(pos, {pos.x + size, pos.y + size}, lite_gold, 4.f * scale, 0, 1.5f);
+            return clicked && !locked;
+        };
+        const auto hard = locked || hard_mode;
+        if (icon(Lite::Image("completion", "mode_normal.png"), !hard, "##nm", "Mode normal") && hard_mode) {
+            hard_mode = false;
+            CompletionWindow::Instance().CheckProgress();
+        }
+        ImGui::SameLine(0.f, 6.f * scale);
+        if (icon(GwDatModule::LoadTextureFromFileId(hard_mode_texture), hard, "##hm", "Mode difficile") && !hard_mode) {
+            hard_mode = true;
+            CompletionWindow::Instance().CheckProgress();
+        }
+        ImGui::SameLine(0.f, 6.f * scale);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(Lite::gold, hard ? "Mode difficile" : "Mode normal");
+        if (locked) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "seul mode possible");
+        }
+    }
+
+    void LiteWikiBubble()
+    {
+        if (lite_wiki_requested) {
+            ImGui::OpenPopup("##lite_wiki");
+            lite_wiki_requested = false;
+        }
+        const auto scale = ImGui::FontScale();
+        ImGui::SetNextWindowPos({lite_wiki_anchor.x + 12.f * scale, lite_wiki_anchor.y + 12.f * scale}, ImGuiCond_Appearing);
+        if (!ImGui::BeginPopup("##lite_wiki")) return;
+        Lite::GoldTitle("Ouvrir la page wiki ?");
+        ImGui::TextColored(Lite::muted, "Elle s'ouvre dans ton navigateur.");
+        ImGui::Checkbox("Ne plus demander", &settings.lite_wiki_no_ask);
+        Lite::PushActionButtonStyle();
+        if (ImGui::Button("Ouvrir")) {
+            if (lite_wiki_action) lite_wiki_action();
+            ImGui::CloseCurrentPopup();
+        }
+        Lite::PopActionButtonStyle();
+        ImGui::SameLine();
+        if (ImGui::Button("Annuler")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    void LiteHeader(bool* visible)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto& style = ImGui::GetStyle();
+        const auto content_width = ImGui::GetContentRegionAvail().x;
+        const auto square = ImGui::GetFrameHeight();
+        const auto ghost = square - 4.f * scale;
+        if (const auto icon = Lite::Image("completion", "missions.png"); icon && *icon) {
+            Lite::DrawImage(icon, square);
+            ImGui::SameLine(0.f, 6.f * scale);
+        }
+        ImGui::AlignTextToFramePadding();
+        Lite::GoldTitle("Complétion");
+        ImGui::SameLine(0.f, 12.f * scale);
+
+        const auto chosen = LiteChosen();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto chip_text = std::format("{}  " ICON_FA_CARET_DOWN, chosen_player_name_s);
+        const auto text_size = ImGui::CalcTextSize(chip_text.c_str());
+        const auto icon_size = 16.f * scale;
+        const auto chip_size = ImVec2(icon_size + text_size.x + 22.f * scale, square);
+        const auto chip_pos = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##chosen", chip_size)) {
+            ImGui::SetNextWindowPos({chip_pos.x, chip_pos.y + chip_size.y + 4.f * scale});
+            ImGui::OpenPopup("##lite_characters");
+        }
+        const auto chip_max = ImVec2(chip_pos.x + chip_size.x, chip_pos.y + chip_size.y);
+        draw_list->AddRectFilled(chip_pos, chip_max, IM_COL32(0, 0, 0, 115), chip_size.y / 2.f);
+        draw_list->AddRect(chip_pos, chip_max, IM_COL32(168, 128, 63, 153), chip_size.y / 2.f);
+        if (chosen) {
+            if (const auto icon = Resources::GetProfessionIcon(chosen->profession); icon && *icon) {
+                const auto icon_min = ImVec2(chip_pos.x + 8.f * scale, chip_pos.y + (chip_size.y - icon_size) / 2.f);
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+            }
+        }
+        Lite::ShadowText(draw_list, {chip_pos.x + 13.f * scale + icon_size, chip_pos.y + (chip_size.y - text_size.y) / 2.f}, lite_text, chip_text.c_str());
+        LiteCharacterMenu();
+
+        const auto mode_width = lite_section == LiteSection::Vanquish ? 300.f * scale : lite_section == LiteSection::Missions ? 190.f * scale : 0.f;
+        if (mode_width > 0.f) {
+            ImGui::SameLine(style.WindowPadding.x + content_width - ghost - mode_width - 10.f * scale);
+            LiteModeToggle(lite_section);
+        }
+        ImGui::SameLine(style.WindowPadding.x + content_width - ghost);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (square - ghost) / 2.f);
+        if (Lite::GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
+            *visible = false;
+        }
+        Lite::Tooltip("Fermer");
+        Lite::GoldDivider();
+    }
+
+    void LiteDrawBody()
+    {
+        const auto scale = ImGui::FontScale();
+        const auto chosen = LiteChosen();
+        if (!LiteHasData(chosen)) {
+            const auto title = std::format("Pas encore lu pour {}", chosen_player_name_s);
+            LiteEmpty(chosen ? Resources::GetProfessionIcon(chosen->profession) : nullptr, title.c_str(), "Connecte-toi une fois avec ce perso : la Toolbox lit sa complétion en entrant en jeu, puis la garde. Tu pourras ensuite la consulter depuis n'importe quel perso.");
+            return;
+        }
+        ImGui::Dummy({0.f, 2.f * scale});
+        switch (lite_section) {
+            case LiteSection::Elites:
+                LiteDrawElites();
+                break;
+            case LiteSection::Heroes:
+                LiteDrawHeroes();
+                break;
+            default:
+                LiteDrawList(lite_section);
+                break;
+        }
+    }
+}
+
+void CompletionWindow::Draw(IDirect3DDevice9*)
+{
+    if (!visible) {
+        return;
+    }
+    if (chosen_player_name_s.empty()) {
+        const auto player_name = GetPlayerName();
+        if (!player_name || !*player_name) return;
+        chosen_player_name = player_name;
+        chosen_player_name_s = TextUtils::WStringToString(chosen_player_name);
+        CheckProgress();
+    }
+    if (pending_sort) {
+        auto sorted = true;
+        const auto sort_by_name = [&sorted](auto& by_campaign) {
+            for (auto& [campaign, list] : by_campaign) {
+                if (std::ranges::any_of(list, [](auto* m) { return !m->Name()[0]; })) {
+                    sorted = false;
+                    continue;
+                }
+                std::ranges::sort(list, [](auto* a, auto* b) { return strcmp(a->Name(), b->Name()) < 0; });
+            }
+        };
+        sort_by_name(outposts);
+        sort_by_name(vanquishes);
+        sort_by_name(heros);
+        pending_sort = !sorted;
+    }
+
+    const auto scale = ImGui::FontScale();
+    const auto size = ImVec2(780.f * scale, 560.f * scale);
+    ImGui::SetNextWindowPos({(ImGui::GetIO().DisplaySize.x - size.x) / 2.f, 60.f * scale}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    Lite::PushPanelStyle();
+    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse))) {
+        Lite::BeginPanelFrame();
+        LiteHeader(GetVisiblePtr());
+        const auto nav_width = 180.f * scale;
+        ImGui::BeginChild("##lite_nav", {nav_width, 0.f}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+        LiteNav();
+        ImGui::EndChild();
+        ImGui::SameLine(0.f, 0.f);
+        const auto line_x = ImGui::GetCursorScreenPos().x;
+        const auto line_y = ImGui::GetCursorScreenPos().y;
+        ImGui::GetWindowDrawList()->AddLine({line_x, line_y}, {line_x, line_y + ImGui::GetContentRegionAvail().y}, IM_COL32(168, 128, 63, 77));
+        ImGui::BeginChild("##lite_body", {0.f, 0.f}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        LiteDrawBody();
+        ImGui::EndChild();
+        LiteWikiBubble();
+        Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
+    }
+    ImGui::End();
+    Lite::PopPanelStyle();
+}

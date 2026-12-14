@@ -2123,7 +2123,7 @@ void CompletionWindow::Terminate()
     character_completion.clear();
 }
 
-void CompletionWindow::Draw(IDirect3DDevice9* device)
+void CompletionWindow::DrawLegacy(IDirect3DDevice9* device)
 {
     if (!visible) {
         return;
@@ -3265,3 +3265,5 @@ void UnlockedPvPItemUpgrade::OnClick()
         });
     }
 }
+
+#include "CompletionWindowLite.inl"

@@ -313,6 +313,7 @@ namespace {
             &LiteHeroes::Instance(),
             &LitePconsWidget::Instance(),
             &PconsWindow::Instance(),
+            &CompletionWindow::Instance(),
         };
         return allowed.contains(m);
     }
