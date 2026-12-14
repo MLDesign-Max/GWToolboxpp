@@ -107,9 +107,12 @@ Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembr
 
 En maquette (13 décembre, rangée y=11310 du canevas), **Complétion**, pas encore codée :
 - Noms des missions, zones et avant-postes en français (en jeu ils viennent du jeu, donc dans sa langue). « Masquer ce qui est fait » allumé par défaut.
-- Icône Complétion (trophée) dans la barre rapide, après Pcons.
+- Icône Complétion dans la barre rapide, après Pcons : l'icône « mission » du jeu (bouclier et épées), validée le 14 décembre. Toute icône de la barre rapide doit venir du jeu.
+- Barre de gauche : une icône du jeu par rubrique (élite anniversaire de la profession pour Élites, un héros pour Héros) et une jauge verticale de progression par ligne, validée.
+- Onglets de campagne : juste le chiffre, sans barre. En cours (14 décembre) : onglets illustrés avec le personnage de chaque boîte (Prophéties, Factions, Nightfall, EotN), bords en biais.
+- État d'une mission : l'icône de la carte du monde de sa campagne (0 à 3 épées, casque en difficile ; bannière pour les missions EotN, porte ou coffre pour les donjons), textures du jeu `WorldMapIcon` dans `CompletionWindow_Constants.h`. Au survol de la ligne, l'icône laisse la place à Voyager.
 - Élites : s'ouvre sur la profession du perso. En haut, les titres Chasseur de compétences élites tyrien (/90), canthien (/120), élonien (/140) et Légendaire (/3). Les élites communes comptent pour les 3. Icônes à prendre dans le jeu (`GW::Skill::icon_file_id_hi_res` via `GwDatModule::LoadTextureFromFileId`), pas de téléchargement.
-- Clic sur un héros ou une élite : petite bulle « Ouvrir la page wiki ? » accrochée au portrait, avec « Ne plus demander ».
+- Clic sur un héros ou une élite : petite bulle « Ouvrir la page wiki ? » accrochée au portrait, avec « Ne plus demander », gardé.
 - Icônes de mode : casque rouge du mode difficile = texture du jeu `0x45563`. Pas de source propre pour le bouclier du mode normal.
 - Plus tard : Hall des Monuments, couvre-chefs, améliorations d'armes.
 - Dossier d'icônes HD (élites, héros, modes, original et x4) dans les fichiers du projet, `assets-hd/`.
