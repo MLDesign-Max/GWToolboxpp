@@ -767,6 +767,72 @@ namespace {
         if (!(prop && prop->model_info)) return 0;
         return ArenaNetFileParser::FileHashToFileId(prop->model_info->model_file_name);
     };
+    void DrawLoadedTextures()
+    {
+        if (ImGui::CollapsingHeader("Loaded Textures by GW File")) {
+            record_textures = true;
+            constexpr ImVec2 scaled_size = {64.f, 64.f};
+            constexpr ImVec4 tint(1, 1, 1, 1);
+            const auto normal_bg = ImColor(IM_COL32(0, 0, 0, 0));
+            constexpr auto uv0 = ImVec2(0, 0);
+
+            if (ImGui::SmallButton("Reset")) {
+                textures_created_by_file_id.clear();
+                textures_created.clear();
+                texture_file_ids.clear();
+            }
+
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.f, 0.5f));
+
+            ImGui::StartSpacedElements(scaled_size.x);
+
+            size_t i = 0;
+            for (const auto texture : textures_created) {
+                ImGui::PushID(i++);
+                if (!texture || !*texture) {
+                    ImGui::PopID();
+                    continue;
+                }
+
+                const auto uv1 = ImGui::CalculateUvCrop(*texture, scaled_size);
+                ImGui::NextSpacedElement();
+                const auto clicked = ImGui::ImageButton(*texture, scaled_size, uv0, uv1, -1, normal_bg, tint);
+                static wchar_t out[3];
+                if (ImGui::IsItemHovered()) {
+                    ArenaNetFileParser::FileIdToFileHash(texture_file_ids[texture], out);
+                    ImGui::SetTooltip("File ID: 0x%08x\nFile Hash: 0x%04x 0x%04x", texture_file_ids[texture], out[0], out[1]);
+                }
+                if (clicked) {
+                    ImGui::SetContextMenu([texture](void*) {
+                        if (ImGui::Button("Download as DDS (naming by gw file id)")) {
+                            const auto filename = std::format("{:#010x}.dds", texture_file_ids[texture]);
+                            const auto write_to = Resources::GetPath("extracted_textures", filename);
+                            Resources::EnsureFolderExists(Resources::GetPath("extracted_textures"));
+                            Resources::SaveTextureToFile(*texture, write_to);
+                            return false;
+                        }
+                        if (ImGui::Button("Download as DDS (naming by hash for gMod)")) {
+                            const auto hash = Resources::GetTexmodHash(*texture);
+                            const auto filename = std::format("GW.EXE_0x{:08X}.dds", hash);
+                            const auto write_to = Resources::GetPath("extracted_textures", filename);
+                            Resources::EnsureFolderExists(Resources::GetPath("extracted_textures"));
+                            Resources::SaveTextureToFile(*texture, write_to);
+                            return false;
+                        }
+                        return true;
+                    });
+                }
+                ImGui::PopID();
+            }
+
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+            ImGui::PopStyleVar();
+        }
+    }
+
     void DrawDebugInfo()
     {
         if (!SetFpsLimits_Func) {
@@ -877,68 +943,6 @@ namespace {
                 }
                 ImGui::Unindent();
             }
-        }
-        if (ImGui::CollapsingHeader("Loaded Textures by GW File")) {
-            record_textures = true;
-            constexpr ImVec2 scaled_size = {64.f, 64.f};
-            constexpr ImVec4 tint(1, 1, 1, 1);
-            const auto normal_bg = ImColor(IM_COL32(0, 0, 0, 0));
-            constexpr auto uv0 = ImVec2(0, 0);
-
-            if (ImGui::SmallButton("Reset")) {
-                textures_created_by_file_id.clear();
-                textures_created.clear();
-                texture_file_ids.clear();
-            }
-
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.f, 0.5f));
-
-            ImGui::StartSpacedElements(scaled_size.x);
-
-            size_t i = 0;
-            for (const auto texture : textures_created) {
-                ImGui::PushID(i++);
-                if (!texture || !*texture) {
-                    ImGui::PopID();
-                    continue;
-                }
-
-                const auto uv1 = ImGui::CalculateUvCrop(*texture, scaled_size);
-                ImGui::NextSpacedElement();
-                const auto clicked = ImGui::ImageButton(*texture, scaled_size, uv0, uv1, -1, normal_bg, tint);
-                static wchar_t out[3];
-                if (ImGui::IsItemHovered()) {
-                    ArenaNetFileParser::FileIdToFileHash(texture_file_ids[texture], out);
-                    ImGui::SetTooltip("File ID: 0x%08x\nFile Hash: 0x%04x 0x%04x", texture_file_ids[texture], out[0], out[1]);
-                }
-                if (clicked) {
-                    ImGui::SetContextMenu([texture](void*) {
-                        if (ImGui::Button("Download as DDS (naming by gw file id)")) {
-                            const auto filename = std::format("{:#010x}.dds", texture_file_ids[texture]);
-                            const auto write_to = Resources::GetPath("extracted_textures", filename);
-                            Resources::EnsureFolderExists(Resources::GetPath("extracted_textures"));
-                            Resources::SaveTextureToFile(*texture, write_to);
-                            return false;
-                        }
-                        if (ImGui::Button("Download as DDS (naming by hash for gMod)")) {
-                            const auto hash = Resources::GetTexmodHash(*texture);
-                            const auto filename = std::format("GW.EXE_0x{:08X}.dds", hash);
-                            const auto write_to = Resources::GetPath("extracted_textures", filename);
-                            Resources::EnsureFolderExists(Resources::GetPath("extracted_textures"));
-                            Resources::SaveTextureToFile(*texture, write_to);
-                            return false;
-                        }
-                        return true;
-                    });
-                }
-                ImGui::PopID();
-            }
-
-            ImGui::PopStyleColor();
-            ImGui::PopStyleVar();
-            ImGui::PopStyleVar();
         }
         static bool game_master_mode = false;
         if (ImGui::Checkbox("Game Master Mode", &game_master_mode)) {
@@ -1296,6 +1300,7 @@ void InfoWindow::Draw(IDirect3DDevice9*)
             DrawResignlog();
         }
     }
+    DrawLoadedTextures();
 #ifdef _DEBUG
     DrawDebugInfo();
 #endif
