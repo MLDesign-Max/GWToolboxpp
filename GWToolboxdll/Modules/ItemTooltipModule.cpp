@@ -25,6 +25,7 @@
 
 #include <Color.h>
 #include <Utils/ToolboxUtils.h>
+#include <Widgets/LiteWidgets.h>
 
 namespace {
 
@@ -56,6 +57,9 @@ namespace ItemTooltipSettings {
         uint32_t high_price_threshold = 1000;
         bool disable_item_descriptions_in_outpost = false;
         bool disable_item_descriptions_in_explorable = false;
+        uint32_t nicholas_horizon_days = 61;
+        bool show_extras_in_outpost = true;
+        bool show_extras_in_explorable = true;
     };
 }
 
@@ -103,7 +107,7 @@ namespace {
                 unencoded = TextUtils::FormatFloat((float)(price / 1000.f), 3) + L"k";
             }
             else {
-                unencoded = std::format(L"{}g", price);
+                unencoded = std::format(L"{} or", price);
             }
             currency_string = EncodedLiteral(unencoded);
         }
@@ -163,20 +167,45 @@ namespace {
         static auto encoded_sep = std::format(L"\x2{}\x2",EncodedLiteral(L", "));
         if (!common_materials.empty()) {
             NewLineIfNotEmpty(items);
-            items += std::format(L"{}\x2{}", EncodedLiteral(L"Common Materials: "), TextUtils::Join(common_materials, encoded_sep));
+            items += std::format(L"{}\x2{}", EncodedLiteral(L"Recyclage : "), TextUtils::Join(common_materials, encoded_sep));
         }
         if (!rare_materials.empty()) {
             NewLineIfNotEmpty(items);
-            items += std::format(L"{}\x2{}", EncodedLiteral(L"Rare Materials: "), TextUtils::Join(rare_materials, encoded_sep));
+            items += std::format(L"{}\x2{}", EncodedLiteral(L"Rare : "), TextUtils::Join(rare_materials, encoded_sep));
         }
 
         if (!description.empty()) description += L"\x2";
         description += EncodedNewParagraph + L"\x2" + EncodedColouredString(items, settings.salvage_color);
     }
 
-    // -------------------------------------------------------------------------
-    // Nicholas the Traveler section
-    // -------------------------------------------------------------------------
+    std::wstring FrenchDelay(const time_t when, const time_t now)
+    {
+        const auto seconds = std::max<time_t>(0, when - now);
+        const auto hours = seconds / 3600;
+        const auto days = seconds / 86400;
+        const auto plural = [](const time_t n, const wchar_t* one, const wchar_t* many) {
+            return std::format(L"{} {}", n, n > 1 ? many : one);
+        };
+        if (hours < 1) return L"dans moins d'une heure";
+        if (days < 2) return L"dans " + plural(hours, L"heure", L"heures");
+        if (days < 14) return L"dans " + plural(days, L"jour", L"jours");
+        if (days < 90) return L"dans " + plural(days / 7, L"semaine", L"semaines");
+        if (days < 730) return std::format(L"dans {} mois", days / 30);
+        return L"dans " + plural(days / 365, L"an", L"ans");
+    }
+
+    bool WithinNicholasHorizon(const time_t when, const time_t now)
+    {
+        return !settings.nicholas_horizon_days || when - now <= static_cast<time_t>(settings.nicholas_horizon_days) * 86400;
+    }
+
+    bool ExtrasShownHere()
+    {
+        if (ToolboxUtils::IsOutpost()) return settings.show_extras_in_outpost;
+        if (ToolboxUtils::IsExplorable()) return settings.show_extras_in_explorable;
+        return true;
+    }
+
     void AppendNicholasInfo(const uint32_t item_id, std::wstring& description)
     {
         const auto item = GW::Items::GetItemById(item_id);
@@ -210,9 +239,9 @@ namespace {
             // Same as Nicholas the Traveler below: show the total needed for all 5 trades, not the amount for a single trade
             constexpr auto quantity_for_total_gifts = DailyQuests::NICHOLAS_SANDFORD_ITEMS_PER_TRADE * DailyQuests::NICHOLAS_TRADES_PER_ROTATION;
             if (collection_time <= current_time)
-                append(std::format(L"Nicholas Sandford collects {} of these right now!", quantity_for_total_gifts));
-            else
-                append(std::format(L"Nicholas Sandford collects {} of these {}!", quantity_for_total_gifts, TextUtils::RelativeTimeW(collection_time)));
+                append(std::format(L"Nicholas Sandford en prend {} en ce moment", quantity_for_total_gifts));
+            else if (WithinNicholasHorizon(collection_time, current_time))
+                append(std::format(L"Nicholas Sandford en prend {} {}", quantity_for_total_gifts, FrenchDelay(collection_time, current_time)));
             return;
         }
 
@@ -228,29 +257,23 @@ namespace {
         if (info && info_time <= ingredient_time) {
             const auto quantity_for_total_gifts = info->quantity * DailyQuests::NICHOLAS_TRADES_PER_ROTATION;
             if (info_time <= current_time)
-                append(std::format(L"Nicholas The Traveler collects {} of these right now!", quantity_for_total_gifts));
-            else
-                append(std::format(L"Nicholas The Traveler collects {} of these {}!", quantity_for_total_gifts, TextUtils::RelativeTimeW(info_time)));
+                append(std::format(L"Nicholas en prend {} cette semaine", quantity_for_total_gifts));
+            else if (WithinNicholasHorizon(info_time, current_time))
+                append(std::format(L"Nicholas en prend {} {}", quantity_for_total_gifts, FrenchDelay(info_time, current_time)));
         }
         else if (ingredient_nick_info) {
             const auto quantity_for_total_gifts = ingredient_nick_info->quantity * DailyQuests::NICHOLAS_TRADES_PER_ROTATION;
             const auto total_qty = ingredient->ingredient_quantity * quantity_for_total_gifts;
             if (ingredient_time <= current_time)
-                append(std::format(L"Collect {} of these to craft {} Nicholas The Traveler items right now!", total_qty, quantity_for_total_gifts));
-            else
-                append(std::format(L"Collect {} of these to craft {} Nicholas The Traveler items {}!", total_qty, quantity_for_total_gifts, TextUtils::RelativeTimeW(ingredient_time)));
+                append(std::format(L"Il en faut {} pour fabriquer les {} objets que Nicholas prend cette semaine", total_qty, quantity_for_total_gifts));
+            else if (WithinNicholasHorizon(ingredient_time, current_time))
+                append(std::format(L"Il en faut {} pour fabriquer les {} objets que Nicholas prend {}", total_qty, quantity_for_total_gifts, FrenchDelay(ingredient_time, current_time)));
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Trader price section
-    // -------------------------------------------------------------------------
-
-
-
     std::wstring PrintPrice(const uint32_t price, const char* name = nullptr)
     {
-        const auto subject = EncodedLiteral(name && *name ? TextUtils::StringToWString(name) : L"Trader Value");
+        const auto subject = EncodedLiteral(name && *name ? L"Prix marchand · " + TextUtils::StringToWString(name) : L"Prix marchand");
         const auto currency = EncodedCurrencyString(price, false, settings.high_price_threshold, high_price_color);
         return std::format(L"{}\x2{}\x2{}", subject, EncodedLiteral(L": "), currency);
     }
@@ -265,6 +288,10 @@ namespace {
         const auto price_first = PriceCheckerModule::GetPriceByItem(item, &first_item_name, 0);
         const auto price_second = PriceCheckerModule::GetPriceByItem(item, &second_item_name, 1);
         if (!price_first && !price_second) return;
+        if (!(price_first && price_second && first_item_name != second_item_name)) {
+            first_item_name.clear();
+            second_item_name.clear();
+        }
 
         std::wstring prices_out;
         if (price_first > 0) {
@@ -358,9 +385,11 @@ namespace {
         if (*out_desc != tmp_item_description.data()) {
             tmp_item_description.assign(*out_desc ? *out_desc : L"");
         }
-        if (settings.show_salvage_info) AppendSalvageInfo(item_id, tmp_item_description);
-        if (settings.show_trader_prices) AppendPriceInfo(item_id, tmp_item_description);
-        if (settings.show_nicholas_info) AppendNicholasInfo(item_id, tmp_item_description);
+        if (ExtrasShownHere()) {
+            if (settings.show_salvage_info) AppendSalvageInfo(item_id, tmp_item_description);
+            if (settings.show_trader_prices) AppendPriceInfo(item_id, tmp_item_description);
+            if (settings.show_nicholas_info) AppendNicholasInfo(item_id, tmp_item_description);
+        }
 
         if (!tmp_item_description.empty()) {
             if (GW::UI::IsValidEncStr(tmp_item_description.data())) {
@@ -402,9 +431,11 @@ namespace {
                     });
                 }
                 const auto sections_start = tmp_item_name_tag.size();
-                if (settings.show_salvage_info) AppendSalvageInfo(item_id, tmp_item_name_tag);
-                if (settings.show_trader_prices) AppendPriceInfo(item_id, tmp_item_name_tag);
-                if (settings.show_nicholas_info) AppendNicholasInfo(item_id, tmp_item_name_tag);
+                if (ExtrasShownHere()) {
+                    if (settings.show_salvage_info) AppendSalvageInfo(item_id, tmp_item_name_tag);
+                    if (settings.show_trader_prices) AppendPriceInfo(item_id, tmp_item_name_tag);
+                    if (settings.show_nicholas_info) AppendNicholasInfo(item_id, tmp_item_name_tag);
+                }
                 if (cached == name_tag_sections_cache.end())
                     cached = name_tag_sections_cache.emplace(item_id, NameTagSections{}).first;
                 cached->second.built_time = current_time;
@@ -563,6 +594,48 @@ void ItemTooltipModule::DrawSettingsInternal()
     ImGui::SliderInt("High price threshold", (int*)&settings.high_price_threshold, 100, 50000);
     ImGui::ShowHelp("Prices above this threshold will be highlighted in gold");
     ImGui::NewLine();
+}
+
+void ItemTooltipModule::DrawLiteSettings()
+{
+    const auto scale = ImGui::FontScale();
+    Lite::SectionLabel("DANS LA BULLE DES OBJETS");
+    Lite::SwitchRow("Prix chez les marchands", &settings.show_trader_prices, "Runes, insignes, teintures, inscriptions, matériaux. Prix lus sur Kamadan.");
+    Lite::SwitchRow("Recyclage", &settings.show_salvage_info, "Les matériaux que l'objet peut donner");
+    Lite::SwitchRow("Prix des matériaux de recyclage", &settings.show_trader_value_for_mats, "Ajoute le prix marchand à côté de chaque matériau");
+    Lite::SwitchRow("Nicholas le Voyageur", &settings.show_nicholas_info, "Combien il en prend, et quand");
+
+    Lite::SectionLabel("NICHOLAS : PRÉVENIR JUSQU'À");
+    constexpr std::pair<const char*, uint32_t> horizons[] = {{"1 mois", 31}, {"2 mois", 61}, {"6 mois", 183}, {"Toujours", 0}};
+    for (size_t i = 0; i < std::size(horizons); i++) {
+        if (i) ImGui::SameLine(0.f, 6.f * scale);
+        if (Lite::Chip(horizons[i].first, settings.nicholas_horizon_days == horizons[i].second)) {
+            settings.nicholas_horizon_days = horizons[i].second;
+        }
+    }
+
+    Lite::SectionLabel("AFFICHER");
+    if (Lite::Chip("En avant-poste", settings.show_extras_in_outpost)) {
+        settings.show_extras_in_outpost = !settings.show_extras_in_outpost;
+    }
+    ImGui::SameLine(0.f, 6.f * scale);
+    if (Lite::Chip("En zone", settings.show_extras_in_explorable)) {
+        settings.show_extras_in_explorable = !settings.show_extras_in_explorable;
+    }
+
+    ImGui::Dummy({0.f, 6.f * scale});
+    const auto slider_width = 200.f * scale;
+    const auto row_start = ImGui::GetCursorScreenPos().x;
+    const auto row_width = ImGui::GetContentRegionAvail().x;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Prix en doré dès");
+    ImGui::SameLine();
+    ImGui::SetCursorScreenPos({row_start + row_width - slider_width, ImGui::GetCursorScreenPos().y});
+    ImGui::SetNextItemWidth(slider_width);
+    auto threshold = static_cast<int>(settings.high_price_threshold);
+    if (ImGui::SliderInt("##high_price_threshold", &threshold, 100, 50000, "%d or", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic)) {
+        settings.high_price_threshold = static_cast<uint32_t>(threshold);
+    }
 }
 
 void ItemTooltipModule::RegisterSettingsContent()

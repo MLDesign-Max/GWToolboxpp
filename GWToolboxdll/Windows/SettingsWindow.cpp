@@ -16,6 +16,7 @@
 #include <Modules/ChatFilter.h>
 #include <Modules/CodeOptimiserModule.h>
 #include <Modules/FpsFix.h>
+#include <Modules/ItemTooltipModule.h>
 #include <Modules/KeyboardLanguageFix.h>
 #include <Modules/MouseFix.h>
 #include <Modules/QuestModule.h>
@@ -44,7 +45,7 @@ namespace {
         int tab;
         const char* keywords;
     };
-    constexpr const char* lite_tabs[] = {"Raccourcis", "Héros", "Filtre du chat", "Minicarte", "Widgets", "Pcons", "Avancé"};
+    constexpr const char* lite_tabs[] = {"Raccourcis", "Héros", "Filtre du chat", "Minicarte", "Widgets", "Pcons", "Objets", "Avancé"};
     constexpr LiteSetting lite_settings[] = {
         {"Ouvrir Voyager", 0, "raccourci touche voyager voyage travel ctrl"},
         {"Afficher / masquer Aujourd'hui", 0, "raccourci touche aujourd'hui zaishen nicholas"},
@@ -85,13 +86,18 @@ namespace {
         {"Cacher l'ivresse et les lunars", 5, "pcons alcool ivresse lunars"},
         {"Seuil d'alerte", 5, "pcons seuil stock alerte"},
         {"Icônes par ligne", 5, "pcons icones ligne"},
-        {"Corriger la caméra et la souris", 6, "camera souris mouse"},
-        {"Débloquer les images par seconde", 6, "fps images seconde"},
-        {"Optimiser le jeu", 6, "optimiser performances"},
-        {"Bloquer le clavier anglais", 6, "clavier anglais langue"},
-        {"Notifications Windows", 6, "notifications windows toast"},
-        {"Améliorations du journal de quêtes", 6, "quetes journal"},
-        {"Ouvrir les réglages complets", 6, "complets avance tous"},
+        {"Prix chez les marchands", 6, "objets bulle prix marchand runes insignes teintures kamadan"},
+        {"Recyclage", 6, "objets bulle recyclage materiaux salvage"},
+        {"Prix des matériaux de recyclage", 6, "objets bulle recyclage materiaux prix"},
+        {"Nicholas le Voyageur", 6, "objets bulle nicholas voyageur collecte"},
+        {"Prix en doré dès", 6, "objets bulle prix seuil or"},
+        {"Corriger la caméra et la souris", 7, "camera souris mouse"},
+        {"Débloquer les images par seconde", 7, "fps images seconde"},
+        {"Optimiser le jeu", 7, "optimiser performances"},
+        {"Bloquer le clavier anglais", 7, "clavier anglais langue"},
+        {"Notifications Windows", 7, "notifications windows toast"},
+        {"Améliorations du journal de quêtes", 7, "quetes journal"},
+        {"Ouvrir les réglages complets", 7, "complets avance tous"},
     };
 
     bool LiteSettingMatches(const LiteSetting& setting, const std::string& query)
@@ -580,6 +586,9 @@ void SettingsWindow::DrawLite()
                 LitePconsWidget::Instance().DrawLiteSettings();
                 break;
             case 6:
+                ItemTooltipModule::Instance().DrawLiteSettings();
+                break;
+            case 7:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");
                 ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
                 ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Le jeu bloque à 90 images/s, même si ton écran va plus haut");

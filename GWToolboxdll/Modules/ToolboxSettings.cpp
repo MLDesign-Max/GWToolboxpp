@@ -314,6 +314,8 @@ namespace {
             &LitePconsWidget::Instance(),
             &PconsWindow::Instance(),
             &CompletionWindow::Instance(),
+            &ItemTooltipModule::Instance(),
+            &PriceCheckerModule::Instance(),
         };
         return allowed.contains(m);
     }

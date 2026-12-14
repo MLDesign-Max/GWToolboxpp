@@ -25,5 +25,6 @@ public:
     void SaveSettings(SettingsDoc& doc) override;
 
     void DrawSettingsInternal() override;
+    void DrawLiteSettings();
     void RegisterSettingsContent() override;
 };
