@@ -105,7 +105,7 @@ Prochaine maquette : le chrono (TimerWidget), encore à l'ancien style.
 
 Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembre dans la conversation).
 
-En maquette (13 décembre, rangée y=11310 du canevas), **Complétion**, pas encore codée :
+**Complétion**, validée le 14 décembre et codée sur la branche (`CompletionWindowLite.inl`, l'ancienne fenêtre reste dans `DrawLegacy`). Maquettes rangée y=11310 du canevas :
 - Noms des missions, zones et avant-postes en français (en jeu ils viennent du jeu, donc dans sa langue). « Masquer ce qui est fait » allumé par défaut.
 - Icône Complétion dans la barre rapide, après Pcons : l'icône « mission » du jeu (bouclier et épées), validée le 14 décembre. Toute icône de la barre rapide doit venir du jeu.
 - Barre de gauche : une icône du jeu par rubrique (élite anniversaire de la profession pour Élites, un héros pour Héros) et une jauge verticale de progression par ligne, validée.
@@ -121,6 +121,8 @@ En maquette (13 décembre, rangée y=11310 du canevas), **Complétion**, pas enc
 - Icônes de mode : casque rouge du mode difficile = texture du jeu `0x45563`. Pas de source propre pour le bouclier du mode normal.
 - Plus tard : Hall des Monuments, couvre-chefs, améliorations d'armes.
 - Dossier d'icônes HD (élites, héros, modes, original et x4) dans les fichiers du projet, `assets-hd/`.
+
+**Bulle des objets** (14 décembre, maquettes rangée y=12180) : on rallume les modules d'origine `ItemTooltipModule` et `PriceCheckerModule`, en français. Lignes ajoutées à la bulle du jeu : Recyclage / Rare, Prix marchand (doré au-delà du seuil, 1 000 or par défaut), « Nicholas en prend N dans 3 semaines ». Réglages › Objets (entre Pcons et Avancé) : 4 interrupteurs (prix, recyclage, prix des matériaux coupé, Nicholas), horizon Nicholas 1 mois / **2 mois** / 6 mois / Toujours (au-delà, pas de ligne), afficher en avant-poste / en zone.
 
 « Mes actions » (hotkeys perso) : dans Réglages › Raccourcis, validé.
 
