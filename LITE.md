@@ -109,7 +109,9 @@ En maquette (13 décembre, rangée y=11310 du canevas), **Complétion**, pas enc
 - Noms des missions, zones et avant-postes en français (en jeu ils viennent du jeu, donc dans sa langue). « Masquer ce qui est fait » allumé par défaut.
 - Icône Complétion dans la barre rapide, après Pcons : l'icône « mission » du jeu (bouclier et épées), validée le 14 décembre. Toute icône de la barre rapide doit venir du jeu.
 - Barre de gauche : une icône du jeu par rubrique (élite anniversaire de la profession pour Élites, un héros pour Héros) et une jauge verticale de progression par ligne, validée.
-- Onglets de campagne : juste le chiffre, sans barre. En cours (14 décembre) : onglets illustrés avec le personnage de chaque boîte (Prophéties, Factions, Nightfall, EotN), bords en biais.
+- Onglets de campagne : juste le chiffre, sans barre, illustrés avec le personnage de chaque boîte (Prophéties, Factions, Nightfall, EotN), bords en biais.
+- Donjons : pas d'onglet à part. Ils sont rangés dans l'onglet EotN (4 onglets au lieu de 5), avec un choix Missions · Donjons dans la ligne d'outils. Validé le 14 décembre.
+- Titres d'élites : on garde les noms du jeu (Tyrien, Canthien, Élonien, Légendaire), chaque carte illustrée par le personnage de sa campagne, Légendaire réunit les trois.
 - État d'une mission : l'icône de la carte du monde de sa campagne (0 à 3 épées, casque en difficile ; bannière pour les missions EotN, porte ou coffre pour les donjons), textures du jeu `WorldMapIcon` dans `CompletionWindow_Constants.h`. Au survol de la ligne, l'icône laisse la place à Voyager.
 - Élites : s'ouvre sur la profession du perso. En haut, les titres Chasseur de compétences élites tyrien (/90), canthien (/120), élonien (/140) et Légendaire (/3). Les élites communes comptent pour les 3. Icônes à prendre dans le jeu (`GW::Skill::icon_file_id_hi_res` via `GwDatModule::LoadTextureFromFileId`), pas de téléchargement.
 - Clic sur un héros ou une élite : petite bulle « Ouvrir la page wiki ? » accrochée au portrait, avec « Ne plus demander », gardé.
