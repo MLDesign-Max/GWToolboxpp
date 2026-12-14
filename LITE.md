@@ -111,6 +111,7 @@ En maquette (13 décembre, rangée y=11310 du canevas), **Complétion**, pas enc
 - Barre de gauche : une icône du jeu par rubrique (élite anniversaire de la profession pour Élites, un héros pour Héros) et une jauge verticale de progression par ligne, validée.
 - Onglets de campagne : juste le chiffre, sans barre, illustrés avec le personnage de chaque boîte (Prophéties, Factions, Nightfall, EotN), bords en biais.
 - Donjons : pas d'onglet à part. Ils sont rangés dans l'onglet EotN (4 onglets au lieu de 5), avec un choix Missions · Donjons dans la ligne d'outils. Validé le 14 décembre.
+- Vainqueur : 3 onglets (Prophéties, Factions, Nightfall). Les zones d'EotN ne se vainquent pas.
 - Titres d'élites : on garde les noms du jeu (Tyrien, Canthien, Élonien, Légendaire), chaque carte illustrée par le personnage de sa campagne, Légendaire réunit les trois.
 - Icônes EotN (mission, donjon, versions difficiles) : floues en maquette faute de source. Au prochain push sur master, rendre visible dans la Lite la section « Loaded Textures by GW File » de la fenêtre Info (aujourd'hui sous `#ifdef _DEBUG`), pour que Max exporte les vraies textures en DDS et les retravaille.
 - État d'une mission : l'icône de la carte du monde de sa campagne (0 à 3 épées, casque en difficile ; bannière pour les missions EotN, porte ou coffre pour les donjons), textures du jeu `WorldMapIcon` dans `CompletionWindow_Constants.h`. Au survol de la ligne, l'icône laisse la place à Voyager.
