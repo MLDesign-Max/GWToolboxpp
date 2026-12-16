@@ -861,7 +861,7 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
             SettingsWindow::Instance().ToggleVisible();
         }
         ImGui::SameLine(0.f, gap);
-        if (image_button("##toolbox", "toolbox.png", MainWindow::Instance().visible, "Toolbox : tous les outils")) {
+        if (image_button("##toolbox", "toolbox_logo.png", MainWindow::Instance().visible, "Toolbox : tous les outils")) {
             MainWindow::Instance().ToggleVisible();
         }
 
@@ -959,7 +959,7 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
     const auto content_width = ImGui::GetContentRegionAvail().x;
     const auto square = ImGui::GetFrameHeight();
     const auto ghost = square - 4.f * scale;
-    if (const auto logo = Image("quickbar", "toolbox.png"); logo && *logo) {
+    if (const auto logo = Image("quickbar", "toolbox_logo.png"); logo && *logo) {
         DrawImage(logo, square);
         ImGui::SameLine(0.f, 6.f * scale);
     }
