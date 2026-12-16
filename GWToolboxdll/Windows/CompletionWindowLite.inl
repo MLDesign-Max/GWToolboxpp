@@ -33,6 +33,7 @@ namespace {
     constexpr ImU32 lite_muted = IM_COL32(203, 191, 166, 255);
     constexpr ImU32 lite_dim = IM_COL32(163, 157, 146, 255);
     constexpr uint32_t hard_mode_texture = 0x45563;
+    constexpr ImVec2 hard_mode_uv1 = {0.5f, 1.f};
 
     LiteSection lite_section = LiteSection::Missions;
     std::map<LiteSection, Campaign> lite_campaign = {
@@ -228,7 +229,8 @@ namespace {
         IDirect3DTexture9* icons_out[4] = {nullptr};
         const auto count = m->GetLoadedIcons(icons_out);
         for (size_t i = 0; i < count; i++) {
-            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), m->IconUv1());
+            const auto uv1 = m->IconUv1();
+            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), uv1.x > 0.f ? uv1 : ImVec2(1.f, 1.f));
         }
     }
 
@@ -1015,7 +1017,7 @@ namespace {
             const auto icon_size = 28.f * scale;
             const auto icon_min = ImVec2(pos.x + 12.f * scale, pos.y + (height - icon_size) / 2.f);
             if (const auto icon = LiteNavIcon(entry.section); icon && *icon) {
-                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size}, {0.f, 0.f}, entry.section == LiteSection::Vanquish ? hard_mode_uv1 : ImVec2(1.f, 1.f));
             }
             const auto tally = LiteSectionTally(entry.section);
             const auto top = pos.y + (height - line * 2.f) / 2.f;
@@ -1079,23 +1081,23 @@ namespace {
         if (section != LiteSection::Missions && !locked) return;
         const auto size = 26.f * scale;
         const auto draw_list = ImGui::GetWindowDrawList();
-        const auto icon = [&](IDirect3DTexture9** texture, bool on, const char* id, const char* tip) {
+        const auto icon = [&](IDirect3DTexture9** texture, bool on, const char* id, const char* tip, const ImVec2 uv1) {
             const auto pos = ImGui::GetCursorScreenPos();
             const auto clicked = ImGui::InvisibleButton(id, {size, size});
             Lite::Tooltip(tip);
             if (texture && *texture) {
-                draw_list->AddImage(*texture, pos, {pos.x + size, pos.y + size}, {0.f, 0.f}, {1.f, 1.f}, on ? IM_COL32_WHITE : IM_COL32(130, 125, 115, 115));
+                draw_list->AddImage(*texture, pos, {pos.x + size, pos.y + size}, {0.f, 0.f}, uv1, on ? IM_COL32_WHITE : IM_COL32(130, 125, 115, 115));
             }
             if (on) draw_list->AddRect(pos, {pos.x + size, pos.y + size}, lite_gold, 4.f * scale, 0, 1.5f);
             return clicked && !locked;
         };
         const auto hard = locked || hard_mode;
-        if (icon(Lite::Image("completion", "mode_normal.png"), !hard, "##nm", "Mode normal") && hard_mode) {
+        if (icon(Lite::Image("completion", "mode_normal.png"), !hard, "##nm", "Mode normal", ImVec2(1.f, 1.f)) && hard_mode) {
             hard_mode = false;
             CompletionWindow::Instance().CheckProgress();
         }
         ImGui::SameLine(0.f, 6.f * scale);
-        if (icon(GwDatModule::LoadTextureFromFileId(hard_mode_texture), hard, "##hm", "Mode difficile") && !hard_mode) {
+        if (icon(GwDatModule::LoadTextureFromFileId(hard_mode_texture), hard, "##hm", "Mode difficile", hard_mode_uv1) && !hard_mode) {
             hard_mode = true;
             CompletionWindow::Instance().CheckProgress();
         }
