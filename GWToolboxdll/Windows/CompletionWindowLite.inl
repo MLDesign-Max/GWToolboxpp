@@ -222,8 +222,10 @@ namespace {
         IDirect3DTexture9* icons_out[4] = {nullptr};
         const auto count = m->GetLoadedIcons(icons_out);
         for (size_t i = 0; i < count; i++) {
+            const auto uv0 = m->IconUv0();
             const auto uv1 = m->IconUv1();
-            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), uv1.x > 0.f ? uv1 : ImVec2(1.f, 1.f));
+            const auto sprite_set = uv0.x != uv1.x || uv0.y != uv1.y;
+            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, uv0, sprite_set ? uv1 : ImGui::CalculateUvCrop(icons_out[i], {size, size}));
         }
     }
 
@@ -464,11 +466,13 @@ namespace {
         if (texture && *texture && top_width > 0.f) {
             const auto art_from = std::max(0.f, 1.f - height * 2.f / top_width);
             const auto art = shape.Slice(art_from, 1.f);
+            const auto box_left = std::min(art.top_left.x, art.bottom_left.x);
+            const auto box_width = std::max(art.top_right.x, art.bottom_right.x) - box_left;
             D3DSURFACE_DESC desc{};
             ImVec2 uv0 = {0.f, 0.f};
             ImVec2 uv1 = {1.f, 1.f};
             if (SUCCEEDED((*texture)->GetLevelDesc(0, &desc)) && desc.Height) {
-                const auto target_ratio = (art.top_right.x - art.top_left.x) / height;
+                const auto target_ratio = box_width / height;
                 const auto texture_ratio = static_cast<float>(desc.Width) / static_cast<float>(desc.Height);
                 if (texture_ratio > target_ratio) {
                     uv0.x = (1.f - target_ratio / texture_ratio) / 2.f;
@@ -479,7 +483,11 @@ namespace {
                     uv1.y = 1.f - uv0.y;
                 }
             }
-            draw_list->AddImageQuad(*texture, art.top_left, art.top_right, art.bottom_right, art.bottom_left, uv0, {uv1.x, uv0.y}, uv1, {uv0.x, uv1.y}, tint);
+            const auto uv_at = [&](const ImVec2& point) {
+                return ImVec2(uv0.x + (uv1.x - uv0.x) * (point.x - box_left) / box_width, uv0.y + (uv1.y - uv0.y) * (point.y - art.top_left.y) / height);
+            };
+            draw_list->AddImageQuad(*texture, art.top_left, art.top_right, art.bottom_right, art.bottom_left, uv_at(art.top_left), uv_at(art.top_right), uv_at(art.bottom_right),
+                                    uv_at(art.bottom_left), tint);
             LiteSlantGradient(draw_list, art.Slice(0.f, 0.35f), background, 255, 0);
         }
         const auto shade = IM_COL32(12, 9, 6, 0);
