@@ -17,18 +17,21 @@ namespace {
         Campaign campaign;
         const char* label;
         const char* art;
+        const char* art_off;
         ImU32 color;
     };
 
     constexpr LiteTab lite_tabs[] = {
-        {Campaign::Prophecies, "Prophéties", "prophecies_tab.jpg", IM_COL32(37, 43, 75, 255)},
-        {Campaign::Factions, "Factions", "factions_tab.jpg", IM_COL32(74, 42, 26, 255)},
-        {Campaign::Nightfall, "Nightfall", "nightfall_tab.jpg", IM_COL32(26, 39, 70, 255)},
-        {Campaign::EyeOfTheNorth, "EotN", "eotn_tab.jpg", IM_COL32(116, 40, 26, 255)},
+        {Campaign::Prophecies, "Prophéties", "prophecies_tab.jpg", "prophecies_tab_off.jpg", IM_COL32(37, 43, 75, 255)},
+        {Campaign::Factions, "Factions", "factions_tab.jpg", "factions_tab_off.jpg", IM_COL32(74, 42, 26, 255)},
+        {Campaign::Nightfall, "Nightfall", "nightfall_tab.jpg", "nightfall_tab_off.jpg", IM_COL32(26, 39, 70, 255)},
+        {Campaign::EyeOfTheNorth, "EotN", "eotn_tab.jpg", "eotn_tab_off.jpg", IM_COL32(116, 40, 26, 255)},
     };
 
     constexpr const char* lite_profession_names[] = {"Toutes", "Guerrier", "Rôdeur", "Moine", "Nécromant", "Envoûteur", "Élémentaliste", "Assassin", "Ritualiste", "Parangon", "Derviche"};
     constexpr ImU32 lite_gold = IM_COL32(233, 205, 132, 255);
+    constexpr ImU32 lite_gold_hover = IM_COL32(233, 205, 132, 217);
+    constexpr ImU32 lite_bronze = IM_COL32(168, 128, 63, 115);
     constexpr ImU32 lite_text = IM_COL32(232, 220, 194, 255);
     constexpr ImU32 lite_muted = IM_COL32(203, 191, 166, 255);
     constexpr ImU32 lite_dim = IM_COL32(163, 157, 146, 255);
@@ -212,19 +215,6 @@ namespace {
             uv1.y = 1.f - uv0.y;
         }
         draw_list->AddImageRounded(texture, min, max, uv0, uv1, tint, rounding);
-    }
-
-    void LiteArt(ImDrawList* draw_list, IDirect3DTexture9** texture, const ImVec2& min, const ImVec2& max, ImU32 background, bool lit)
-    {
-        const auto scale = ImGui::FontScale();
-        draw_list->AddRectFilled(min, max, background, 5.f * scale);
-        if (texture && *texture) {
-            const auto height = max.y - min.y;
-            const auto art_min = ImVec2(std::max(min.x, max.x - height * 2.f), min.y);
-            LiteCover(draw_list, *texture, art_min, max, lit ? IM_COL32_WHITE : IM_COL32(150, 140, 130, 255), 5.f * scale);
-            Lite::GradientRect(draw_list, art_min, {art_min.x + (max.x - art_min.x) * 0.45f, max.y}, {{0.f, 255}, {1.f, 0}}, background, true);
-        }
-        Lite::GradientRect(draw_list, min, {min.x + (max.x - min.x) * 0.6f, max.y}, {{0.f, 235}, {1.f, 0}}, IM_COL32(12, 9, 6, 0), true);
     }
 
     void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size)
@@ -464,7 +454,7 @@ namespace {
         draw_list->PrimWriteVtx(shape.bottom_left, uv, left);
     }
 
-    void LiteSlantTab(ImDrawList* draw_list, const LiteSlant& shape, IDirect3DTexture9** texture, const ImU32 background, const bool lit, const bool on)
+    void LiteSlantCard(ImDrawList* draw_list, const LiteSlant& shape, IDirect3DTexture9** texture, const ImU32 background, const ImU32 tint, const ImU32 border, const float border_width)
     {
         const auto scale = ImGui::FontScale();
         const ImVec2 outline[4] = {shape.top_left, shape.top_right, shape.bottom_right, shape.bottom_left};
@@ -489,14 +479,19 @@ namespace {
                     uv1.y = 1.f - uv0.y;
                 }
             }
-            draw_list->AddImageQuad(*texture, art.top_left, art.top_right, art.bottom_right, art.bottom_left, uv0, {uv1.x, uv0.y}, uv1, {uv0.x, uv1.y},
-                                    lit ? IM_COL32_WHITE : IM_COL32(150, 140, 130, 255));
+            draw_list->AddImageQuad(*texture, art.top_left, art.top_right, art.bottom_right, art.bottom_left, uv0, {uv1.x, uv0.y}, uv1, {uv0.x, uv1.y}, tint);
             LiteSlantGradient(draw_list, art.Slice(0.f, 0.35f), background, 255, 0);
         }
         const auto shade = IM_COL32(12, 9, 6, 0);
         LiteSlantGradient(draw_list, shape.Slice(0.f, 0.42f), shade, 235, 153);
         LiteSlantGradient(draw_list, shape.Slice(0.42f, 1.f), shade, 153, 13);
-        draw_list->AddPolyline(outline, 4, on ? lite_gold : IM_COL32(233, 205, 132, 150), ImDrawFlags_Closed, (on ? 1.5f : 1.f) * scale);
+        draw_list->AddPolyline(outline, 4, border, ImDrawFlags_Closed, border_width * scale);
+    }
+
+    LiteSlant LiteSlantAt(const ImVec2& min, const ImVec2& max, const bool first, const bool last)
+    {
+        const auto slant = 12.f * ImGui::FontScale();
+        return {{first ? min.x : min.x + slant, min.y}, {max.x, min.y}, {last ? max.x : max.x - slant, max.y}, {min.x, max.y}};
     }
 
     void LiteCampaignTabs(LiteSection section)
@@ -508,7 +503,6 @@ namespace {
         if (std::ranges::find(campaigns, active) == campaigns.end()) active = campaigns.front();
         const auto width = ImGui::GetContentRegionAvail().x - 28.f * scale;
         const auto overlap = 8.f * scale;
-        const auto slant = 12.f * scale;
         const auto tab_count = static_cast<float>(campaigns.size());
         const auto tab_width = (width + overlap * (tab_count - 1.f)) / tab_count;
         const auto height = 58.f * scale;
@@ -527,15 +521,23 @@ namespace {
             const auto hovered = ImGui::IsItemHovered();
             ImGui::PopID();
             const auto on = active == campaign;
-            const LiteSlant shape = {{first ? min.x : min.x + slant, min.y}, {max.x, min.y}, {last ? max.x : max.x - slant, max.y}, {min.x, max.y}};
-            LiteSlantTab(draw_list, shape, tab ? Lite::Image("completion", tab->art) : nullptr, tab ? tab->color : IM_COL32(30, 24, 18, 255), on || hovered, on);
+            const auto color = tab ? tab->color : IM_COL32(30, 24, 18, 255);
+            const auto r = static_cast<float>((color >> IM_COL32_R_SHIFT) & 0xFF);
+            const auto g = static_cast<float>((color >> IM_COL32_G_SHIFT) & 0xFF);
+            const auto b = static_cast<float>((color >> IM_COL32_B_SHIFT) & 0xFF);
+            const auto luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+            const auto dim = [luma](const float channel) { return static_cast<int>((channel * 0.3f + luma * 0.7f) * 0.55f); };
+            const auto background = on ? color : IM_COL32(dim(r), dim(g), dim(b), 255);
+            const auto art = tab ? Lite::Image("completion", on ? tab->art : tab->art_off) : nullptr;
+            LiteSlantCard(draw_list, LiteSlantAt(min, max, first, last), art, background, on ? IM_COL32_WHITE : IM_COL32(140, 140, 140, 255),
+                          on ? lite_gold : hovered ? lite_gold_hover : lite_bronze, on ? 1.5f : 1.f);
             const auto tally = LiteTabTally(section, campaign);
             const auto line = ImGui::GetTextLineHeight();
             const auto top = min.y + (height - line * 2.f) / 2.f;
             const auto text_x = min.x + (first ? 14.f : 22.f) * scale;
             Lite::ShadowText(draw_list, {text_x, top}, on ? lite_gold : lite_text, LiteCampaignLabel(campaign));
             const auto count = std::format("{}/{}", tally.done, tally.total);
-            Lite::ShadowText(draw_list, {text_x, top + line}, tally.done == tally.total && tally.total ? IM_COL32(159, 194, 122, 255) : lite_muted, count.c_str());
+            Lite::ShadowText(draw_list, {text_x, top + line}, lite_muted, count.c_str());
         }
         ImGui::SetCursorScreenPos({origin.x, origin.y + height + 8.f * scale});
     }
@@ -722,64 +724,106 @@ namespace {
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· titres de %s", chosen_player_name_s.c_str());
         const auto core = counts.by_campaign.contains(Campaign::Core) ? counts.by_campaign.at(Campaign::Core) : LiteTally{};
-        struct Title {
-            const char* name;
-            const char* from;
-            Campaign campaign;
-            const char* art;
+        constexpr std::pair<const char*, Campaign> titles[] = {
+            {"Tyrien", Campaign::Prophecies},
+            {"Canthien", Campaign::Factions},
+            {"Élonien", Campaign::Nightfall},
         };
-        constexpr Title titles[] = {
-            {"Tyrien", "Prophéties + commun", Campaign::Prophecies, "prophecies_tab.jpg"},
-            {"Canthien", "Factions + commun", Campaign::Factions, "factions_tab.jpg"},
-            {"Élonien", "Nightfall + commun", Campaign::Nightfall, "nightfall_tab.jpg"},
-        };
-        const auto width = ImGui::GetContentRegionAvail().x - 28.f * scale;
-        const auto gap = 6.f * scale;
-        const auto card_width = (width - gap * 3.f) / 4.f;
-        const auto height = 62.f * scale;
-        const auto origin = ImVec2(ImGui::GetCursorScreenPos().x + 14.f * scale, ImGui::GetCursorScreenPos().y + 2.f * scale);
-        const auto line = ImGui::GetTextLineHeight();
+        LiteTally tallies[3];
         int maxed = 0;
         for (int i = 0; i < 3; i++) {
-            auto tally = counts.by_campaign.contains(titles[i].campaign) ? counts.by_campaign.at(titles[i].campaign) : LiteTally{};
-            tally.Add(core);
-            if (tally.total && tally.done == tally.total) maxed++;
-            const auto min = ImVec2(origin.x + i * (card_width + gap), origin.y);
-            const auto max = ImVec2(min.x + card_width, min.y + height);
-            LiteArt(draw_list, Lite::Image("completion", titles[i].art), min, max, IM_COL32(12, 9, 6, 255), true);
-            const auto top = min.y + (height - line * 2.f - 8.f * scale) / 2.f;
-            Lite::ShadowText(draw_list, {min.x + 10.f * scale, top}, lite_text, titles[i].name);
-            const auto count = std::format("{}/{}", tally.done, tally.total);
-            const auto name_w = ImGui::CalcTextSize(titles[i].name).x;
-            Lite::ShadowText(draw_list, {min.x + 16.f * scale + name_w, top}, lite_muted, count.c_str());
-            draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, {min.x + 10.f * scale, top + line}, lite_dim, titles[i].from);
-            const auto bar_min = ImVec2(min.x + 10.f * scale, top + line * 2.f + 3.f * scale);
-            LiteGauge(draw_list, bar_min, {bar_min.x + card_width * 0.58f, bar_min.y + 3.f * scale}, LiteFraction(tally), true);
-            draw_list->AddRect(min, max, IM_COL32(168, 128, 63, 128), 5.f * scale);
+            tallies[i] = counts.by_campaign.contains(titles[i].second) ? counts.by_campaign.at(titles[i].second) : LiteTally{};
+            tallies[i].Add(core);
+            if (tallies[i].total && tallies[i].done == tallies[i].total) maxed++;
         }
-        const auto min = ImVec2(origin.x + 3.f * (card_width + gap), origin.y);
-        const auto max = ImVec2(min.x + card_width, min.y + height);
-        draw_list->AddRectFilled(min, max, IM_COL32(12, 9, 6, 255), 5.f * scale);
-        const char* strips[] = {"prophecies_sq.jpg", "factions_sq.jpg", "nightfall_sq.jpg"};
-        const auto strip_w = card_width * 0.44f / 3.f;
-        for (int i = 0; i < 3; i++) {
-            const auto s_min = ImVec2(max.x - card_width * 0.44f + i * strip_w, min.y);
-            if (const auto tex = Lite::Image("completion", strips[i]); tex && *tex) {
-                LiteCover(draw_list, *tex, s_min, {s_min.x + strip_w - 2.f * scale, max.y}, IM_COL32_WHITE, 0.f);
+        const auto start = ImGui::GetCursorScreenPos();
+        const auto width = ImGui::GetContentRegionAvail().x - 28.f * scale;
+        const auto overlap = 8.f * scale;
+        const auto card_width = (width + overlap * 3.f) / 4.f;
+        const auto height = 58.f * scale;
+        const auto origin = ImVec2(start.x + 14.f * scale, start.y + 2.f * scale);
+        const auto line = ImGui::GetTextLineHeight();
+        const auto gauge_width = 64.f * scale;
+        const auto gold = ImGui::ColorConvertU32ToFloat4(lite_gold);
+        const auto muted = ImGui::ColorConvertU32ToFloat4(lite_muted);
+        const auto dim = ImGui::ColorConvertU32ToFloat4(lite_dim);
+        for (int i = 0; i < 4; i++) {
+            const auto min = ImVec2(origin.x + static_cast<float>(i) * (card_width - overlap), origin.y);
+            const auto max = ImVec2(min.x + card_width, min.y + height);
+            ImGui::SetCursorScreenPos(min);
+            ImGui::PushID(i);
+            ImGui::InvisibleButton("##title", {card_width, height});
+            const auto hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const auto shape = LiteSlantAt(min, max, i == 0, i == 3);
+            const auto legendary = i == 3;
+            const auto done = !legendary && tallies[i].total && tallies[i].done == tallies[i].total;
+            const auto tab = legendary ? nullptr : LiteTabFor(titles[i].second);
+            const auto art = legendary ? Lite::Image("completion", "legendary.jpg") : tab ? Lite::Image("completion", tab->art) : nullptr;
+            const auto background = tab ? tab->color : IM_COL32(12, 9, 6, 255);
+            const auto framed = legendary || done;
+            LiteSlantCard(draw_list, shape, art, background, IM_COL32_WHITE, framed ? lite_gold : hovered ? lite_gold_hover : lite_bronze, framed ? 1.5f : 1.f);
+            if (hovered) {
+                const ImVec2 outline[4] = {shape.top_left, shape.top_right, shape.bottom_right, shape.bottom_left};
+                draw_list->AddConvexPolyFilled(outline, 4, IM_COL32(255, 228, 170, 18));
+            }
+            const auto text_x = min.x + (i == 0 ? 14.f : 22.f) * scale;
+            const auto top = min.y + (height - line * 2.f - 7.f * scale) / 2.f;
+            const auto bar_min = ImVec2(text_x, top + line * 2.f + 4.f * scale);
+            if (legendary) {
+                Lite::ShadowText(draw_list, {text_x, top}, lite_gold, ICON_FA_STAR " Légendaire");
+                const auto legend = std::format("{} sur 3", maxed);
+                Lite::ShadowText(draw_list, {text_x, top + line}, lite_muted, legend.c_str());
+                const auto segment = (gauge_width - 6.f * scale) / 3.f;
+                for (int k = 0; k < 3; k++) {
+                    const auto s_min = ImVec2(bar_min.x + static_cast<float>(k) * (segment + 3.f * scale), bar_min.y);
+                    draw_list->AddRectFilled(s_min, {s_min.x + segment, s_min.y + 3.f * scale}, k < maxed ? lite_gold : IM_COL32(0, 0, 0, 178), 2.f);
+                }
+                if (hovered) {
+                    ImGui::BeginTooltip();
+                    ImGui::TextColored(gold, ICON_FA_STAR " Légendaire · %d sur 3", maxed);
+                    ImGui::TextColored(muted, "Terminer les 3 titres de campagne");
+                    for (int k = 0; k < 3; k++) {
+                        const auto title_done = tallies[k].total && tallies[k].done == tallies[k].total;
+                        ImGui::TextColored(title_done ? gold : ImGui::ColorConvertU32ToFloat4(lite_text), "%s", titles[k].first);
+                        ImGui::SameLine(110.f * scale);
+                        if (title_done) ImGui::TextColored(gold, ICON_FA_CHECK " terminé");
+                        else ImGui::Text("%zu / %zu", tallies[k].done, tallies[k].total);
+                    }
+                    ImGui::EndTooltip();
+                }
+                continue;
+            }
+            const auto& tally = tallies[i];
+            const auto name = done ? std::format("{} " ICON_FA_CHECK, titles[i].first) : std::string(titles[i].first);
+            Lite::ShadowText(draw_list, {text_x, top}, done ? lite_gold : lite_text, name.c_str());
+            const auto count = done ? std::format("Terminé · {}/{}", tally.total, tally.total) : std::format("{}/{}", tally.done, tally.total);
+            Lite::ShadowText(draw_list, {text_x, top + line}, done ? lite_gold : lite_muted, count.c_str());
+            LiteGauge(draw_list, bar_min, {bar_min.x + gauge_width, bar_min.y + 3.f * scale}, LiteFraction(tally), true);
+            if (hovered) {
+                ImGui::BeginTooltip();
+                ImGui::TextColored(gold, "%s · %zu / %zu", titles[i].first, tally.done, tally.total);
+                ImGui::TextColored(muted, "Élites de %s + élites communes", LiteCampaignLabel(titles[i].second));
+                if (done) {
+                    ImGui::TextColored(gold, "Titre terminé");
+                }
+                else {
+                    ImGui::Text("%zu encore à capturer", tally.total - tally.done);
+                    if (lite_profession > 0) {
+                        size_t missing = 0;
+                        for (const auto campaign : {titles[i].second, Campaign::Core}) {
+                            if (!elite_skills.contains(campaign)) continue;
+                            for (const auto skill : elite_skills.at(campaign)) {
+                                if (static_cast<int>(skill->profession) == lite_profession && !skill->is_completed) missing++;
+                            }
+                        }
+                        ImGui::TextColored(dim, "dont %zu pour ton %s", missing, lite_profession_names[lite_profession]);
+                    }
+                }
+                ImGui::EndTooltip();
             }
         }
-        Lite::GradientRect(draw_list, {max.x - card_width * 0.48f, min.y}, {max.x - card_width * 0.3f, max.y}, {{0.f, 240}, {1.f, 0}}, IM_COL32(12, 9, 6, 0), true);
-        const auto top = min.y + (height - line * 2.f - 8.f * scale) / 2.f;
-        Lite::ShadowText(draw_list, {min.x + 10.f * scale, top}, lite_gold, ICON_FA_STAR " Légendaire");
-        const auto legend = std::format("{} sur 3 titres", maxed);
-        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.82f, {min.x + 10.f * scale, top + line}, lite_dim, legend.c_str());
-        for (int i = 0; i < 3; i++) {
-            const auto seg_w = (card_width * 0.5f - 6.f * scale) / 3.f;
-            const auto s_min = ImVec2(min.x + 10.f * scale + i * (seg_w + 3.f * scale), top + line * 2.f + 3.f * scale);
-            draw_list->AddRectFilled(s_min, {s_min.x + seg_w, s_min.y + 3.f * scale}, i < maxed ? lite_gold : IM_COL32(0, 0, 0, 165), 2.f);
-        }
-        draw_list->AddRect(min, max, lite_gold, 5.f * scale, 0, 1.5f);
-        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, origin.y + height + 8.f * scale});
+        ImGui::SetCursorScreenPos({start.x, origin.y + height + 8.f * scale});
     }
 
     void LiteProfessionMenu(const LiteEliteCounts& counts)
