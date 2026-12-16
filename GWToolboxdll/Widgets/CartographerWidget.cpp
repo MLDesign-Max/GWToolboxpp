@@ -77,7 +77,7 @@ namespace Carto {
     // World map coords have north at -y.
     const char* CompassDir(const GW::Vec2f& from, const GW::Vec2f& to)
     {
-        static constexpr const char* dirs[] = {"E", "SE", "S", "SW", "W", "NW", "N", "NE"};
+        static constexpr const char* dirs[] = {"à l'est", "au sud-est", "au sud", "au sud-ouest", "à l'ouest", "au nord-ouest", "au nord", "au nord-est"};
         const int idx = static_cast<int>(roundf(atan2f(to.y - from.y, to.x - from.x) / (IM_PI / 4.f)));
         return dirs[(idx + 8) % 8];
     }
@@ -1244,15 +1244,15 @@ namespace Carto {
             const auto& name = Resources::GetMapName(owner.map_id)->string();
             const auto& travel = Resources::GetMapName(owner.travel_to)->string();
             if (!out.empty()) out += "\n";
-            out += std::format("{} (map {}, file 0x{:X})", name.empty() ? "Unnamed map" : name.c_str(),
+            out += std::format("{} (carte {}, fichier 0x{:X})", name.empty() ? "Carte sans nom" : name.c_str(),
                                static_cast<int>(owner.map_id), owner.file_id);
-            out += owner.travel_to == GW::Constants::MapID::None || travel.empty() ? "\nNo outpost travels there" : "\nTravel to " + travel;
+            out += owner.travel_to == GW::Constants::MapID::None || travel.empty() ? "\nAucun avant-poste n'y mène" : "\nVoyager à " + travel;
             if (why_lines) {
                 out += std::format("\nwalkable: {}\nexplorable: {}",
                                    owner.under_tile ? "true" : "false", owner.connected ? "true" : "false");
             }
         }
-        return out + std::format("\nUnexplored square ({}, {})", q.cell.first, q.cell.second);
+        return out + std::format("\nCase inexplorée ({}, {})", q.cell.first, q.cell.second);
     }
 
 
@@ -1264,19 +1264,19 @@ namespace Carto {
 
     void BuildStatusText(char* buf, const size_t len)
     {
-        static constexpr const char* no_goal = "no reachable square credits your fog point - right-click it on the map to remove it";
+        static constexpr const char* no_goal = "aucune case accessible ne dévoile ton point de brouillard : clic droit dessus sur la carte pour le retirer";
         if (!target.valid) {
             const char* idle = blocked_point ? no_goal
-                : map_fog_cells == 0 ? "nothing left to uncover on this map"
-                : !probe->complete ? "scanning this map's fog..."
-                : "nothing reachable left here - travel on, or add a fog point";
+                : map_fog_cells == 0 ? "plus rien à dévoiler sur cette carte"
+                : !probe->complete ? "analyse du brouillard de cette carte..."
+                : "plus rien d'accessible ici : change de zone ou ajoute un point de brouillard";
             snprintf(buf, len, "%s", idle);
             return;
         }
         if (arrived) {
             snprintf(buf, len, target.custom
-                         ? "standing in the square for your fog point - if it does not register, take a step or click-walk"
-                         : "standing in the right tile - if it does not register, take a step or click-walk");
+                         ? "tu es sur la case de ton point de brouillard : si rien ne se passe, fais un pas"
+                         : "tu es sur la bonne case : si rien ne se passe, fais un pas");
             return;
         }
         const GW::Vec2f* goal = TargetGoal();
@@ -1287,18 +1287,18 @@ namespace Carto {
         const float dist_k = sqrtf(Dist2(player_wm_cached, *goal)) * kGwinchesPerWorldMapUnit / 1000.f;
         if (target.custom) {
             if (target.goal == GoalKind::Stand) {
-                snprintf(buf, len, "stand in the square %.1fk units %s of you to uncover your fog point", dist_k,
+                snprintf(buf, len, "va sur la case à %.1fk unités %s pour dévoiler ton point de brouillard", dist_k,
                          CompassDir(player_wm_cached, *goal));
                 return;
             }
-            snprintf(buf, len, "heading to your fog point, %.1fk units %s of you%s", dist_k,
+            snprintf(buf, len, "en route vers ton point de brouillard, à %.1fk unités %s%s", dist_k,
                      CompassDir(player_wm_cached, *goal),
-                     target.goal == GoalKind::Elsewhere ? " (another map)" : "");
+                     target.goal == GoalKind::Elsewhere ? " (sur une autre carte)" : "");
             return;
         }
-        snprintf(buf, len, "stand in the square %.1fk units %s of you to uncover %d %s%s", dist_k,
-                 CompassDir(player_wm_cached, target.wm), target.reveals, target.reveals == 1 ? "square" : "squares",
-                 blocked_point ? " (a fog point here credits nothing reachable)" : "");
+        snprintf(buf, len, "va sur la case à %.1fk unités %s pour dévoiler %d %s%s", dist_k,
+                 CompassDir(player_wm_cached, target.wm), target.reveals, target.reveals == 1 ? "case" : "cases",
+                 blocked_point ? " (un point de brouillard ici n'est pas accessible)" : "");
     }
 
     int FindCustomPointNear(const GW::Vec2f& wm, const float max_dist)
@@ -1338,11 +1338,11 @@ namespace Carto {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         const ImVec2 item_size = {250.f * ImGui::FontScale(), 0.f};
         {
-            ImGui::TextColored(ImColor(kTargetColor).Value, ICON_FA_MAP_MARKED_ALT " Cartographer");
-            char status[224];
+            ImGui::TextColored(ImColor(kTargetColor).Value, ICON_FA_MAP_MARKED_ALT " Cartographe");
+            char status[320];
             BuildStatusText(status, sizeof(status));
             ImGui::TextDisabled("%s", status);
-            if (map_fog_cells > 0) ImGui::TextDisabled("%d squares left to uncover on this map", map_fog_cells);
+            if (map_fog_cells > 0) ImGui::TextDisabled("%d cases encore à dévoiler sur cette carte", map_fog_cells);
 
             const float near_dist = px_per_wm_unit > 0.f ? 12.f / px_per_wm_unit : 8.f;
             const int point_here = FindCustomPointNear(click_wm, near_dist);
@@ -1350,30 +1350,30 @@ namespace Carto {
             const bool on_suggestion = target.valid && !target.custom
                 && CreditCellAt(click_wm) == std::pair{target.cx, target.cy};
             if (target.valid && (on_suggestion || (target.custom && point_here >= 0))) {
-                if (ImGui::Button(target.custom ? "Remove this fog point" : "Skip this suggestion", item_size)) {
+                if (ImGui::Button(target.custom ? "Retirer ce point de brouillard" : "Passer cette suggestion", item_size)) {
                     CartographerWidget::SkipCurrentTarget(false);
                     keep_open = false;
                 }
-                if (!target.custom && ImGui::Button("Never suggest this spot again", item_size)) {
+                if (!target.custom && ImGui::Button("Ne plus jamais proposer cet endroit", item_size)) {
                     CartographerWidget::SkipCurrentTarget(true);
                     keep_open = false;
                 }
             }
             else if (point_here >= 0) {
-                if (ImGui::Button("Remove fog point", item_size)) {
+                if (ImGui::Button("Retirer le point de brouillard", item_size)) {
                     CartographerWidget::RemoveCustomPointNear(click_wm, near_dist);
                     keep_open = false;
                 }
             }
             else {
-                if (ImGui::Button("Add fog point here", item_size)) {
+                if (ImGui::Button("Ajouter un point de brouillard ici", item_size)) {
                     CartographerWidget::AddCustomPoint(click_wm);
                     keep_open = false;
                 }
             }
             if (custom_points.size() > 1) {
                 char label[48];
-                snprintf(label, sizeof(label), "Clear all %u fog points", static_cast<unsigned>(custom_points.size()));
+                snprintf(label, sizeof(label), "Retirer les %u points de brouillard", static_cast<unsigned>(custom_points.size()));
                 if (ImGui::Button(label, item_size)) {
                     CartographerWidget::ClearCustomPoints();
                     keep_open = false;
@@ -1465,23 +1465,23 @@ namespace Carto {
         if (!hovered) return;
         // Only inside the square's own rectangle: elsewhere "not from the loaded map" is trivially true.
         if (InMapBounds(hovered->cx, hovered->cy) && !ThisMapCanCredit(hovered->cx, hovered->cy)) {
-            warning_out = "Not uncoverable from the currently loaded map";
+            warning_out = "Impossible à dévoiler depuis la carte où tu es";
         }
         RequestOwnerQuery(hovered->cx, hovered->cy);
         const auto* resolved = FinishedOwnerQuery(hovered->cx, hovered->cy);
         if (!resolved) {
-            tooltip_out = std::format("Unexplored square ({}, {})\nReading the map files to find the ground that credits it...", hovered->cx, hovered->cy);
+            tooltip_out = std::format("Case inexplorée ({}, {})\nLecture des cartes pour trouver d'où la dévoiler...", hovered->cx, hovered->cy);
             return;
         }
         if (!resolved->owners.empty()) {
             tooltip_out = OwnerTooltip(*resolved, false);
             return;
         }
-        tooltip_out = std::format("Unexplored square ({}, {})\nNo map that could credit it has ground within reveal range", hovered->cx, hovered->cy);
+        tooltip_out = std::format("Case inexplorée ({}, {})\nAucune carte n'a de sol assez proche pour la dévoiler", hovered->cx, hovered->cy);
         const auto rect_name = MapRectName(hovered->cx, hovered->cy);
-        if (!rect_name.empty()) tooltip_out += "\nThe world map rectangle it falls in belongs to " + rect_name;
+        if (!rect_name.empty()) tooltip_out += "\nSur la carte du monde, elle tombe dans " + rect_name;
         if (resolved->out_of_reach_maps) {
-            tooltip_out += std::format("\n{} nearby map(s) skipped: this square is more than one past their boundary, which is as far as a map can credit", resolved->out_of_reach_maps);
+            tooltip_out += std::format("\n{} carte(s) voisine(s) ignorée(s) : la case est trop loin de leur bord pour être dévoilée", resolved->out_of_reach_maps);
         }
         if (resolved->unreadable) tooltip_out += "\nSome of those map files are not in your Gw.dat yet";
     }
@@ -1565,7 +1565,7 @@ namespace Carto {
             if (target.valid && !target.custom && target.cx == cell.first && target.cy == cell.second) continue;
             const int strength = std::min(sc.reveals, 9);
             if (DrawCell(dl, project, cell.first, cell.second, kStandColor, 10 + 6 * strength, 60 + 12 * strength, 1.f, mouse)) {
-                tooltip = "Cartographer: stand here to uncover nearby squares";
+                tooltip = "Cartographe : va ici pour dévoiler les cases autour";
             }
         }
     }
@@ -1611,8 +1611,8 @@ namespace Carto {
                 dl->AddLine(rect.GetCenter(), point_at, WithAlpha(kFogPointColor, 140), 1.f);
             }
             if (cell_tooltip && hovered) {
-                tooltip = point_stand ? "Cartographer: stand in this square to uncover your fog point"
-                                      : "Cartographer: stand in this square to uncover the fog around it\nRight-click the map for options";
+                tooltip = point_stand ? "Cartographe : va sur cette case pour dévoiler ton point de brouillard"
+                                      : "Cartographe : va sur cette case pour dévoiler le brouillard autour\nClic droit sur la carte pour les options";
             }
         }
         for (const auto& p : custom_points) {
@@ -1623,7 +1623,7 @@ namespace Carto {
             const float mdx = mouse.x - c.x;
             const float mdy = mouse.y - c.y;
             if (mdx * mdx + mdy * mdy < 12.f * 12.f) {
-                tooltip = "Cartographer fog point\nRight-click nearby to remove it";
+                tooltip = "Point de brouillard du Cartographe\nClic droit à côté pour le retirer";
             }
         }
         if (tooltip) ImGui::SetTooltip("%s", tooltip);
@@ -1639,10 +1639,10 @@ namespace Carto {
     {
         if (!CartographerWidget::GetEnabled() || !map_on_world_map) return;
         DrawMapOverlay(dl, [](const GW::Vec2f& wm, ImVec2& out) { return WorldMapWidget::WorldMapToScreen(wm, out); }, true);
-        char status[224];
+        char status[320];
         BuildStatusText(status, sizeof(status));
-        char line[256];
-        snprintf(line, sizeof(line), ICON_FA_MAP_MARKED_ALT " Cartographer: %s", status);
+        char line[352];
+        snprintf(line, sizeof(line), ICON_FA_MAP_MARKED_ALT " Cartographe : %s", status);
         dl->AddText({16.f, dl->GetClipRectMax().y - 68.f}, ImGui::GetColorU32(ImGuiCol_Text), line);
     }
 
@@ -2064,7 +2064,7 @@ void CartographerWidget::Draw(IDirect3DDevice9*)
             GW::GameThread::Enqueue([on] { SetEnabled(on); });
         }
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(visible ? "Cartographer active. Click to hide." : "Cartographer hidden. Click to show.");
+            ImGui::SetTooltip(visible ? "Cartographe actif. Clic pour le masquer." : "Cartographe masqué. Clic pour l'afficher.");
         }
         ImGui::PopStyleColor();
     }
