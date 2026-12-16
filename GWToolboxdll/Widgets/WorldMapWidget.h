@@ -7,6 +7,7 @@ namespace GW {
     struct Vec2f;
     namespace Constants {
         enum class MapID : uint32_t;
+        enum class SkillID : uint32_t;
     }
 }
 
@@ -45,6 +46,9 @@ public:
         unsigned int show_elite_capture_locations_val = 0xffffffff;
         // Bitmask backing the per-campaign show_elite_capture_locations_campaign runtime array (bits 0-3: Core, Prophecies, Factions, Nightfall)
         unsigned int show_elite_capture_locations_campaign_val = 0xffffffff;
+        bool lite_layers = true;
+        bool lite_show_quests = true;
+        bool lite_elites_all_professions = false;
     };
 
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
@@ -63,6 +67,13 @@ public:
     static bool WorldMapToGamePos(const GW::Vec2f& world_map_pos, GW::GamePos& game_map_pos, GW::Constants::MapID map_id = (GW::Constants::MapID)0);
     static bool GamePosToWorldMap(const GW::GamePos& game_map_pos, GW::Vec2f& world_map_pos, GW::Constants::MapID map_id = (GW::Constants::MapID)0);
     static bool& ShowLinesOnWorldMap();
+
+    struct EliteBoss {
+        const char* boss_name;
+        GW::Constants::MapID map_id;
+    };
+    static std::vector<EliteBoss> GetEliteBosses(GW::Constants::SkillID skill_id);
+    static void FocusEliteSkill(GW::Constants::SkillID skill_id);
 
     // Context menu callback system — registered callbacks contribute items to the
     // world map right-click context menu. Return false to close the menu.

@@ -28,6 +28,7 @@
 #include <Windows/CompletionWindow.h>
 #include <Windows/CompletionWindow_Constants.h>
 #include <Windows/TravelWindow.h>
+#include <Widgets/WorldMapWidget.h>
 
 #include <Color.h>
 #include <Modules/DialogModule.h>

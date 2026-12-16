@@ -2144,6 +2144,13 @@ bool CartographerWidget::GetEnabled()
     return Instance().visible;
 }
 
+bool CartographerWidget::GetContinentProgress(int& explored, int& coverable)
+{
+    explored = explored_tiles;
+    coverable = coverable_tiles;
+    return coverable_tiles > 0;
+}
+
 bool CartographerWidget::GetCurrentTargetWorldPos(GW::Vec2f& out)
 {
     if (!target.valid) return false;

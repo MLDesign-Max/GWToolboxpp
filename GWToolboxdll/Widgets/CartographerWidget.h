@@ -39,6 +39,7 @@ public:
 
     static void SetEnabled(bool on);
     static bool GetEnabled();
+    static bool GetContinentProgress(int& explored, int& coverable);
     // The overlay options, nested under the world map's own "Cartographer" checkbox.
     static void DrawWorldMapOptions();
     // World-map position of the current suggestion (fog tile or custom point); false if none.

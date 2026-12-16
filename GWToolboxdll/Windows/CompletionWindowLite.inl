@@ -48,6 +48,8 @@ namespace {
     std::function<void()> lite_wiki_action;
     bool lite_wiki_requested = false;
     ImVec2 lite_wiki_anchor;
+    PvESkill* lite_elite = nullptr;
+    bool lite_elite_requested = false;
 
     bool LiteDone(LiteSection section, Mission* m)
     {
@@ -682,7 +684,7 @@ namespace {
         LiteEndList();
     }
 
-    void LiteGridTile(Mission* m, float size, bool done, std::function<void()> tooltip)
+    void LiteGridTile(Mission* m, float size, bool done, std::function<void()> tooltip, std::function<void()> on_click)
     {
         const auto scale = ImGui::FontScale();
         const auto pos = ImGui::GetCursorScreenPos();
@@ -709,7 +711,7 @@ namespace {
             ImGui::EndTooltip();
         }
         if (clicked) {
-            LiteAskWiki([m] { m->OnClick(); });
+            on_click();
         }
     }
 
@@ -1033,8 +1035,17 @@ namespace {
                     ImGui::TextColored(Lite::gold, "%s", s->Name());
                     ImGui::SameLine();
                     ImGui::Text("· %s", s->is_completed ? "capturée par ce perso" : LiteCampaignLabel(campaign));
-                    ImGui::TextColored(Lite::muted, "Clic : page wiki");
+                    const auto on_map = !s->is_completed && !WorldMapWidget::GetEliteBosses(s->SkillId()).empty();
+                    ImGui::TextColored(Lite::muted, on_map ? "Clic : carte ou wiki" : "Clic : page wiki");
                     LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutSkillUnlocked(s->SkillId()), "Encore à capturer pour");
+                }, [s] {
+                    if (!s->is_completed && !WorldMapWidget::GetEliteBosses(s->SkillId()).empty()) {
+                        lite_elite = s;
+                        lite_elite_requested = true;
+                        lite_wiki_anchor = ImGui::GetMousePos();
+                        return;
+                    }
+                    LiteAskWiki([s] { s->OnClick(); });
                 });
                 shown++;
                 col = (col + 1) % per_row;
@@ -1073,7 +1084,7 @@ namespace {
                 ImGui::SameLine();
                 ImGui::TextUnformatted(m->is_completed ? "· débloqué" : "· pas encore débloqué");
                 ImGui::TextColored(Lite::muted, "Clic : page wiki");
-            });
+            }, [m] { LiteAskWiki([m] { m->OnClick(); }); });
             if (!m->is_completed) {
                 const auto badge = ImVec2(origin.x + (cell + tile) / 2.f - 4.f * scale, origin.y + tile - 4.f * scale);
                 draw_list->AddCircleFilled(badge, 8.5f * scale, IM_COL32(12, 9, 6, 235));
@@ -1282,6 +1293,103 @@ namespace {
         ImGui::EndPopup();
     }
 
+    const char* LiteContinentName(const GW::Continent continent)
+    {
+        switch (continent) {
+            case GW::Continent::Kryta:
+                return "Tyrie";
+            case GW::Continent::Cantha:
+                return "Cantha";
+            case GW::Continent::Elona:
+                return "Elona";
+            case GW::Continent::RealmOfTorment:
+                return "Royaume du Tourment";
+            case GW::Continent::BattleIsles:
+                return "îles de la Bataille";
+            case GW::Continent::DevContinent:
+                return "?";
+        }
+        return "?";
+    }
+
+    void LiteEliteBubble()
+    {
+        if (lite_elite_requested) {
+            ImGui::OpenPopup("##lite_elite");
+            lite_elite_requested = false;
+        }
+        const auto scale = ImGui::FontScale();
+        ImGui::SetNextWindowPos({lite_wiki_anchor.x + 12.f * scale, lite_wiki_anchor.y + 12.f * scale}, ImGuiCond_Appearing);
+        if (!ImGui::BeginPopup("##lite_elite")) return;
+        const auto s = lite_elite;
+        if (!s) {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+            return;
+        }
+        IDirect3DTexture9* icons_out[4] = {nullptr};
+        if (s->GetLoadedIcons(icons_out) && icons_out[0]) {
+            ImGui::Image(icons_out[0], {32.f * scale, 32.f * scale});
+            ImGui::SameLine();
+        }
+        ImGui::BeginGroup();
+        ImGui::TextColored(Lite::gold, "%s", s->Name());
+        ImGui::TextColored(Lite::muted, "Pas encore capturée");
+        ImGui::EndGroup();
+        const auto bosses = WorldMapWidget::GetEliteBosses(s->SkillId());
+        std::vector<GW::Constants::MapID> maps;
+        for (const auto& boss : bosses) {
+            if (std::ranges::find(maps, boss.map_id) == maps.end()) maps.push_back(boss.map_id);
+        }
+        ImGui::TextDisabled("Sur");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(bosses.front().boss_name);
+        if (bosses.size() > 1) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("et %zu autres", bosses.size() - 1);
+        }
+        ImGui::TextDisabled(maps.size() > 1 ? "Zones" : "Zone");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(Resources::GetMapName(maps.front())->string().c_str());
+        if (maps.size() > 1) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("et %zu autres", maps.size() - 1);
+        }
+        const auto here = GW::Map::GetMapInfo();
+        const GW::AreaInfo* boss_area = nullptr;
+        for (const auto& boss : bosses) {
+            const auto info = GW::Map::GetMapInfo(boss.map_id);
+            if (!info) continue;
+            if (!boss_area) boss_area = info;
+            if (here && info->continent == here->continent) {
+                boss_area = info;
+                break;
+            }
+        }
+        const auto on_continent = here && boss_area && boss_area->continent == here->continent;
+        if (!on_continent && here && boss_area) {
+            ImGui::TextColored(Lite::muted, "Sur la carte de %s, tu es en %s", LiteContinentName(boss_area->continent), LiteContinentName(here->continent));
+        }
+        ImGui::Spacing();
+        Lite::PushActionButtonStyle();
+        if (on_continent && ImGui::Button(ICON_FA_MAP_MARKED_ALT " Voir sur la carte")) {
+            WorldMapWidget::FocusEliteSkill(s->SkillId());
+            ImGui::CloseCurrentPopup();
+        }
+        if (!on_continent && ImGui::Button(ICON_FA_ARROW_RIGHT " Voyager au plus près")) {
+            WorldMapWidget::FocusEliteSkill(s->SkillId());
+            TravelWindow::Instance().TravelNearest(bosses.front().map_id);
+            ImGui::CloseCurrentPopup();
+        }
+        Lite::PopActionButtonStyle();
+        ImGui::SameLine();
+        if (ImGui::Button("Page wiki")) {
+            s->OnClick();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
     void LiteHeader(bool* visible)
     {
         const auto scale = ImGui::FontScale();
@@ -1407,6 +1515,7 @@ void CompletionWindow::Draw(IDirect3DDevice9*)
         LiteDrawBody();
         ImGui::EndChild();
         LiteWikiBubble();
+        LiteEliteBubble();
         Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
     }
     ImGui::End();

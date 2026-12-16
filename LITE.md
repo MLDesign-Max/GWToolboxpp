@@ -118,11 +118,16 @@ Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembr
 - Élites : s'ouvre sur la profession du perso. En haut, les titres Chasseur de compétences élites tyrien (/90), canthien (/120), élonien (/140) et Légendaire (/3). Les élites communes comptent pour les 3. Icônes à prendre dans le jeu (`GW::Skill::icon_file_id_hi_res` via `GwDatModule::LoadTextureFromFileId`), pas de téléchargement.
 - Choix de la profession (Élites) : un bouton menu déroulant sur la profession courante, à côté du titre de section. Le menu liste « Toutes » en tête puis les 10 professions, chacune avec sa jauge et son chiffre, lignes de 30 px.
 - Clic sur un héros ou une élite : petite bulle « Ouvrir la page wiki ? » accrochée au portrait, avec « Ne plus demander », gardé.
-- Icônes de mode : casque rouge du mode difficile = texture du jeu `0x45563`. Pas de source propre pour le bouclier du mode normal.
+- Icônes de mode : bouclier « Prophéties pas faite » pour le normal, casque rouge « mode difficile pas faite » pour le difficile (`mission_prophecies_none.png`, `mission_hardmode_none.png`).
 - Plus tard : Hall des Monuments, couvre-chefs, améliorations d'armes.
 - Dossier d'icônes HD (élites, héros, modes, original et x4) dans les fichiers du projet, `assets-hd/`.
 
 **Bulle des objets** (14 décembre, maquettes rangée y=12180) : on rallume les modules d'origine `ItemTooltipModule` et `PriceCheckerModule`, en français. Lignes ajoutées à la bulle du jeu : Recyclage / Rare, Prix marchand (doré au-delà du seuil, 1 000 or par défaut), « Nicholas en prend N dans 3 semaines ». Réglages › Objets (entre Pcons et Avancé) : 4 interrupteurs (prix, recyclage, prix des matériaux coupé, Nicholas), horizon Nicholas 1 mois / **2 mois** / 6 mois / Toujours (au-delà, pas de ligne), afficher en avant-poste / en zone.
+
+**Carte du monde** (16 décembre, maquettes rangée y=13050, codée en 8.34.37) : barre de calques à gauche (`WorldMapWidget`, `settings.lite_layers`, « Ancien panneau » pour revenir) : Exploration (Cartographe), Zones (toutes les zones, lignes de la minicarte), Quêtes (active ou toutes, couleur par quête), Élites (Signet of Capture : professions du perso ou toutes, capturées masquées, la campagne suit le continent), casque du mode difficile en avant-poste. Triangle doré ou clic droit : options du calque. Bandeau en haut pour le calque actif. Survol d'un boss : bulle en français ; clic : voyager au plus près. Icônes dans `resources/lite/worldmap/`.
+- Complétion › Élites : clic sur une élite pas capturée = bulle « Voir sur la carte » / « Page wiki » (`WorldMapWidget::FocusEliteSkill`). La carte s'ouvre, le boss pulse, les autres s'estompent, flèche au bord s'il est hors écran. Autre continent : « Voyager au plus près », la carte s'ouvre à l'arrivée. Le jeu n'affiche que le continent où l'on est, la Toolbox ne peut pas en changer.
+- Icônes de mission (8.34.36) : Prophéties, Factions, Nightfall et mode difficile viennent de `resources/lite/completion/mission_*.png` ; EotN, Vainqueur et Avant-postes gardent les textures du jeu. Logo Toolbox détouré : `quickbar/toolbox_logo.png` (un fichier change de nom quand son image change : le cache local ne se met pas à jour).
+- À faire : portraits des héros en HD, Devona et le fantôme d'Althea, inventaire du compte (pas prioritaire).
 
 « Mes actions » (hotkeys perso) : dans Réglages › Raccourcis, validé.
 

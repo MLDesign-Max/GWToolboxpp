@@ -26,6 +26,7 @@
 #include <GWCA/Managers/UIMgr.h>
 
 #include <Widgets/CartographerWidget.h>
+#include <Widgets/LiteWidgets.h>
 #include <Modules/GwDatModule.h>
 #include <Modules/Resources.h>
 #include <Widgets/Minimap/AgentRenderer.h>
@@ -162,6 +163,21 @@ namespace {
     float quest_icon_size = 24.f;
     float quest_icon_size_half = 12.f;
     ImDrawList* draw_list = nullptr;
+
+    enum class LiteLayer { Exploration, Zones, Quests, Elites };
+    LiteLayer lite_focus = LiteLayer::Elites;
+    LiteLayer lite_popover = LiteLayer::Elites;
+    ImVec2 lite_popover_anchor;
+    int lite_elites_drawn = 0;
+    GW::Constants::SkillID focused_skill = GW::Constants::SkillID::No_Skill;
+    GW::Constants::MapID focus_request_map = GW::Constants::MapID::None;
+    bool focus_pending_open = false;
+    bool focus_seen_on_map = false;
+    const EliteBossLocation* boss_clicked = nullptr;
+    const EliteBossLocation* boss_to_travel = nullptr;
+    constexpr const char* lite_profession_names[] = {"", "Guerrier", "Rôdeur", "Moine", "Nécromant", "Envoûteur", "Élémentaliste", "Assassin", "Ritualiste", "Parangon", "Derviche"};
+    constexpr const char* lite_campaign_names[] = {"Commun", "Prophéties", "Factions", "Nightfall", "Eye of the North", "Bonus"};
+    constexpr ImU32 lite_gold = IM_COL32(233, 205, 132, 255);
 
     std::string BossInfo(const EliteBossLocation* boss)
     {
@@ -611,7 +627,8 @@ namespace {
 
     bool DrawBossLocationOnWorldMap(const EliteBossLocation& boss)
     {
-        if (!settings.show_any_elite_capture_locations) return false;
+        const auto focused = focused_skill != GW::Constants::SkillID::No_Skill && boss.skill_id == focused_skill;
+        if (!(settings.show_any_elite_capture_locations || focused)) return false;
         if (!(world_map_context)) return false;
 
         const auto map_info = GW::Map::GetMapInfo(boss.map_id);
@@ -619,10 +636,17 @@ namespace {
 
         const auto skill = GW::SkillbarMgr::GetSkillConstantData(boss.skill_id);
         if (!skill) return false;
-        if (!show_elite_capture_locations[(uint32_t)skill->profession]) return false;
-        const auto campaign_idx = (uint32_t)skill->campaign;
-        if (campaign_idx < _countof(show_elite_capture_locations_campaign) && !show_elite_capture_locations_campaign[campaign_idx]) return false;
-        if (settings.hide_captured_elites) {
+        if (settings.lite_layers) {
+            const auto me = GW::Agents::GetControlledCharacter();
+            const auto mine = me && (me->primary == skill->profession || me->secondary == skill->profession);
+            if (!(focused || settings.lite_elites_all_professions || mine)) return false;
+        }
+        else {
+            if (!show_elite_capture_locations[(uint32_t)skill->profession]) return false;
+            const auto campaign_idx = (uint32_t)skill->campaign;
+            if (campaign_idx < _countof(show_elite_capture_locations_campaign) && !show_elite_capture_locations_campaign[campaign_idx]) return false;
+        }
+        if (settings.hide_captured_elites && !focused) {
             const auto me = GW::Agents::GetControlledCharacter();
             if (me->primary == skill->profession || me->secondary == skill->profession) {
                 if (GW::SkillbarMgr::GetIsSkillLearnt(boss.skill_id)) return false;
@@ -644,7 +668,8 @@ namespace {
 
         if (!Resources::GetTextureSize(*texture, &skill_texture_size)) return false;
 
-        const float icon_size = std::lerp(16.f, 32.f, std::clamp(world_map_context->zoom, 0.f, 1.f)); // grow with zoom
+        const auto dimmed = focused_skill != GW::Constants::SkillID::No_Skill && !focused;
+        const float icon_size = std::lerp(16.f, 32.f, std::clamp(world_map_context->zoom, 0.f, 1.f)) * (focused ? 1.4f : 1.f); // grow with zoom
         const auto half_size = icon_size / 2.f;
 
         const auto profession = static_cast<GW::Constants::Profession>(skill->profession);
@@ -660,6 +685,27 @@ namespace {
             if (prof_color) {
                 draw_list->AddRect(icon_rect.Min, icon_rect.Max, prof_color, 0.f, 0, 2.f);
             }
+            if (dimmed) {
+                draw_list->AddRectFilled(icon_rect.Min, icon_rect.Max, IM_COL32(0, 0, 0, 150));
+            }
+            if (focused) {
+                const auto pulse = static_cast<float>(fmod(ImGui::GetTime(), 1.2) / 1.2);
+                draw_list->AddRect(icon_rect.Min, icon_rect.Max, lite_gold, 0.f, 0, 2.f);
+                draw_list->AddCircle(viewport_boss_pos, half_size * (1.3f + pulse * 1.5f), IM_COL32(233, 205, 132, static_cast<int>((1.f - pulse) * 220.f)), 0, 2.f);
+                const auto clip_min = draw_list->GetClipRectMin();
+                const auto clip_max = draw_list->GetClipRectMax();
+                const auto margin = 28.f;
+                const auto clamped = ImVec2(std::clamp(viewport_boss_pos.x, clip_min.x + margin, clip_max.x - margin), std::clamp(viewport_boss_pos.y, clip_min.y + margin, clip_max.y - margin));
+                const auto dx = viewport_boss_pos.x - clamped.x;
+                const auto dy = viewport_boss_pos.y - clamped.y;
+                if (dx != 0.f || dy != 0.f) {
+                    const auto angle = std::atan2(dy, dx);
+                    const auto tip = ImVec2(clamped.x + std::cos(angle) * 14.f, clamped.y + std::sin(angle) * 14.f);
+                    const auto left = ImVec2(clamped.x + std::cos(angle + 2.4f) * 12.f, clamped.y + std::sin(angle + 2.4f) * 12.f);
+                    const auto right = ImVec2(clamped.x + std::cos(angle - 2.4f) * 12.f, clamped.y + std::sin(angle - 2.4f) * 12.f);
+                    draw_list->AddTriangleFilled(tip, left, right, lite_gold);
+                }
+            }
             hovered |= icon_rect.Contains(ImGui::GetMousePos());
         };
         if (boss.coords.empty()) {
@@ -672,6 +718,7 @@ namespace {
                 draw_boss_icon(boss_pos);
             }
         }
+        if (!dimmed) lite_elites_drawn++;
 
         return hovered;
     }
@@ -1044,122 +1091,534 @@ void WorldMapWidget::SaveSettings(SettingsDoc& doc)
     }
 }
 
+namespace {
+    const EliteBossLocation* FocusedBossOnShownContinent()
+    {
+        if (!world_map_context) return nullptr;
+        for (const auto& boss : elite_boss_locations) {
+            if (boss.skill_id != focused_skill) continue;
+            const auto info = GW::Map::GetMapInfo(boss.map_id);
+            if (info && info->continent == world_map_context->continent) return &boss;
+        }
+        return nullptr;
+    }
+
+    void LiteLayerOptions(LiteLayer layer)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto width = 260.f * scale;
+        switch (layer) {
+            case LiteLayer::Exploration: {
+                Lite::GoldTitle("Exploration");
+                auto carto = CartographerWidget::GetEnabled();
+                if (Lite::SwitchRow("Cartographe", &carto, "Montre ce qu'il reste à explorer", width)) {
+                    GW::GameThread::Enqueue([carto] { CartographerWidget::SetEnabled(carto); });
+                }
+                int explored = 0;
+                int coverable = 0;
+                if (CartographerWidget::GetContinentProgress(explored, coverable)) {
+                    ImGui::TextColored(Lite::muted, "Cartographe du continent : %.0f %%", 100.f * explored / coverable);
+                }
+                if (carto && ImGui::TreeNode("Options du Cartographe")) {
+                    CartographerWidget::DrawWorldMapOptions();
+                    ImGui::TreePop();
+                }
+            } break;
+            case LiteLayer::Zones:
+                Lite::GoldTitle("Zones");
+                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Même celles pas encore ouvertes", width)) {
+                    GW::GameThread::Enqueue([] { WorldMapWidget::ShowAllOutposts(settings.showing_all_outposts); });
+                }
+                Lite::SwitchRow("Lignes de la minicarte", &settings.show_lines_on_world_map, "Les tracés de la minicarte sur la carte", width);
+                break;
+            case LiteLayer::Quests:
+                Lite::GoldTitle("Quêtes");
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Afficher");
+                ImGui::SameLine();
+                if (Lite::Chip("Active", !settings.showing_all_quests)) settings.showing_all_quests = false;
+                ImGui::SameLine();
+                if (Lite::Chip("Toutes", settings.showing_all_quests)) {
+                    settings.showing_all_quests = true;
+                    QuestModule::FetchMissingQuestInfo();
+                }
+                Lite::SwitchRow("Couleur par quête", &settings.apply_quest_colors, "Une teinte par quête sur la carte", width);
+                break;
+            case LiteLayer::Elites:
+                Lite::GoldTitle("Élites");
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Professions");
+                ImGui::SameLine();
+                if (Lite::Chip("Mon perso", !settings.lite_elites_all_professions)) settings.lite_elites_all_professions = false;
+                ImGui::SameLine();
+                if (Lite::Chip("Toutes", settings.lite_elites_all_professions)) settings.lite_elites_all_professions = true;
+                Lite::SwitchRow("Masquer les capturées", &settings.hide_captured_elites, nullptr, width);
+                Lite::SwitchRow("Couleur par profession", &settings.color_elite_icons_by_profession, nullptr, width);
+                ImGui::TextColored(Lite::muted, "Campagne : suit le continent affiché");
+                break;
+        }
+        Lite::GoldDivider();
+        if (ImGui::SmallButton("Ancien panneau")) {
+            settings.lite_layers = false;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+
+    ImGuiWindow* DrawLiteLayerBar()
+    {
+        const auto scale = ImGui::FontScale();
+        const auto size = 40.f * scale;
+        const auto caret_width = 12.f * scale;
+        ImGui::SetNextWindowPos(ImVec2(16.f, 16.f), ImGuiCond_FirstUseEver);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(10, 8, 6, 204));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {6.f * scale, 6.f * scale});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 4.f * scale});
+        ImGuiWindow* window = nullptr;
+        if (ImGui::Begin("World Map##lite", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse)) {
+            window = ImGui::GetCurrentWindowRead();
+            const auto bar_draw_list = ImGui::GetWindowDrawList();
+            struct Layer {
+                LiteLayer id;
+                const char* file;
+                const char* label;
+                bool on;
+            };
+            const Layer layers[] = {
+                {LiteLayer::Exploration, "exploration.png", "Exploration", CartographerWidget::GetEnabled()},
+                {LiteLayer::Zones, "zones.png", "Zones", settings.showing_all_outposts},
+                {LiteLayer::Quests, "quests.png", "Quêtes", settings.lite_show_quests},
+                {LiteLayer::Elites, "elites.jpg", "Élites", settings.show_any_elite_capture_locations},
+            };
+            const auto draw_icon = [&](IDirect3DTexture9** texture, const ImVec2& pos, const bool on, const bool hovered) {
+                if (on) {
+                    Lite::GradientRect(bar_draw_list, pos, {pos.x + size, pos.y + size}, {{0.f, 77}, {1.f, 12}}, IM_COL32(184, 135, 62, 0), true);
+                    bar_draw_list->AddRectFilled({pos.x, pos.y + 8.f * scale}, {pos.x + 2.f * scale, pos.y + size - 8.f * scale}, lite_gold);
+                }
+                if (texture && *texture) {
+                    const auto inset = 5.f * scale;
+                    bar_draw_list->AddImage(*texture, {pos.x + inset, pos.y + inset}, {pos.x + size - inset, pos.y + size - inset}, {0.f, 0.f}, {1.f, 1.f}, on || hovered ? IM_COL32_WHITE : IM_COL32(190, 190, 190, 200));
+                }
+            };
+            for (const auto& layer : layers) {
+                ImGui::PushID(static_cast<int>(layer.id));
+                const auto pos = ImGui::GetCursorScreenPos();
+                const auto clicked = ImGui::InvisibleButton("##layer", {size, size});
+                const auto hovered = ImGui::IsItemHovered();
+                const auto right_clicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
+                if (hovered) Lite::Tooltip(layer.label);
+                ImGui::SameLine(0.f, 0.f);
+                const auto caret_clicked = ImGui::InvisibleButton("##caret", {caret_width, size});
+                ImGui::PopID();
+                draw_icon(Lite::Image("worldmap", layer.file), pos, layer.on, hovered);
+                if (layer.id == LiteLayer::Elites && layer.on) {
+                    const auto badge = std::to_string(lite_elites_drawn);
+                    const auto text_size = ImGui::CalcTextSize(badge.c_str());
+                    const auto badge_max = ImVec2(pos.x + size + 1.f * scale, pos.y + 15.f * scale);
+                    const auto badge_min = ImVec2(badge_max.x - std::max(15.f * scale, text_size.x + 8.f * scale), pos.y - 1.f * scale);
+                    bar_draw_list->AddRectFilled(badge_min, badge_max, lite_gold, 8.f * scale);
+                    bar_draw_list->AddText({(badge_min.x + badge_max.x - text_size.x) / 2.f, (badge_min.y + badge_max.y - text_size.y) / 2.f}, IM_COL32(26, 18, 8, 255), badge.c_str());
+                }
+                if (layer.on) {
+                    const auto cx = pos.x + size + 3.f * scale;
+                    const auto cy = pos.y + size / 2.f;
+                    bar_draw_list->AddTriangleFilled({cx, cy - 5.f * scale}, {cx, cy + 5.f * scale}, {cx + 7.f * scale, cy}, lite_gold);
+                }
+                if (clicked) {
+                    switch (layer.id) {
+                        case LiteLayer::Exploration:
+                            GW::GameThread::Enqueue([on = !layer.on] { CartographerWidget::SetEnabled(on); });
+                            break;
+                        case LiteLayer::Zones:
+                            settings.showing_all_outposts = !layer.on;
+                            GW::GameThread::Enqueue([] { WorldMapWidget::ShowAllOutposts(settings.showing_all_outposts); });
+                            break;
+                        case LiteLayer::Quests:
+                            settings.lite_show_quests = !layer.on;
+                            break;
+                        case LiteLayer::Elites:
+                            settings.show_any_elite_capture_locations = !layer.on;
+                            break;
+                    }
+                    if (!layer.on) lite_focus = layer.id;
+                }
+                if (right_clicked || (caret_clicked && layer.on)) {
+                    lite_focus = layer.id;
+                    lite_popover = layer.id;
+                    lite_popover_anchor = {pos.x + size + caret_width + 10.f * scale, pos.y};
+                    ImGui::OpenPopup("##lite_layer_options");
+                }
+            }
+            if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost) {
+                const auto line_pos = ImGui::GetCursorScreenPos();
+                bar_draw_list->AddLine({line_pos.x + 6.f * scale, line_pos.y}, {line_pos.x + size - 6.f * scale, line_pos.y}, IM_COL32(168, 128, 63, 102));
+                ImGui::Dummy({size, 1.f});
+                const auto hard_mode = GW::PartyMgr::GetIsPartyInHardMode();
+                const auto pos = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##lite_hard_mode", {size, size})) {
+                    GW::GameThread::Enqueue([] { GW::PartyMgr::SetHardMode(!GW::PartyMgr::GetIsPartyInHardMode()); });
+                }
+                const auto hovered = ImGui::IsItemHovered();
+                if (hovered) Lite::Tooltip(hard_mode ? "Mode difficile : activé" : "Mode difficile : coupé");
+                draw_icon(Lite::Image("completion", "mission_hardmode_none.png"), pos, hard_mode, hovered);
+            }
+            ImGui::SetNextWindowPos(lite_popover_anchor, ImGuiCond_Appearing);
+            if (ImGui::BeginPopup("##lite_layer_options")) {
+                LiteLayerOptions(lite_popover);
+                ImGui::EndPopup();
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(4);
+        ImGui::PopStyleColor();
+        return window;
+    }
+
+    bool BeginLiteTopBanner(const char* id, const bool interactive)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto& io = ImGui::GetIO();
+        ImGui::SetNextWindowPos({io.DisplaySize.x / 2.f, 16.f * scale}, ImGuiCond_Always, {0.5f, 0.f});
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(10, 8, 6, 204));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {14.f * scale, 7.f * scale});
+        auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
+        if (!interactive) flags |= ImGuiWindowFlags_NoInputs;
+        const auto open = ImGui::Begin(id, nullptr, flags);
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor();
+        return open;
+    }
+
+    void LiteIconInline(IDirect3DTexture9** texture)
+    {
+        const auto side = ImGui::GetTextLineHeight() * 1.3f;
+        if (texture && *texture) {
+            ImGui::Image(*texture, {side, side});
+            ImGui::SameLine();
+        }
+    }
+
+    void DrawLiteLayerPill()
+    {
+        bool on = false;
+        const char* file = "";
+        switch (lite_focus) {
+            case LiteLayer::Exploration:
+                on = CartographerWidget::GetEnabled();
+                file = "exploration.png";
+                break;
+            case LiteLayer::Zones:
+                on = settings.showing_all_outposts;
+                file = "zones.png";
+                break;
+            case LiteLayer::Quests:
+                on = settings.lite_show_quests;
+                file = "quests.png";
+                break;
+            case LiteLayer::Elites:
+                on = settings.show_any_elite_capture_locations;
+                file = "elites.jpg";
+                break;
+        }
+        if (!on) return;
+        if (BeginLiteTopBanner("##lite_world_map_pill", false)) {
+            LiteIconInline(Lite::Image("worldmap", file));
+            ImGui::AlignTextToFramePadding();
+            switch (lite_focus) {
+                case LiteLayer::Exploration: {
+                    int explored = 0;
+                    int coverable = 0;
+                    if (CartographerWidget::GetContinentProgress(explored, coverable)) {
+                        ImGui::Text("Cartographe du continent");
+                        ImGui::SameLine();
+                        ImGui::TextColored(Lite::gold, "%.0f %%", 100.f * explored / coverable);
+                        ImGui::SameLine();
+                        ImGui::TextColored(Lite::muted, "· le Cartographe surligne ce qu'il reste");
+                    }
+                    else {
+                        ImGui::TextUnformatted("Le Cartographe surligne ce qu'il reste à explorer");
+                    }
+                } break;
+                case LiteLayer::Zones:
+                    ImGui::TextUnformatted("Toutes les zones affichées, même celles pas encore ouvertes");
+                    break;
+                case LiteLayer::Quests: {
+                    const auto log = GW::QuestMgr::GetQuestLog();
+                    const auto total = log ? log->size() : 0u;
+                    const auto active = GW::QuestMgr::GetActiveQuest() ? 1u : 0u;
+                    ImGui::TextColored(Lite::gold, "%u", active);
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted("quête active");
+                    if (settings.showing_all_quests && total > active) {
+                        ImGui::SameLine();
+                        ImGui::TextColored(Lite::muted, "·");
+                        ImGui::SameLine();
+                        ImGui::TextColored(ImVec4(0.62f, 0.88f, 0.62f, 1.f), "%u", total - active);
+                        ImGui::SameLine();
+                        ImGui::TextUnformatted("autres dans le journal");
+                    }
+                } break;
+                case LiteLayer::Elites: {
+                    if (settings.lite_elites_all_professions) {
+                        ImGui::TextUnformatted("Élites de toutes les professions");
+                    }
+                    else {
+                        ImGui::TextUnformatted("Élites de");
+                        ImGui::SameLine();
+                        const auto player_name = GW::PlayerMgr::GetPlayerName();
+                        ImGui::TextColored(Lite::gold, "%s", player_name ? TextUtils::WStringToString(player_name).c_str() : "");
+                    }
+                    ImGui::SameLine();
+                    ImGui::TextColored(Lite::muted, "·");
+                    ImGui::SameLine();
+                    ImGui::TextColored(Lite::gold, "%d", lite_elites_drawn);
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted("sur ce continent");
+                    if (settings.hide_captured_elites) {
+                        ImGui::SameLine();
+                        ImGui::TextColored(Lite::muted, "· capturées masquées");
+                    }
+                } break;
+            }
+        }
+        ImGui::End();
+    }
+
+    void DrawFocusBanner()
+    {
+        const auto boss = FocusedBossOnShownContinent();
+        if (BeginLiteTopBanner("##lite_world_map_focus", true)) {
+            const auto scale = ImGui::FontScale();
+            if (const auto icon = Resources::GetSkillImage(focused_skill); icon && *icon) {
+                ImGui::Image(*icon, {32.f * scale, 32.f * scale});
+                ImGui::SameLine();
+            }
+            ImGui::BeginGroup();
+            ImGui::TextColored(Lite::gold, "%s", Resources::GetSkillName(focused_skill)->string().c_str());
+            if (boss) {
+                ImGui::TextColored(Lite::muted, "Ouverte depuis la Complétion · %s, %s", boss->boss_name, Resources::GetMapName(boss->map_id)->string().c_str());
+            }
+            else {
+                ImGui::TextColored(Lite::muted, "Son boss n'est pas sur ce continent");
+            }
+            ImGui::EndGroup();
+            ImGui::SameLine(0.f, 14.f * scale);
+            if (boss) {
+                Lite::PushActionButtonStyle();
+                if (ImGui::Button(ICON_FA_ARROW_RIGHT " Voyager")) {
+                    boss_to_travel = boss;
+                }
+                Lite::PopActionButtonStyle();
+                ImGui::SameLine();
+            }
+            if (ImGui::Button(ICON_FA_TIMES "##lite_focus_close")) {
+                focused_skill = GW::Constants::SkillID::No_Skill;
+            }
+        }
+        ImGui::End();
+    }
+
+    void DrawLiteBossTooltip(const EliteBossLocation* boss)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto skill = GW::SkillbarMgr::GetSkillConstantData(boss->skill_id);
+        ImGui::BeginTooltip();
+        if (const auto icon = Resources::GetSkillImage(boss->skill_id); icon && *icon) {
+            ImGui::Image(*icon, {40.f * scale, 40.f * scale});
+            ImGui::SameLine();
+        }
+        ImGui::BeginGroup();
+        ImGui::TextColored(Lite::gold, "%s", Resources::GetSkillName(boss->skill_id)->string().c_str());
+        if (skill) {
+            const auto profession = static_cast<size_t>(skill->profession);
+            const auto campaign = static_cast<size_t>(skill->campaign);
+            ImGui::TextColored(Lite::muted, "%s · %s", profession < _countof(lite_profession_names) ? lite_profession_names[profession] : "", campaign < _countof(lite_campaign_names) ? lite_campaign_names[campaign] : "");
+        }
+        ImGui::EndGroup();
+        ImGui::TextDisabled("Sur");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(boss->boss_name);
+        ImGui::TextDisabled("Zone");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(Resources::GetMapName(boss->map_id)->string().c_str());
+        if (boss->note) {
+            ImGui::TextColored(Lite::muted, "%s", boss->note);
+        }
+        ImGui::TextDisabled("Clic : voyager au plus près · clic droit : plus d'options");
+        ImGui::EndTooltip();
+    }
+} // namespace
+
+std::vector<WorldMapWidget::EliteBoss> WorldMapWidget::GetEliteBosses(const GW::Constants::SkillID skill_id)
+{
+    std::vector<EliteBoss> bosses;
+    for (const auto& boss : elite_boss_locations) {
+        if (boss.skill_id == skill_id) bosses.push_back({boss.boss_name, boss.map_id});
+    }
+    return bosses;
+}
+
+void WorldMapWidget::FocusEliteSkill(const GW::Constants::SkillID skill_id)
+{
+    focused_skill = skill_id;
+    focus_request_map = GW::Map::GetMapID();
+    focus_pending_open = true;
+    focus_seen_on_map = false;
+}
+
 void WorldMapWidget::Draw(IDirect3DDevice9*)
 {
+    if (boss_to_travel) {
+        TravelWindow::Instance().TravelNearest(boss_to_travel->map_id);
+        boss_to_travel = nullptr;
+    }
+    if (focus_pending_open && GW::Map::GetInstanceType() != GW::Constants::InstanceType::Loading) {
+        const auto here = GW::Map::GetMapInfo();
+        const auto on_continent = here && std::ranges::any_of(elite_boss_locations, [here](const EliteBossLocation& boss) {
+            const auto info = GW::Map::GetMapInfo(boss.map_id);
+            return boss.skill_id == focused_skill && info && info->continent == here->continent;
+        });
+        if (on_continent) {
+            focus_pending_open = false;
+            if (!GW::UI::GetIsWorldMapShowing()) {
+                GW::GameThread::Enqueue([] { GW::UI::Keypress(GW::UI::ControlAction_OpenWorldMap); });
+            }
+        }
+        else if (GW::Map::GetMapID() != focus_request_map) {
+            focus_pending_open = false;
+            focused_skill = GW::Constants::SkillID::No_Skill;
+        }
+    }
     if (!(GW::UI::GetIsWorldMapShowing() && PreCalculateFrameVars())) {
         // ShowAllOutposts(showing_all_outposts = false);
+        if (focus_seen_on_map) {
+            focused_skill = GW::Constants::SkillID::No_Skill;
+            focus_seen_on_map = false;
+        }
         drawn = false;
         return;
     }
+    if (focused_skill != GW::Constants::SkillID::No_Skill && !focus_pending_open) {
+        focus_seen_on_map = true;
+    }
 
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-    ImGui::SetNextWindowPos(ImVec2(16.f, 16.f), ImGuiCond_FirstUseEver);
-    visible = true;
     ImGuiWindow* window = nullptr;
     auto mouse_offset = viewport_offset;
     mouse_offset.x *= -1;
     mouse_offset.y *= -1;
-    if (ImGui::Begin(Name(), &visible, GetWinFlags() | ImGuiWindowFlags_AlwaysAutoResize)) {
-        window = ImGui::GetCurrentWindowRead();
-        bool carto_enabled = CartographerWidget::GetEnabled();
-        if (ImGui::Checkbox("Cartographer", &carto_enabled)) {
-            GW::GameThread::Enqueue([carto_enabled] {
-                CartographerWidget::SetEnabled(carto_enabled);
-            });
-        }
-        if (carto_enabled) {
-            ImGui::Indent();
-            CartographerWidget::DrawWorldMapOptions();
-            ImGui::Unindent();
-        }
-        if (ImGui::Checkbox("Show all areas", &settings.showing_all_outposts)) {
-            GW::GameThread::Enqueue([] {
-                ShowAllOutposts(settings.showing_all_outposts);
-            });
-        }
-        if (settings.showing_all_outposts) {
-            ImGui::Indent();
-            ImGui::Checkbox("Highlight locked areas", &settings.highlight_locked_areas);
-            if (settings.highlight_locked_areas) {
-                ImGui::SameLine();
-                ImGui::ColorButtonPicker("Locked Areas", &settings.locked_area_highlight_color.value, ImGuiColorEditFlags_NoLabel);
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("Color overlay for areas that aren't unlocked on this character.");
-                }
-            }
-            ImGui::Unindent();
-        }
-        if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost) {
-            bool is_hard_mode = GW::PartyMgr::GetIsPartyInHardMode();
-            if (ImGui::Checkbox("Hard mode", &is_hard_mode)) {
-                GW::GameThread::Enqueue([] {
-                    GW::PartyMgr::SetHardMode(!GW::PartyMgr::GetIsPartyInHardMode());
+    visible = true;
+    if (settings.lite_layers) {
+        window = DrawLiteLayerBar();
+    }
+    else {
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+        ImGui::SetNextWindowPos(ImVec2(16.f, 16.f), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin(Name(), &visible, GetWinFlags() | ImGuiWindowFlags_AlwaysAutoResize)) {
+            window = ImGui::GetCurrentWindowRead();
+            ImGui::Checkbox("Calques Lite", &settings.lite_layers);
+            bool carto_enabled = CartographerWidget::GetEnabled();
+            if (ImGui::Checkbox("Cartographer", &carto_enabled)) {
+                GW::GameThread::Enqueue([carto_enabled] {
+                    CartographerWidget::SetEnabled(carto_enabled);
                 });
             }
-        }
-        ImGui::Checkbox("Show toolbox minimap lines", &settings.show_lines_on_world_map);
-        if (ImGui::Checkbox("Show quest markers for all quests", &settings.showing_all_quests)) {
-            QuestModule::FetchMissingQuestInfo();
-        }
-        ImGui::Checkbox("Apply quest marker color overlays", &settings.apply_quest_colors);
-        if (settings.apply_quest_colors) {
-            ImGui::Indent();
-            auto color = &QuestModule::GetQuestColor((GW::Constants::QuestID)0xfff);
-            ImGui::ColorButtonPicker("Other Quests", color, ImGuiColorEditFlags_NoLabel);
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Color overlay for quests that aren't active.");
+            if (carto_enabled) {
+                ImGui::Indent();
+                CartographerWidget::DrawWorldMapOptions();
+                ImGui::Unindent();
             }
-            if (GW::QuestMgr::GetActiveQuestId() != GW::Constants::QuestID::None) {
-                ImGui::SameLine();
-                color = &QuestModule::GetQuestColor(GW::QuestMgr::GetActiveQuestId());
-                ImGui::ColorButtonPicker("Active Quest", color, ImGuiColorEditFlags_NoLabel);
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("Color overlay for the active quest.");
+            if (ImGui::Checkbox("Show all areas", &settings.showing_all_outposts)) {
+                GW::GameThread::Enqueue([] {
+                    ShowAllOutposts(settings.showing_all_outposts);
+                });
+            }
+            if (settings.showing_all_outposts) {
+                ImGui::Indent();
+                ImGui::Checkbox("Highlight locked areas", &settings.highlight_locked_areas);
+                if (settings.highlight_locked_areas) {
+                    ImGui::SameLine();
+                    ImGui::ColorButtonPicker("Locked Areas", &settings.locked_area_highlight_color.value, ImGuiColorEditFlags_NoLabel);
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::SetTooltip("Color overlay for areas that aren't unlocked on this character.");
+                    }
+                }
+                ImGui::Unindent();
+            }
+            if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost) {
+                bool is_hard_mode = GW::PartyMgr::GetIsPartyInHardMode();
+                if (ImGui::Checkbox("Hard mode", &is_hard_mode)) {
+                    GW::GameThread::Enqueue([] {
+                        GW::PartyMgr::SetHardMode(!GW::PartyMgr::GetIsPartyInHardMode());
+                    });
                 }
             }
+            ImGui::Checkbox("Show toolbox minimap lines", &settings.show_lines_on_world_map);
+            if (ImGui::Checkbox("Show quest markers for all quests", &settings.showing_all_quests)) {
+                QuestModule::FetchMissingQuestInfo();
+            }
+            ImGui::Checkbox("Apply quest marker color overlays", &settings.apply_quest_colors);
+            if (settings.apply_quest_colors) {
+                ImGui::Indent();
+                auto color = &QuestModule::GetQuestColor((GW::Constants::QuestID)0xfff);
+                ImGui::ColorButtonPicker("Other Quests", color, ImGuiColorEditFlags_NoLabel);
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("Color overlay for quests that aren't active.");
+                }
+                if (GW::QuestMgr::GetActiveQuestId() != GW::Constants::QuestID::None) {
+                    ImGui::SameLine();
+                    color = &QuestModule::GetQuestColor(GW::QuestMgr::GetActiveQuestId());
+                    ImGui::ColorButtonPicker("Active Quest", color, ImGuiColorEditFlags_NoLabel);
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::SetTooltip("Color overlay for the active quest.");
+                    }
+                }
+                ImGui::Unindent();
+            }
+        }
+        ImGui::Checkbox("Show elite capture locations", &settings.show_any_elite_capture_locations);
+        if (settings.show_any_elite_capture_locations) {
+            ImGui::Indent();
+            constexpr const char* campaign_labels[] = {"Core", "Proph", "Fac", "NF"};
+            constexpr const char* campaign_tooltips[] = {"Core", "Prophecies", "Factions", "Nightfall"};
+            for (size_t i = 0; i < _countof(show_elite_capture_locations_campaign); i++) {
+                if (i != 0) ImGui::SameLine();
+                ImGui::PushID(100 + (int)i);
+                ImGui::PushStyleColor(ImGuiCol_Button, show_elite_capture_locations_campaign[i] ? completed_bg.Value : ImGui::GetStyleColorVec4(ImGuiCol_Button));
+                if (ImGui::SmallButton(campaign_labels[i])) {
+                    show_elite_capture_locations_campaign[i] = !show_elite_capture_locations_campaign[i];
+                }
+                ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", campaign_tooltips[i]);
+                ImGui::PopID();
+            }
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
+            for (size_t i = 1; i < _countof(show_elite_capture_locations); i++) {
+                const auto icon = Resources::GetProfessionIcon((GW::Constants::Profession)i);
+                if (!(icon && *icon)) continue;
+                if (i != 1) ImGui::SameLine();
+                ImGui::PushID(i);
+                ImGui::PushStyleColor(ImGuiCol_Button, show_elite_capture_locations[i] ? completed_bg.Value : ImGui::GetStyleColorVec4(ImGuiCol_Button));
+                if (ImGui::IconButton("", *icon, {24.f, 24.f})) {
+                    show_elite_capture_locations[i] = !show_elite_capture_locations[i];
+                }
+                ImGui::PopStyleColor();
+                ImGui::PopID();
+            }
+            ImGui::PopStyleVar();
+            ImGui::Checkbox("Hide elites already captured", &settings.hide_captured_elites);
+            if (settings.hide_captured_elites) {
+                const auto& completion = CompletionWindow::Instance().GetCharacterCompletion(GW::PlayerMgr::GetPlayerName(), false);
+                if (!completion) ImGui::TextDisabled("Limited to your primary/secondary profession if Completion Window is disabled");
+            }
+            ImGui::Checkbox("Color skill icons by profession", &settings.color_elite_icons_by_profession);
             ImGui::Unindent();
         }
+        ImGui::End();
+        ImGui::PopStyleColor();
     }
-    ImGui::Checkbox("Show elite capture locations", &settings.show_any_elite_capture_locations);
-    if (settings.show_any_elite_capture_locations) {
-        ImGui::Indent();
-        constexpr const char* campaign_labels[] = {"Core", "Proph", "Fac", "NF"};
-        constexpr const char* campaign_tooltips[] = {"Core", "Prophecies", "Factions", "Nightfall"};
-        for (size_t i = 0; i < _countof(show_elite_capture_locations_campaign); i++) {
-            if (i != 0) ImGui::SameLine();
-            ImGui::PushID(100 + (int)i);
-            ImGui::PushStyleColor(ImGuiCol_Button, show_elite_capture_locations_campaign[i] ? completed_bg.Value : ImGui::GetStyleColorVec4(ImGuiCol_Button));
-            if (ImGui::SmallButton(campaign_labels[i])) {
-                show_elite_capture_locations_campaign[i] = !show_elite_capture_locations_campaign[i];
-            }
-            ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", campaign_tooltips[i]);
-            ImGui::PopID();
-        }
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.f, 0.f});
-        for (size_t i = 1; i < _countof(show_elite_capture_locations); i++) {
-            const auto icon = Resources::GetProfessionIcon((GW::Constants::Profession)i);
-            if (!(icon && *icon)) continue;
-            if (i != 1) ImGui::SameLine();
-            ImGui::PushID(i);
-            ImGui::PushStyleColor(ImGuiCol_Button, show_elite_capture_locations[i] ? completed_bg.Value : ImGui::GetStyleColorVec4(ImGuiCol_Button));
-            if (ImGui::IconButton("", *icon, {24.f, 24.f})) {
-                show_elite_capture_locations[i] = !show_elite_capture_locations[i];
-            }
-            ImGui::PopStyleColor();
-            ImGui::PopID();
-        }
-        ImGui::PopStyleVar();
-        ImGui::Checkbox("Hide elites already captured", &settings.hide_captured_elites);
-        if (settings.hide_captured_elites) {
-            const auto& completion = CompletionWindow::Instance().GetCharacterCompletion(GW::PlayerMgr::GetPlayerName(), false);
-            if (!completion) ImGui::TextDisabled("Limited to your primary/secondary profession if Completion Window is disabled");
-        }
-        ImGui::Checkbox("Color skill icons by profession", &settings.color_elite_icons_by_profession);
-        ImGui::Unindent();
-    }
-    ImGui::End();
-    ImGui::PopStyleColor();
 
 
     if (window) {
@@ -1184,6 +1643,7 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
 
 
     hovered_boss = nullptr;
+    lite_elites_drawn = 0;
     locations_assigned_to_outposts.clear();
     for (auto& boss : elite_boss_locations) {
         if (DrawBossLocationOnWorldMap(boss)) {
@@ -1192,7 +1652,8 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
     }
 
     hovered_quest_id = GW::Constants::QuestID::None;
-    if (settings.showing_all_quests) {
+    const auto draw_quests = !settings.lite_layers || settings.lite_show_quests;
+    if (draw_quests && settings.showing_all_quests) {
         if (const auto quest_log = GW::QuestMgr::GetQuestLog()) {
             for (auto& quest : *quest_log) {
                 if (DrawQuestMarkerOnWorldMap(&quest)) {
@@ -1202,7 +1663,7 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
         }
     }
     const auto active = GW::QuestMgr::GetActiveQuest();
-    if (DrawQuestMarkerOnWorldMap(active)) {
+    if (draw_quests && DrawQuestMarkerOnWorldMap(active)) {
         hovered_quest_id = active->quest_id;
     }
     if (hovered_quest_id != GW::Constants::QuestID::None) {
@@ -1218,7 +1679,10 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
             }
         }
     }
-    if (hovered_boss) {
+    if (hovered_boss && settings.lite_layers) {
+        DrawLiteBossTooltip(hovered_boss);
+    }
+    else if (hovered_boss) {
         ImGui::SetTooltip([&]() {
             if (settings.color_elite_icons_by_profession) {
                 const auto skill = GW::SkillbarMgr::GetSkillConstantData(hovered_boss->skill_id);
@@ -1296,6 +1760,12 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
     for (const auto cb : overlay_callbacks) {
         cb(draw_list);
     }
+    if (focused_skill != GW::Constants::SkillID::No_Skill) {
+        DrawFocusBanner();
+    }
+    else if (settings.lite_layers) {
+        DrawLiteLayerPill();
+    }
     drawn = true;
 }
 
@@ -1337,11 +1807,24 @@ bool WorldMapWidget::WndProc(const UINT Message, WPARAM, LPARAM lParam)
             ImGui::SetContextMenu(WorldMapContextMenu);
         } break;
         case WM_LBUTTONDBLCLK:
-        case WM_LBUTTONUP:
+            if (!drawn || !GW::UI::GetIsWorldMapShowing()) return false;
+            return ImGui::ShowingContextMenu() || check_rect(controls_window_rect);
         case WM_LBUTTONDOWN:
             if (!drawn || !GW::UI::GetIsWorldMapShowing()) return false;
-            if (ImGui::ShowingContextMenu()) return true;
-            if (check_rect(controls_window_rect)) return true;
+            if (ImGui::ShowingContextMenu() || check_rect(controls_window_rect)) return true;
+            if (settings.lite_layers && hovered_boss && !ImGui::GetIO().WantCaptureMouse) {
+                boss_clicked = hovered_boss;
+                return true;
+            }
+            break;
+        case WM_LBUTTONUP:
+            if (!drawn || !GW::UI::GetIsWorldMapShowing()) return false;
+            if (ImGui::ShowingContextMenu() || check_rect(controls_window_rect)) return true;
+            if (boss_clicked) {
+                if (boss_clicked == hovered_boss) boss_to_travel = boss_clicked;
+                boss_clicked = nullptr;
+                return true;
+            }
             break;
     }
     return false;
