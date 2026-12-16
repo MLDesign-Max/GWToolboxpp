@@ -121,8 +121,11 @@ namespace {
     std::vector<Campaign> LiteCampaigns(LiteSection section)
     {
         switch (section) {
-            case LiteSection::Vanquish:
-                return {Campaign::Prophecies, Campaign::Factions, Campaign::Nightfall};
+            case LiteSection::Vanquish: {
+                std::vector<Campaign> out = {Campaign::Prophecies, Campaign::Factions, Campaign::Nightfall};
+                if (vanquishes.contains(Campaign::EyeOfTheNorth) && !vanquishes.at(Campaign::EyeOfTheNorth).empty()) out.push_back(Campaign::EyeOfTheNorth);
+                return out;
+            }
             case LiteSection::Heroes: {
                 std::vector<Campaign> out;
                 for (const auto c : {Campaign::Nightfall, Campaign::EyeOfTheNorth, Campaign::Factions, Campaign::Prophecies, Campaign::Core}) {
