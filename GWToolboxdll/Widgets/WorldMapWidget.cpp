@@ -169,6 +169,7 @@ namespace {
     LiteLayer lite_popover = LiteLayer::Elites;
     ImVec2 lite_popover_anchor;
     int lite_elites_drawn = 0;
+    int lite_locked_drawn = 0;
     GW::Constants::SkillID focused_skill = GW::Constants::SkillID::No_Skill;
     GW::Constants::MapID focus_request_map = GW::Constants::MapID::None;
     bool focus_pending_open = false;
@@ -819,8 +820,9 @@ namespace {
 
     void DrawLockedAreaHighlights()
     {
-        if (!(settings.showing_all_outposts && settings.highlight_locked_areas && world_map_context)) return;
-        if (!Colors::IsVisible(settings.locked_area_highlight_color)) return;
+        lite_locked_drawn = 0;
+        if (!(settings.highlight_locked_areas && (settings.lite_layers || settings.showing_all_outposts) && world_map_context)) return;
+        if (!(settings.lite_layers || Colors::IsVisible(settings.locked_area_highlight_color))) return;
 
         std::unordered_set<uint32_t> highlighted_names;
         for (size_t i = 1; i < static_cast<size_t>(GW::Constants::MapID::Count); i++) {
@@ -835,6 +837,16 @@ namespace {
             }
 
             const auto marker_pos = CalculateViewportPos(GetMapMarkerPoint(map_info), world_map_context->top_left);
+            lite_locked_drawn++;
+            if (settings.lite_layers) {
+                const auto radius = 10.f * ui_scale.x;
+                draw_list->AddCircleFilled(marker_pos, radius, IM_COL32(170, 45, 35, 170));
+                draw_list->AddCircle(marker_pos, radius, IM_COL32(233, 120, 100, 230), 0, 1.5f);
+                const auto lock_size = radius * 1.1f;
+                const auto lock = ImGui::GetFont()->CalcTextSizeA(lock_size, FLT_MAX, 0.f, ICON_FA_LOCK);
+                draw_list->AddText(ImGui::GetFont(), lock_size, {marker_pos.x - lock.x / 2.f, marker_pos.y - lock.y / 2.f}, IM_COL32(255, 228, 220, 255), ICON_FA_LOCK);
+                continue;
+            }
             const auto radius = 8.f * ui_scale.x;
             draw_list->AddCircleFilled(marker_pos, radius, settings.locked_area_highlight_color);
             draw_list->AddCircle(marker_pos, radius, Colors::FullAlpha(settings.locked_area_highlight_color));
@@ -1119,14 +1131,14 @@ namespace {
                 if (CartographerWidget::GetContinentProgress(explored, coverable)) {
                     ImGui::TextColored(Lite::muted, "Cartographe du continent : %.0f %%", 100.f * explored / coverable);
                 }
-                if (carto && ImGui::TreeNode("Options du Cartographe")) {
-                    CartographerWidget::DrawWorldMapOptions();
-                    ImGui::TreePop();
+                if (carto) {
+                    CartographerWidget::DrawLiteWorldMapOptions(width);
                 }
             } break;
             case LiteLayer::Zones:
                 Lite::GoldTitle("Zones");
-                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Même celles pas encore ouvertes", width)) {
+                Lite::SwitchRow("Zones verrouillées en rouge", &settings.highlight_locked_areas, "Avant-postes pas encore ouverts pour ce perso", width);
+                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Même celles pas encore ouvertes ; la carte se recharge", width)) {
                     GW::GameThread::Enqueue([] { WorldMapWidget::ShowAllOutposts(settings.showing_all_outposts); });
                 }
                 Lite::SwitchRow("Lignes de la minicarte", &settings.show_lines_on_world_map, "Les tracés de la minicarte sur la carte", width);
@@ -1187,7 +1199,7 @@ namespace {
             };
             const Layer layers[] = {
                 {LiteLayer::Exploration, "exploration.png", "Exploration", CartographerWidget::GetEnabled()},
-                {LiteLayer::Zones, "zones.png", "Zones", settings.showing_all_outposts},
+                {LiteLayer::Zones, "zones.png", "Zones", settings.highlight_locked_areas},
                 {LiteLayer::Quests, "quests.png", "Quêtes", settings.lite_show_quests},
                 {LiteLayer::Elites, "elites.jpg", "Élites", settings.show_any_elite_capture_locations},
             };
@@ -1231,8 +1243,7 @@ namespace {
                             GW::GameThread::Enqueue([on = !layer.on] { CartographerWidget::SetEnabled(on); });
                             break;
                         case LiteLayer::Zones:
-                            settings.showing_all_outposts = !layer.on;
-                            GW::GameThread::Enqueue([] { WorldMapWidget::ShowAllOutposts(settings.showing_all_outposts); });
+                            settings.highlight_locked_areas = !layer.on;
                             break;
                         case LiteLayer::Quests:
                             settings.lite_show_quests = !layer.on;
@@ -1311,7 +1322,7 @@ namespace {
                 file = "exploration.png";
                 break;
             case LiteLayer::Zones:
-                on = settings.showing_all_outposts;
+                on = settings.highlight_locked_areas;
                 file = "zones.png";
                 break;
             case LiteLayer::Quests:
@@ -1343,7 +1354,9 @@ namespace {
                     }
                 } break;
                 case LiteLayer::Zones:
-                    ImGui::TextUnformatted("Toutes les zones affichées, même celles pas encore ouvertes");
+                    ImGui::TextColored(ImVec4(0.95f, 0.71f, 0.66f, 1.f), "%d", lite_locked_drawn);
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted("avant-postes pas encore ouverts pour ce perso");
                     break;
                 case LiteLayer::Quests: {
                     const auto log = GW::QuestMgr::GetQuestLog();
@@ -1637,8 +1650,8 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
             }
         }
     }
-    DrawLockedAreaHighlights();
 #endif
+    DrawLockedAreaHighlights();
 
 
 

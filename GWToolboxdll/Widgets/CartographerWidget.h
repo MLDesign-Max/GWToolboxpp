@@ -42,6 +42,7 @@ public:
     static bool GetContinentProgress(int& explored, int& coverable);
     // The overlay options, nested under the world map's own "Cartographer" checkbox.
     static void DrawWorldMapOptions();
+    static void DrawLiteWorldMapOptions(float width);
     // World-map position of the current suggestion (fog tile or custom point); false if none.
     static bool GetCurrentTargetWorldPos(GW::Vec2f& out);
     static void SkipCurrentTarget(bool forever);
