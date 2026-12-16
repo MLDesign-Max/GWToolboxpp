@@ -35,8 +35,6 @@ namespace {
     constexpr ImU32 lite_text = IM_COL32(232, 220, 194, 255);
     constexpr ImU32 lite_muted = IM_COL32(203, 191, 166, 255);
     constexpr ImU32 lite_dim = IM_COL32(163, 157, 146, 255);
-    constexpr uint32_t hard_mode_texture = 0x45563;
-    constexpr ImVec2 hard_mode_uv1 = {0.5f, 1.f};
 
     LiteSection lite_section = LiteSection::Missions;
     std::map<LiteSection, Campaign> lite_campaign = {
@@ -376,7 +374,30 @@ namespace {
                 draw_list->AddText({right.x - lock.x - 8.f * scale, right.y - lock.y / 2.f}, IM_COL32(203, 191, 166, 200), ICON_FA_LOCK);
             }
             else {
-                LiteIcons(draw_list, m, {right.x - icon_size, right.y - icon_size / 2.f}, icon_size);
+                const auto campaign = lite_campaign[section];
+                const auto own_icons = section == LiteSection::Missions && (campaign == Campaign::Prophecies || campaign == Campaign::Factions || campaign == Campaign::Nightfall);
+                const auto icon_min = ImVec2(right.x - icon_size, right.y - icon_size / 2.f);
+                if (own_icons) {
+                    const auto state = m->State();
+                    const auto primary = (state & ToolboxUtils::MissionState::Primary) != 0;
+                    const auto expert = (state & ToolboxUtils::MissionState::Expert) != 0;
+                    const auto master = (state & ToolboxUtils::MissionState::Master) != 0;
+                    std::string file;
+                    if (campaign == Campaign::Prophecies && !hard_mode) {
+                        file = expert ? "mission_prophecies_bonus.png" : primary ? "mission_prophecies_primary.png" : "mission_prophecies_none.png";
+                    }
+                    else {
+                        const auto prefix = hard_mode ? "hardmode" : campaign == Campaign::Factions ? "factions" : "nightfall";
+                        const auto all_done = master || (campaign == Campaign::Prophecies && primary && expert);
+                        file = std::format("mission_{}_{}.png", prefix, all_done ? "master" : expert ? "expert" : primary ? "standard" : "none");
+                    }
+                    if (const auto texture = Lite::Image("completion", file); texture && *texture) {
+                        draw_list->AddImage(*texture, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+                    }
+                }
+                else {
+                    LiteIcons(draw_list, m, icon_min, icon_size);
+                }
             }
             if (m->IsDaily()) {
                 LiteZaishenPill(draw_list, {right.x - icon_size - 12.f * scale, right.y});
@@ -1083,7 +1104,7 @@ namespace {
             case LiteSection::Missions:
                 return Lite::Image("completion", "missions.png");
             case LiteSection::Vanquish:
-                return GwDatModule::LoadTextureFromFileId(hard_mode_texture);
+                return Lite::Image("completion", "mission_hardmode_none.png");
             case LiteSection::Outposts:
                 return Lite::Image("completion", "outposts.png");
             case LiteSection::Elites: {
@@ -1145,7 +1166,7 @@ namespace {
             const auto icon_size = 28.f * scale;
             const auto icon_min = ImVec2(pos.x + 12.f * scale, pos.y + (height - icon_size) / 2.f);
             if (const auto icon = LiteNavIcon(entry.section); icon && *icon) {
-                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size}, {0.f, 0.f}, entry.section == LiteSection::Vanquish ? hard_mode_uv1 : ImVec2(1.f, 1.f));
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
             }
             const auto tally = LiteSectionTally(entry.section);
             const auto top = pos.y + (height - line * 2.f) / 2.f;
@@ -1209,23 +1230,23 @@ namespace {
         if (section != LiteSection::Missions && !locked) return;
         const auto size = 26.f * scale;
         const auto draw_list = ImGui::GetWindowDrawList();
-        const auto icon = [&](IDirect3DTexture9** texture, bool on, const char* id, const char* tip, const ImVec2 uv1) {
+        const auto icon = [&](IDirect3DTexture9** texture, bool on, const char* id, const char* tip) {
             const auto pos = ImGui::GetCursorScreenPos();
             const auto clicked = ImGui::InvisibleButton(id, {size, size});
             Lite::Tooltip(tip);
             if (texture && *texture) {
-                draw_list->AddImage(*texture, pos, {pos.x + size, pos.y + size}, {0.f, 0.f}, uv1, on ? IM_COL32_WHITE : IM_COL32(130, 125, 115, 115));
+                draw_list->AddImage(*texture, pos, {pos.x + size, pos.y + size}, {0.f, 0.f}, {1.f, 1.f}, on ? IM_COL32_WHITE : IM_COL32(130, 125, 115, 115));
             }
             if (on) draw_list->AddRect(pos, {pos.x + size, pos.y + size}, lite_gold, 4.f * scale, 0, 1.5f);
             return clicked && !locked;
         };
         const auto hard = locked || hard_mode;
-        if (icon(Lite::Image("completion", "mode_normal.png"), !hard, "##nm", "Mode normal", ImVec2(1.f, 1.f)) && hard_mode) {
+        if (icon(Lite::Image("completion", "mission_prophecies_none.png"), !hard, "##nm", "Mode normal") && hard_mode) {
             hard_mode = false;
             CompletionWindow::Instance().CheckProgress();
         }
         ImGui::SameLine(0.f, 6.f * scale);
-        if (icon(GwDatModule::LoadTextureFromFileId(hard_mode_texture), hard, "##hm", "Mode difficile", hard_mode_uv1) && !hard_mode) {
+        if (icon(Lite::Image("completion", "mission_hardmode_none.png"), hard, "##hm", "Mode difficile") && !hard_mode) {
             hard_mode = true;
             CompletionWindow::Instance().CheckProgress();
         }
