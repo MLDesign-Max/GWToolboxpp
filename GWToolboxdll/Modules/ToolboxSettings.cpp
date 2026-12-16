@@ -316,6 +316,8 @@ namespace {
             &CompletionWindow::Instance(),
             &ItemTooltipModule::Instance(),
             &PriceCheckerModule::Instance(),
+            &WorldMapWidget::Instance(),
+            &CartographerWidget::Instance(),
         };
         return allowed.contains(m);
     }
