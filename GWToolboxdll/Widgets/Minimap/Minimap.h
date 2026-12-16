@@ -68,6 +68,7 @@ public:
     static void SelectTarget(GW::Vec2f pos);
 
     bool FlagHeros(LPARAM lParam);
+    bool FlagHerosOverWindow(LPARAM lParam) { return window_hovered && FlagHeros(lParam); }
     bool OnMouseDown(UINT Message, WPARAM wParam, LPARAM lParam);
     [[nodiscard]] bool OnMouseDblClick(UINT Message, WPARAM wParam, LPARAM lParam) const;
     bool OnMouseUp(UINT Message, WPARAM wParam, LPARAM lParam);
@@ -104,6 +105,7 @@ public:
     [[nodiscard]] static bool IsActive();
 
 private:
+    bool window_hovered = false;
     friend class MinimapRenderer;
     static void RegisterRenderer(MinimapRenderer* renderer);
     static void UnregisterRenderer(MinimapRenderer* renderer);

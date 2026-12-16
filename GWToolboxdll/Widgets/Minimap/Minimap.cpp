@@ -1451,7 +1451,9 @@ void Minimap::Draw(IDirect3DDevice9* device)
         compass_position_dirty = false;
     }
     const auto minimap_flags = GetWinFlags(win_flags, true);
+    window_hovered = false;
     if (ImGui::Begin(Name(), nullptr, minimap_flags)) {
+        window_hovered = ImGui::IsWindowHovered();
         if (!snap_to_compass) {
             default_minimap_context.move_to(ImGui::GetWindowPos());
             default_minimap_context.resize(ImGui::GetWindowSize());

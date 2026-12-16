@@ -430,6 +430,75 @@ namespace {
         }
     }
 
+    struct LiteSlant {
+        ImVec2 top_left;
+        ImVec2 top_right;
+        ImVec2 bottom_right;
+        ImVec2 bottom_left;
+        [[nodiscard]] ImVec2 Top(const float t) const { return {top_left.x + (top_right.x - top_left.x) * t, top_left.y}; }
+        [[nodiscard]] ImVec2 Bottom(const float t) const { return {bottom_left.x + (bottom_right.x - bottom_left.x) * t, bottom_left.y}; }
+        [[nodiscard]] LiteSlant Slice(const float from, const float to) const { return {Top(from), Top(to), Bottom(to), Bottom(from)}; }
+    };
+
+    ImU32 LiteWithAlpha(const ImU32 color, const int alpha)
+    {
+        return (color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(std::clamp(alpha, 0, 255)) << IM_COL32_A_SHIFT);
+    }
+
+    void LiteSlantGradient(ImDrawList* draw_list, const LiteSlant& shape, const ImU32 color, const int alpha_left, const int alpha_right)
+    {
+        const auto left = LiteWithAlpha(color, alpha_left);
+        const auto right = LiteWithAlpha(color, alpha_right);
+        const auto uv = draw_list->_Data->TexUvWhitePixel;
+        const auto first = static_cast<ImDrawIdx>(draw_list->_VtxCurrentIdx);
+        draw_list->PrimReserve(6, 4);
+        draw_list->PrimWriteIdx(first);
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(first + 1));
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(first + 2));
+        draw_list->PrimWriteIdx(first);
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(first + 2));
+        draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(first + 3));
+        draw_list->PrimWriteVtx(shape.top_left, uv, left);
+        draw_list->PrimWriteVtx(shape.top_right, uv, right);
+        draw_list->PrimWriteVtx(shape.bottom_right, uv, right);
+        draw_list->PrimWriteVtx(shape.bottom_left, uv, left);
+    }
+
+    void LiteSlantTab(ImDrawList* draw_list, const LiteSlant& shape, IDirect3DTexture9** texture, const ImU32 background, const bool lit, const bool on)
+    {
+        const auto scale = ImGui::FontScale();
+        const ImVec2 outline[4] = {shape.top_left, shape.top_right, shape.bottom_right, shape.bottom_left};
+        draw_list->AddConvexPolyFilled(outline, 4, LiteWithAlpha(background, 255));
+        const auto height = shape.bottom_left.y - shape.top_left.y;
+        const auto top_width = shape.top_right.x - shape.top_left.x;
+        if (texture && *texture && top_width > 0.f) {
+            const auto art_from = std::max(0.f, 1.f - height * 2.f / top_width);
+            const auto art = shape.Slice(art_from, 1.f);
+            D3DSURFACE_DESC desc{};
+            ImVec2 uv0 = {0.f, 0.f};
+            ImVec2 uv1 = {1.f, 1.f};
+            if (SUCCEEDED((*texture)->GetLevelDesc(0, &desc)) && desc.Height) {
+                const auto target_ratio = (art.top_right.x - art.top_left.x) / height;
+                const auto texture_ratio = static_cast<float>(desc.Width) / static_cast<float>(desc.Height);
+                if (texture_ratio > target_ratio) {
+                    uv0.x = (1.f - target_ratio / texture_ratio) / 2.f;
+                    uv1.x = 1.f - uv0.x;
+                }
+                else {
+                    uv0.y = (1.f - texture_ratio / target_ratio) / 2.f;
+                    uv1.y = 1.f - uv0.y;
+                }
+            }
+            draw_list->AddImageQuad(*texture, art.top_left, art.top_right, art.bottom_right, art.bottom_left, uv0, {uv1.x, uv0.y}, uv1, {uv0.x, uv1.y},
+                                    lit ? IM_COL32_WHITE : IM_COL32(150, 140, 130, 255));
+            LiteSlantGradient(draw_list, art.Slice(0.f, 0.35f), background, 255, 0);
+        }
+        const auto shade = IM_COL32(12, 9, 6, 0);
+        LiteSlantGradient(draw_list, shape.Slice(0.f, 0.42f), shade, 235, 153);
+        LiteSlantGradient(draw_list, shape.Slice(0.42f, 1.f), shade, 153, 13);
+        draw_list->AddPolyline(outline, 4, on ? lite_gold : IM_COL32(233, 205, 132, 150), ImDrawFlags_Closed, (on ? 1.5f : 1.f) * scale);
+    }
+
     void LiteCampaignTabs(LiteSection section)
     {
         const auto scale = ImGui::FontScale();
@@ -438,16 +507,19 @@ namespace {
         auto& active = lite_campaign[section];
         if (std::ranges::find(campaigns, active) == campaigns.end()) active = campaigns.front();
         const auto width = ImGui::GetContentRegionAvail().x - 28.f * scale;
-        const auto gap = 6.f * scale;
+        const auto overlap = 8.f * scale;
+        const auto slant = 12.f * scale;
         const auto tab_count = static_cast<float>(campaigns.size());
-        const auto tab_width = (width - gap * (tab_count - 1.f)) / tab_count;
-        const auto height = 56.f * scale;
+        const auto tab_width = (width + overlap * (tab_count - 1.f)) / tab_count;
+        const auto height = 58.f * scale;
         const auto origin = ImGui::GetCursorScreenPos();
         const auto draw_list = ImGui::GetWindowDrawList();
         for (size_t i = 0; i < campaigns.size(); i++) {
             const auto campaign = campaigns[i];
             const auto tab = LiteTabFor(campaign);
-            const auto min = ImVec2(origin.x + 14.f * scale + static_cast<float>(i) * (tab_width + gap), origin.y);
+            const auto first = i == 0;
+            const auto last = i + 1 == campaigns.size();
+            const auto min = ImVec2(origin.x + 14.f * scale + static_cast<float>(i) * (tab_width - overlap), origin.y);
             const auto max = ImVec2(min.x + tab_width, min.y + height);
             ImGui::SetCursorScreenPos(min);
             ImGui::PushID(static_cast<int>(campaign));
@@ -455,14 +527,15 @@ namespace {
             const auto hovered = ImGui::IsItemHovered();
             ImGui::PopID();
             const auto on = active == campaign;
-            LiteArt(draw_list, tab ? Lite::Image("completion", tab->art) : nullptr, min, max, tab ? tab->color : IM_COL32(30, 24, 18, 255), on || hovered);
+            const LiteSlant shape = {{first ? min.x : min.x + slant, min.y}, {max.x, min.y}, {last ? max.x : max.x - slant, max.y}, {min.x, max.y}};
+            LiteSlantTab(draw_list, shape, tab ? Lite::Image("completion", tab->art) : nullptr, tab ? tab->color : IM_COL32(30, 24, 18, 255), on || hovered, on);
             const auto tally = LiteTabTally(section, campaign);
             const auto line = ImGui::GetTextLineHeight();
             const auto top = min.y + (height - line * 2.f) / 2.f;
-            Lite::ShadowText(draw_list, {min.x + 12.f * scale, top}, on ? lite_gold : lite_text, LiteCampaignLabel(campaign));
+            const auto text_x = min.x + (first ? 14.f : 22.f) * scale;
+            Lite::ShadowText(draw_list, {text_x, top}, on ? lite_gold : lite_text, LiteCampaignLabel(campaign));
             const auto count = std::format("{}/{}", tally.done, tally.total);
-            Lite::ShadowText(draw_list, {min.x + 12.f * scale, top + line}, tally.done == tally.total && tally.total ? IM_COL32(159, 194, 122, 255) : lite_muted, count.c_str());
-            draw_list->AddRect(min, max, on ? lite_gold : IM_COL32(168, 128, 63, 90), 5.f * scale, 0, on ? 1.5f : 1.f);
+            Lite::ShadowText(draw_list, {text_x, top + line}, tally.done == tally.total && tally.total ? IM_COL32(159, 194, 122, 255) : lite_muted, count.c_str());
         }
         ImGui::SetCursorScreenPos({origin.x, origin.y + height + 8.f * scale});
     }

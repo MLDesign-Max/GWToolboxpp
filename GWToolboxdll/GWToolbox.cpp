@@ -561,6 +561,9 @@ namespace {
             case WM_MOUSEMOVE:
             case WM_MOUSEWHEEL: {
                 if (io.WantCaptureMouse && !skip_mouse_capture) {
+                    if (Message == WM_LBUTTONDOWN && Minimap::Instance().IsActive()) {
+                        Minimap::Instance().FlagHerosOverWindow(lParam);
+                    }
                     return true;
                 }
                 bool captured = false;
