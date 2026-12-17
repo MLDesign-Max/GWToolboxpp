@@ -1156,7 +1156,7 @@ namespace {
             }
         }
 
-        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto picker_draw_list = ImGui::GetWindowDrawList();
         const auto cell_width = width / 5.f;
         const auto cell_height = 52.f * scale;
         const auto icon_size = 34.f * scale;
@@ -1177,15 +1177,15 @@ namespace {
             const auto icon_min = ImVec2(cell_min.x + (cell_width - icon_size) / 2.f, cell_min.y + 2.f * scale);
             const auto icon_max = ImVec2(icon_min.x + icon_size, icon_min.y + icon_size);
             const auto rounding = 6.f * scale;
-            draw_list->AddRectFilled(icon_min, icon_max, on ? IM_COL32(184, 135, 62, 70) : IM_COL32(0, 0, 0, hovered ? 90 : 60), rounding);
+            picker_draw_list->AddRectFilled(icon_min, icon_max, on ? IM_COL32(184, 135, 62, 70) : IM_COL32(0, 0, 0, hovered ? 90 : 60), rounding);
             if (const auto icon = Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(profession)); icon && *icon) {
                 const auto inset = 5.f * scale;
-                draw_list->AddImage(*icon, {icon_min.x + inset, icon_min.y + inset}, {icon_max.x - inset, icon_max.y - inset}, {0.f, 0.f}, {1.f, 1.f}, on || hovered ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 130));
+                picker_draw_list->AddImage(*icon, {icon_min.x + inset, icon_min.y + inset}, {icon_max.x - inset, icon_max.y - inset}, {0.f, 0.f}, {1.f, 1.f}, on || hovered ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 130));
             }
-            if (on) draw_list->AddRect(icon_min, icon_max, lite_gold, rounding, 0, 2.f * scale);
+            if (on) picker_draw_list->AddRect(icon_min, icon_max, lite_gold, rounding, 0, 2.f * scale);
             const auto count = remaining[profession] ? std::to_string(remaining[profession]) : std::string("-");
             const auto count_size = ImGui::CalcTextSize(count.c_str());
-            draw_list->AddText({cell_min.x + (cell_width - count_size.x) / 2.f, icon_max.y + 1.f * scale}, on ? lite_gold : IM_COL32(170, 160, 140, 200), count.c_str());
+            picker_draw_list->AddText({cell_min.x + (cell_width - count_size.x) / 2.f, icon_max.y + 1.f * scale}, on ? lite_gold : IM_COL32(170, 160, 140, 200), count.c_str());
         }
         ImGui::SetCursorScreenPos({origin.x, origin.y + cell_height * 2.f});
         ImGui::Dummy({width, 0.f});
