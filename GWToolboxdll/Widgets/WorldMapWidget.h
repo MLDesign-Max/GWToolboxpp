@@ -48,7 +48,8 @@ public:
         unsigned int show_elite_capture_locations_campaign_val = 0xffffffff;
         bool lite_layers = true;
         bool lite_show_quests = true;
-        bool lite_elites_all_professions = false;
+        bool lite_elites_mine = true;
+        unsigned int lite_elite_professions = 0x7fe;
     };
 
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;

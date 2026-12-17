@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include <bit>
 #include <fstream>
 #include <sstream>
 
@@ -626,6 +627,29 @@ namespace {
 
     std::unordered_map<GW::Constants::MapID, uint32_t> locations_assigned_to_outposts;
 
+    constexpr uint32_t lite_all_professions = 0x7fe;
+
+    uint32_t MyProfessions()
+    {
+        const auto me = GW::Agents::GetControlledCharacter();
+        if (!me) return 0;
+        return ((1u << static_cast<uint32_t>(me->primary)) | (1u << static_cast<uint32_t>(me->secondary))) & lite_all_professions;
+    }
+
+    uint32_t LiteEliteProfessions()
+    {
+        return settings.lite_elites_mine ? MyProfessions() : settings.lite_elite_professions & lite_all_professions;
+    }
+
+    bool IsEliteCaptured(const GW::Skill& skill)
+    {
+        const auto me = GW::Agents::GetControlledCharacter();
+        if (me && (me->primary == skill.profession || me->secondary == skill.profession)) return GW::SkillbarMgr::GetIsSkillLearnt(skill.skill_id);
+        const auto my_name = GW::PlayerMgr::GetPlayerName();
+        if (!CompletionWindow::Instance().GetCharacterCompletion(my_name, false)) return true;
+        return CompletionWindow::IsSkillUnlocked(my_name, skill.skill_id);
+    }
+
     bool DrawBossLocationOnWorldMap(const EliteBossLocation& boss)
     {
         const auto focused = focused_skill != GW::Constants::SkillID::No_Skill && boss.skill_id == focused_skill;
@@ -638,30 +662,14 @@ namespace {
         const auto skill = GW::SkillbarMgr::GetSkillConstantData(boss.skill_id);
         if (!skill) return false;
         if (settings.lite_layers) {
-            const auto me = GW::Agents::GetControlledCharacter();
-            const auto mine = me && (me->primary == skill->profession || me->secondary == skill->profession);
-            if (!(focused || settings.lite_elites_all_professions || mine)) return false;
+            if (!(focused || (LiteEliteProfessions() >> static_cast<uint32_t>(skill->profession) & 1u))) return false;
         }
         else {
             if (!show_elite_capture_locations[(uint32_t)skill->profession]) return false;
             const auto campaign_idx = (uint32_t)skill->campaign;
             if (campaign_idx < _countof(show_elite_capture_locations_campaign) && !show_elite_capture_locations_campaign[campaign_idx]) return false;
         }
-        if (settings.hide_captured_elites && !focused) {
-            const auto me = GW::Agents::GetControlledCharacter();
-            if (me->primary == skill->profession || me->secondary == skill->profession) {
-                if (GW::SkillbarMgr::GetIsSkillLearnt(boss.skill_id)) return false;
-            }
-            else {
-                const auto my_name = GW::PlayerMgr::GetPlayerName();
-                const auto& completion = CompletionWindow::Instance().GetCharacterCompletion(my_name, false);
-                if (completion) {
-                    if (CompletionWindow::IsSkillUnlocked(my_name, skill->skill_id)) return false;
-                }
-                else
-                    return false;
-            }
-        }
+        if (settings.hide_captured_elites && !focused && IsEliteCaptured(*skill)) return false;
 
         const auto texture = Resources::GetSkillImage(boss.skill_id);
 
@@ -1115,6 +1123,77 @@ namespace {
         return nullptr;
     }
 
+    void LiteEliteProfessionPicker(const float width)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto selected = LiteEliteProfessions();
+        const auto mine = MyProfessions();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Professions");
+        ImGui::SameLine();
+        if (Lite::Chip("Mon perso", mine && selected == mine)) settings.lite_elites_mine = true;
+        ImGui::SameLine();
+        if (Lite::Chip("Toutes", selected == lite_all_professions)) {
+            settings.lite_elites_mine = false;
+            settings.lite_elite_professions = lite_all_professions;
+        }
+        ImGui::SameLine();
+        if (Lite::Chip("Aucune", !selected)) {
+            settings.lite_elites_mine = false;
+            settings.lite_elite_professions = 0;
+        }
+
+        int remaining[11] = {};
+        if (world_map_context) {
+            for (const auto& boss : elite_boss_locations) {
+                const auto info = GW::Map::GetMapInfo(boss.map_id);
+                if (!(info && info->continent == world_map_context->continent)) continue;
+                const auto skill = GW::SkillbarMgr::GetSkillConstantData(boss.skill_id);
+                const auto profession = skill ? static_cast<uint32_t>(skill->profession) : 0u;
+                if (!profession || profession >= _countof(remaining)) continue;
+                if (settings.hide_captured_elites && IsEliteCaptured(*skill)) continue;
+                remaining[profession]++;
+            }
+        }
+
+        const auto draw_list = ImGui::GetWindowDrawList();
+        const auto cell_width = width / 5.f;
+        const auto cell_height = 52.f * scale;
+        const auto icon_size = 34.f * scale;
+        const auto origin = ImGui::GetCursorScreenPos();
+        for (uint32_t profession = 1; profession <= 10; profession++) {
+            const auto bit = 1u << profession;
+            const auto on = (selected & bit) != 0;
+            const auto cell_min = ImVec2(origin.x + cell_width * static_cast<float>((profession - 1) % 5), origin.y + cell_height * static_cast<float>((profession - 1) / 5));
+            ImGui::SetCursorScreenPos(cell_min);
+            ImGui::PushID(static_cast<int>(profession));
+            if (ImGui::InvisibleButton("##elite_profession", {cell_width, cell_height})) {
+                settings.lite_elites_mine = false;
+                settings.lite_elite_professions = selected ^ bit;
+            }
+            const auto hovered = ImGui::IsItemHovered();
+            if (hovered) Lite::Tooltip(lite_profession_names[profession]);
+            ImGui::PopID();
+            const auto icon_min = ImVec2(cell_min.x + (cell_width - icon_size) / 2.f, cell_min.y + 2.f * scale);
+            const auto icon_max = ImVec2(icon_min.x + icon_size, icon_min.y + icon_size);
+            const auto rounding = 6.f * scale;
+            draw_list->AddRectFilled(icon_min, icon_max, on ? IM_COL32(184, 135, 62, 70) : IM_COL32(0, 0, 0, hovered ? 90 : 60), rounding);
+            if (const auto icon = Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(profession)); icon && *icon) {
+                const auto inset = 5.f * scale;
+                draw_list->AddImage(*icon, {icon_min.x + inset, icon_min.y + inset}, {icon_max.x - inset, icon_max.y - inset}, {0.f, 0.f}, {1.f, 1.f}, on || hovered ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 130));
+            }
+            if (on) draw_list->AddRect(icon_min, icon_max, lite_gold, rounding, 0, 2.f * scale);
+            const auto count = remaining[profession] ? std::to_string(remaining[profession]) : std::string("-");
+            const auto count_size = ImGui::CalcTextSize(count.c_str());
+            draw_list->AddText({cell_min.x + (cell_width - count_size.x) / 2.f, icon_max.y + 1.f * scale}, on ? lite_gold : IM_COL32(170, 160, 140, 200), count.c_str());
+        }
+        ImGui::SetCursorScreenPos({origin.x, origin.y + cell_height * 2.f});
+        ImGui::Dummy({width, 0.f});
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextColored(Lite::muted, "Ajouter ou retirer une profession · compétences restantes à capturer");
+        ImGui::PopTextWrapPos();
+    }
+
     void LiteLayerOptions(LiteLayer layer)
     {
         const auto scale = ImGui::FontScale();
@@ -1158,12 +1237,7 @@ namespace {
                 break;
             case LiteLayer::Elites:
                 Lite::GoldTitle("Élites");
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted("Professions");
-                ImGui::SameLine();
-                if (Lite::Chip("Mon perso", !settings.lite_elites_all_professions)) settings.lite_elites_all_professions = false;
-                ImGui::SameLine();
-                if (Lite::Chip("Toutes", settings.lite_elites_all_professions)) settings.lite_elites_all_professions = true;
+                LiteEliteProfessionPicker(width);
                 Lite::SwitchRow("Masquer les capturées", &settings.hide_captured_elites, nullptr, width);
                 Lite::SwitchRow("Couleur par profession", &settings.color_elite_icons_by_profession, nullptr, width);
                 ImGui::TextColored(Lite::muted, "Campagne : suit le continent affiché");
@@ -1375,14 +1449,36 @@ namespace {
                     }
                 } break;
                 case LiteLayer::Elites: {
-                    if (settings.lite_elites_all_professions) {
-                        ImGui::TextUnformatted("Élites de toutes les professions");
-                    }
-                    else {
+                    const auto selected = LiteEliteProfessions();
+                    const auto selected_count = std::popcount(selected);
+                    if (settings.lite_elites_mine) {
                         ImGui::TextUnformatted("Élites de");
                         ImGui::SameLine();
                         const auto player_name = GW::PlayerMgr::GetPlayerName();
                         ImGui::TextColored(Lite::gold, "%s", player_name ? TextUtils::WStringToString(player_name).c_str() : "");
+                    }
+                    else if (selected == lite_all_professions) {
+                        ImGui::TextUnformatted("Élites de toutes les professions");
+                    }
+                    else if (!selected) {
+                        ImGui::TextUnformatted("Aucune profession choisie");
+                    }
+                    else if (selected_count <= 2) {
+                        ImGui::TextUnformatted("Élites");
+                        auto first = true;
+                        for (uint32_t profession = 1; profession <= 10; profession++) {
+                            if (!(selected >> profession & 1u)) continue;
+                            if (!first) {
+                                ImGui::SameLine();
+                                ImGui::TextUnformatted("et");
+                            }
+                            ImGui::SameLine();
+                            ImGui::TextColored(Lite::gold, "%s", lite_profession_names[profession]);
+                            first = false;
+                        }
+                    }
+                    else {
+                        ImGui::Text("Élites de %d professions", selected_count);
                     }
                     ImGui::SameLine();
                     ImGui::TextColored(Lite::muted, "·");
