@@ -1128,9 +1128,6 @@ namespace {
         const auto scale = ImGui::FontScale();
         const auto selected = LiteEliteProfessions();
         const auto mine = MyProfessions();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Professions");
-        ImGui::SameLine();
         if (Lite::Chip("Mon perso", mine && selected == mine)) settings.lite_elites_mine = true;
         ImGui::SameLine();
         if (Lite::Chip("Toutes", selected == lite_all_professions)) {
@@ -1156,6 +1153,7 @@ namespace {
             }
         }
 
+        ImGui::Dummy({0.f, 2.f * scale});
         const auto picker_draw_list = ImGui::GetWindowDrawList();
         const auto cell_width = width / 5.f;
         const auto cell_height = 52.f * scale;
@@ -1188,7 +1186,7 @@ namespace {
             picker_draw_list->AddText({cell_min.x + (cell_width - count_size.x) / 2.f, icon_max.y + 1.f * scale}, on ? lite_gold : IM_COL32(170, 160, 140, 200), count.c_str());
         }
         ImGui::SetCursorScreenPos({origin.x, origin.y + cell_height * 2.f});
-        ImGui::Dummy({width, 0.f});
+        ImGui::Dummy({width, 2.f * scale});
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
         ImGui::TextColored(Lite::muted, "Ajouter ou retirer une profession · compétences restantes à capturer");
         ImGui::PopTextWrapPos();
@@ -1197,7 +1195,7 @@ namespace {
     void LiteLayerOptions(LiteLayer layer)
     {
         const auto scale = ImGui::FontScale();
-        const auto width = 260.f * scale;
+        const auto width = 280.f * scale;
         switch (layer) {
             case LiteLayer::Exploration: {
                 Lite::GoldTitle("Exploration");
@@ -1205,22 +1203,17 @@ namespace {
                 if (Lite::SwitchRow("Cartographe", &carto, "Montre ce qu'il reste à explorer", width)) {
                     GW::GameThread::Enqueue([carto] { CartographerWidget::SetEnabled(carto); });
                 }
-                int explored = 0;
-                int coverable = 0;
-                if (CartographerWidget::GetContinentProgress(explored, coverable)) {
-                    ImGui::TextColored(Lite::muted, "Cartographe du continent : %.0f %%", 100.f * explored / coverable);
-                }
                 if (carto) {
                     CartographerWidget::DrawLiteWorldMapOptions(width);
                 }
             } break;
             case LiteLayer::Zones:
                 Lite::GoldTitle("Zones");
-                Lite::SwitchRow("Zones verrouillées en rouge", &settings.highlight_locked_areas, "Avant-postes pas encore ouverts pour ce perso", width);
-                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Même celles pas encore ouvertes ; la carte se recharge", width)) {
+                Lite::SwitchRow("Zones verrouillées en rouge", &settings.highlight_locked_areas, "Avant-postes pas encore ouverts", width);
+                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Même fermées, la carte se recharge", width)) {
                     GW::GameThread::Enqueue([] { WorldMapWidget::ShowAllOutposts(settings.showing_all_outposts); });
                 }
-                Lite::SwitchRow("Lignes de la minicarte", &settings.show_lines_on_world_map, "Les tracés de la minicarte sur la carte", width);
+                Lite::SwitchRow("Lignes de la minicarte", &settings.show_lines_on_world_map, "Les tracés de la minicarte", width);
                 break;
             case LiteLayer::Quests:
                 Lite::GoldTitle("Quêtes");
@@ -1254,7 +1247,7 @@ namespace {
     {
         const auto scale = ImGui::FontScale();
         const auto size = 40.f * scale;
-        const auto caret_width = 12.f * scale;
+        const auto caret_width = 16.f * scale;
         ImGui::SetNextWindowPos(ImVec2(16.f, 16.f), ImGuiCond_FirstUseEver);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(10, 8, 6, 204));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f * scale);
@@ -1307,7 +1300,7 @@ namespace {
                     bar_draw_list->AddText({(badge_min.x + badge_max.x - text_size.x) / 2.f, (badge_min.y + badge_max.y - text_size.y) / 2.f}, IM_COL32(26, 18, 8, 255), badge.c_str());
                 }
                 if (layer.on) {
-                    const auto cx = pos.x + size + 3.f * scale;
+                    const auto cx = pos.x + size + 6.f * scale;
                     const auto cy = pos.y + size / 2.f;
                     bar_draw_list->AddTriangleFilled({cx, cy - 5.f * scale}, {cx, cy + 5.f * scale}, {cx + 7.f * scale, cy}, lite_gold);
                 }
@@ -1331,7 +1324,7 @@ namespace {
                 if (right_clicked || (caret_clicked && layer.on)) {
                     lite_focus = layer.id;
                     lite_popover = layer.id;
-                    lite_popover_anchor = {pos.x + size + caret_width + 10.f * scale, pos.y};
+                    lite_popover_anchor = {ImGui::GetWindowPos().x + ImGui::GetWindowSize().x + 8.f * scale, pos.y};
                     ImGui::OpenPopup("##lite_layer_options");
                 }
             }
@@ -1349,10 +1342,14 @@ namespace {
                 draw_icon(Lite::Image("completion", "mission_hardmode_none.png"), pos, hard_mode, hovered);
             }
             ImGui::SetNextWindowPos(lite_popover_anchor, ImGuiCond_Appearing);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f * scale, 10.f * scale});
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.f * scale, 6.f * scale});
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.f * scale);
             if (ImGui::BeginPopup("##lite_layer_options")) {
                 LiteLayerOptions(lite_popover);
                 ImGui::EndPopup();
             }
+            ImGui::PopStyleVar(3);
         }
         ImGui::End();
         ImGui::PopStyleVar(4);

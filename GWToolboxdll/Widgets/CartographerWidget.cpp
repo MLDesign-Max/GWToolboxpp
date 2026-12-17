@@ -2027,9 +2027,9 @@ void CartographerWidget::DrawLiteWorldMapOptions(const float width)
     };
     constexpr LiteOption lite_options[] = {
         {"show_fog", "Brouillard restant", "En vert, ce qu'il reste à explorer"},
-        {"show_stand_cells", "Cases où se placer", "Où aller pour dévoiler le plus de brouillard"},
+        {"show_stand_cells", "Cases où se placer", "Où dévoiler le plus de brouillard"},
         {"show_whole_continent", "Tout le continent", "Sinon, seulement la carte où tu es"},
-        {"set_quest_marker", "Marqueur de quête", "Tes points de brouillard deviennent un marqueur de quête"},
+        {"set_quest_marker", "Marqueur de quête", "Tes points deviennent un marqueur"},
     };
     for (const auto& lite : lite_options) {
         const auto opt = std::ranges::find_if(kOptions, [&lite](const Option& o) { return strcmp(o.setting, lite.setting) == 0; });
@@ -2038,7 +2038,7 @@ void CartographerWidget::DrawLiteWorldMapOptions(const float width)
             GW::GameThread::Enqueue([on_change = opt->on_change] { on_change(); });
         }
     }
-    ImGui::TextColored(Lite::muted, "Clic droit sur la carte : ignorer une suggestion\nou ajouter un point de brouillard");
+    ImGui::TextColored(Lite::muted, "Clic droit : ignorer une case ou ajouter un point");
 }
 
 void CartographerWidget::Draw(IDirect3DDevice9*)
