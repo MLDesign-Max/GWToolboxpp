@@ -128,7 +128,8 @@ Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembr
 - Élites par profession (17 décembre, maquette validée) : raccourcis Mon perso / Toutes / Aucune, puis les 10 professions en icônes à cocher une par une, avec sous chacune le nombre d'élites restantes sur le continent affiché (un tiret s'il n'y en a pas). Mon perso suit le perso joué et s'allume aussi quand la sélection correspond à ses 2 professions. Texte d'aide court : « Ajouter ou retirer une profession · compétences restantes à capturer ». Pas de filtre par compétence : « Voir sur la carte » de la Complétion fait déjà ce travail.
 - Complétion › Élites : clic sur une élite pas capturée = bulle « Voir sur la carte » / « Page wiki » (`WorldMapWidget::FocusEliteSkill`). La carte s'ouvre, le boss pulse, les autres s'estompent, flèche au bord s'il est hors écran. Autre continent : « Voyager au plus près », la carte s'ouvre à l'arrivée. Le jeu n'affiche que le continent où l'on est, la Toolbox ne peut pas en changer.
 - Icônes de mission (8.34.36) : Prophéties, Factions, Nightfall et mode difficile viennent de `resources/lite/completion/mission_*.png` ; EotN, Vainqueur et Avant-postes gardent les textures du jeu. Logo Toolbox détouré : `quickbar/toolbox_logo.png` (un fichier change de nom quand son image change : le cache local ne se met pas à jour).
-- À faire : portraits des héros en HD, Devona et le fantôme d'Althea, inventaire du compte (pas prioritaire).
+- Devona (38) et le fantôme d'Althea (39) : portraits ajoutés dans `resources/heros/` (8.34.43), les portraits viennent maintenant du dépôt Lite et plus de gwdevhub. Versions originale et x4 dans `assets-hd/`.
+- À faire : portraits des héros en HD dans la Toolbox, inventaire du compte (pas prioritaire).
 
 « Mes actions » (hotkeys perso) : dans Réglages › Raccourcis, validé.
 
