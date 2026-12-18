@@ -806,7 +806,7 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
         }
         ImGui::SameLine(0.f, gap);
         auto& pcons_bar = LitePconsWidget::Instance();
-        if (image_button("##pcons", "pcons.png", pcons_bar.visible, "Barre de pcons\nClic : afficher / masquer · Clic droit : allumer / couper")) {
+        if (image_button("##pcons", "pcons_pie.png", pcons_bar.visible, "Barre de pcons\nClic : afficher / masquer · Clic droit : allumer / couper")) {
             pcons_bar.ToggleVisible();
         }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
@@ -994,7 +994,7 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
         {"Coffre", Image("quickbar", "chest.png"), &shortcuts.chest, false, [] { ToggleChest(); }},
         {"Changer de personnage", profession_icon, &shortcuts.character, RerollWindow::Instance().visible, [] { RerollWindow::Instance().ToggleVisible(); }},
         {"Armurerie", Image("quickbar", "armory.png"), &shortcuts.armory, ArmoryWindow::Instance().visible, [] { ArmoryWindow::Instance().ToggleVisible(); }},
-        {"Pcons", Image("quickbar", "pcons.png"), &shortcuts.pcons, LitePconsWidget::Instance().visible, [] { LitePconsWidget::Instance().ToggleVisible(); }, pcons_on ? "allumés" : "coupés"},
+        {"Pcons", Image("quickbar", "pcons_pie.png"), &shortcuts.pcons, LitePconsWidget::Instance().visible, [] { LitePconsWidget::Instance().ToggleVisible(); }, pcons_on ? "allumés" : "coupés"},
         {"Complétion", Image("quickbar", "completion.png"), &shortcuts.completion, CompletionWindow::Instance().visible, [] { CompletionWindow::Instance().ToggleVisible(); }},
         {"Builds", BuildsWindow::ProfessionEliteIcon(), &shortcuts.builds, BuildsWindow::Instance().visible, [] { BuildsWindow::Instance().ToggleVisible(); }},
         {"Réglages", Image("quickbar", "settings.png"), &shortcuts.settings_window, SettingsWindow::Instance().visible, [] { SettingsWindow::Instance().ToggleVisible(); }},
