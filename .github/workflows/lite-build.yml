@@ -8,6 +8,7 @@ on:
     paths:
       - '**/*.cpp'
       - '**/*.h'
+      - '**/*.inl'
       - 'CMakeLists.txt'
       - 'cmake/*.cmake'
       - '.github/workflows/lite-build.yml'
