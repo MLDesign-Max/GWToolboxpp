@@ -1,7 +1,7 @@
 #include <Widgets/LiteWidgets.h>
 
 namespace {
-    enum class LiteSection { Missions, Vanquish, Outposts, Elites, Heroes };
+    enum class LiteSection { Missions, Vanquish, Outposts, Elites, Heroes, Titles };
 
     struct LiteTally {
         size_t done = 0;
@@ -96,6 +96,7 @@ namespace {
                 append(heros, campaign);
                 break;
             case LiteSection::Elites:
+            case LiteSection::Titles:
                 break;
         }
         return out;
@@ -117,6 +118,8 @@ namespace {
                 return LiteCountIn(section, heros, campaign);
             case LiteSection::Elites:
                 return LiteCountIn(section, elite_skills, campaign);
+            case LiteSection::Titles:
+                return {};
         }
         return {};
     }
@@ -567,7 +570,9 @@ namespace {
             const auto top = min.y + (height - line * 2.f) / 2.f;
             const auto text_x = min.x + (first ? 14.f : 22.f) * scale;
             Lite::ShadowText(draw_list, {text_x, top}, on ? lite_gold : lite_text, LiteCampaignLabel(campaign));
-            const auto count = std::format("{}/{}", tally.done, tally.total);
+            const auto earns_title = campaign != Campaign::EyeOfTheNorth && (section == LiteSection::Missions || section == LiteSection::Vanquish);
+            const auto title_name = section == LiteSection::Vanquish ? "Vainqueur" : hard_mode ? "Gardien" : "Protecteur";
+            const auto count = earns_title ? std::format("{} · {}/{}", title_name, tally.done, tally.total) : std::format("{}/{}", tally.done, tally.total);
             Lite::ShadowText(draw_list, {text_x, top + line}, lite_muted, count.c_str());
         }
         ImGui::SetCursorScreenPos({origin.x, origin.y + height + 8.f * scale});
@@ -1109,6 +1114,362 @@ namespace {
         LiteEndList();
     }
 
+    struct LiteTitleGroup {
+        const char* label;
+        const char* note;
+        bool pvp;
+    };
+
+    constexpr LiteTitleGroup lite_title_groups[] = {
+        {"RÉPUTATION", "gagnée dans les zones", false},
+        {"EXPLORATION", "la carte dévoilée", false},
+        {"CONSOMMABLES", "boissons, sucreries, fêtes", false},
+        {"CHANCE ET COFFRES", "partagés par le compte", false},
+        {"EXPLOITS", "survie, carrière, titres au max", false},
+        {"ARÈNES ET COMBATS", "partagés par le compte", true},
+    };
+
+    struct LiteTitle {
+        GW::Constants::TitleID id;
+        size_t group;
+        GW::Constants::MapID place;
+        const char* icon;
+        bool account;
+        const char* wiki;
+    };
+
+    constexpr LiteTitle lite_titles[] = {
+        {GW::Constants::TitleID::Asuran, 0, GW::Constants::MapID::Rata_Sum_outpost, nullptr, false, "Asura_rank"},
+        {GW::Constants::TitleID::Deldrimor, 0, GW::Constants::MapID::Central_Transfer_Chamber_outpost, nullptr, false, "Deldrimor_rank"},
+        {GW::Constants::TitleID::Vanguard, 0, GW::Constants::MapID::Doomlore_Shrine_outpost, nullptr, false, "Ebon_Vanguard_rank"},
+        {GW::Constants::TitleID::Norn, 0, GW::Constants::MapID::Gunnars_Hold_outpost, nullptr, false, "Norn_rank"},
+        {GW::Constants::TitleID::Sunspear, 0, GW::Constants::MapID::Sunspear_Great_Hall_outpost, nullptr, false, "Sunspear_rank"},
+        {GW::Constants::TitleID::Lightbringer, 0, GW::Constants::MapID::Gate_of_Desolation, nullptr, false, "Lightbringer_rank"},
+        {GW::Constants::TitleID::Kurzick, 0, GW::Constants::MapID::House_zu_Heltzer_outpost, nullptr, true, "Kurzick_rank"},
+        {GW::Constants::TitleID::Luxon, 0, GW::Constants::MapID::Cavalon_outpost, nullptr, true, "Luxon_rank"},
+        {GW::Constants::TitleID::TyrianCarto, 1, GW::Constants::MapID::Lions_Arch_outpost, nullptr, false, "Tyrian_Cartographer"},
+        {GW::Constants::TitleID::CanthanCarto, 1, GW::Constants::MapID::Kaineng_Center_outpost, nullptr, false, "Canthan_Cartographer"},
+        {GW::Constants::TitleID::ElonianCarto, 1, GW::Constants::MapID::Kamadan_Jewel_of_Istan_outpost, nullptr, false, "Elonian_Cartographer"},
+        {GW::Constants::TitleID::LegendaryCarto, 1, GW::Constants::MapID::Hall_of_Monuments, nullptr, false, "Legendary_Cartographer"},
+        {GW::Constants::TitleID::Drunkard, 2, GW::Constants::MapID::None, "drunkard.png", false, "Drunkard"},
+        {GW::Constants::TitleID::Sweets, 2, GW::Constants::MapID::None, "sweets.png", false, "Sweet_Tooth"},
+        {GW::Constants::TitleID::Party, 2, GW::Constants::MapID::None, "party.png", false, "Party_Animal"},
+        {GW::Constants::TitleID::Lucky, 3, GW::Constants::MapID::None, "lockpick.png", true, "Lucky_and_Unlucky"},
+        {GW::Constants::TitleID::Unlucky, 3, GW::Constants::MapID::None, "lockpick.png", true, "Lucky_and_Unlucky"},
+        {GW::Constants::TitleID::TreasureHunter, 3, GW::Constants::MapID::None, "lockpick.png", true, "Treasure_Hunter"},
+        {GW::Constants::TitleID::Wisdom, 3, GW::Constants::MapID::None, "wisdom.png", true, "Wisdom"},
+        {GW::Constants::TitleID::Survivor, 4, GW::Constants::MapID::None, "survivor.png", false, "Survivor"},
+        {GW::Constants::TitleID::LDoA, 4, GW::Constants::MapID::Ashford_Abbey_outpost, nullptr, false, "Legendary_Defender_of_Ascalon"},
+        {GW::Constants::TitleID::MasterOfTheNorth, 4, GW::Constants::MapID::Eye_of_the_North_outpost, nullptr, false, "Master_of_the_North"},
+        {GW::Constants::TitleID::KoaBD, 4, GW::Constants::MapID::Hall_of_Monuments, nullptr, false, "Kind_of_a_Big_Deal"},
+        {GW::Constants::TitleID::Hero, 5, GW::Constants::MapID::Heroes_Ascent_outpost, nullptr, true, "Hero_(title)"},
+        {GW::Constants::TitleID::Gladiator, 5, GW::Constants::MapID::Random_Arenas_outpost, nullptr, true, "Gladiator"},
+        {GW::Constants::TitleID::Champion, 5, GW::Constants::MapID::Great_Temple_of_Balthazar_outpost, nullptr, true, "Champion"},
+        {GW::Constants::TitleID::Codex, 5, GW::Constants::MapID::Codex_Arena_outpost, nullptr, true, "Codex_Title"},
+        {GW::Constants::TitleID::Gamer, 5, GW::Constants::MapID::Fort_Aspenwood_mission, nullptr, true, "Gamer"},
+        {GW::Constants::TitleID::Zaishen, 5, GW::Constants::MapID::Zaishen_Challenge_outpost, nullptr, true, "Zaishen_rank"},
+    };
+
+    struct LiteTitleLabels {
+        GuiUtils::EncString name;
+        GuiUtils::EncString tier;
+        GuiUtils::EncString next;
+        uint32_t tier_index = 0xFFFFFFFF;
+        uint32_t next_index = 0xFFFFFFFF;
+        bool named = false;
+    };
+
+    std::map<GW::Constants::TitleID, LiteTitleLabels> lite_title_labels;
+    bool lite_titles_pvp = false;
+
+    struct LiteTitleState {
+        const LiteTitle* def = nullptr;
+        GW::Title* track = nullptr;
+        LiteTitleLabels* labels = nullptr;
+        uint32_t rank = 0;
+        uint32_t max_rank = 1;
+        float fraction = 0.f;
+        bool maxed = false;
+        bool zone = false;
+        bool faction_full = false;
+    };
+
+    bool LiteTitlesLive()
+    {
+        const auto player = GetPlayerName();
+        return player && *player && chosen_player_name == player;
+    }
+
+    LiteTitleState LiteTitleRead(const LiteTitle& def, const std::vector<GW::Constants::TitleID>& zone_titles)
+    {
+        LiteTitleState state;
+        state.def = &def;
+        const auto w = GW::GetWorldContext();
+        state.track = w ? GW::PlayerMgr::GetTitleTrack(def.id) : nullptr;
+        if (!state.track) return state;
+        const auto track = state.track;
+        auto& labels = lite_title_labels[def.id];
+        state.labels = &labels;
+        if (!labels.named) {
+            if (const auto data = GW::PlayerMgr::GetTitleData(def.id)) {
+                labels.name.reset(data->name_id);
+                labels.named = true;
+            }
+        }
+        const auto& tiers = w->title_tiers;
+        if (track->current_title_tier_index < tiers.size()) {
+            state.rank = tiers[track->current_title_tier_index].tier_number;
+            if (labels.tier_index != track->current_title_tier_index) {
+                labels.tier.reset(tiers[track->current_title_tier_index].tier_name_enc);
+                labels.tier_index = track->current_title_tier_index;
+            }
+        }
+        state.maxed = track->points_needed_next_rank == 0xFFFFFFFF;
+        if (!state.maxed && track->next_title_tier_index < tiers.size() && labels.next_index != track->next_title_tier_index) {
+            labels.next.reset(tiers[track->next_title_tier_index].tier_name_enc);
+            labels.next_index = track->next_title_tier_index;
+        }
+        state.max_rank = std::min(std::max({track->max_title_rank, state.rank, 1u}), 20u);
+        if (state.maxed) {
+            state.fraction = 1.f;
+        }
+        else if (track->points_needed_next_rank > track->points_needed_current_rank) {
+            const auto span = static_cast<float>(track->points_needed_next_rank - track->points_needed_current_rank);
+            const auto gained = static_cast<float>(track->current_points > track->points_needed_current_rank ? track->current_points - track->points_needed_current_rank : 0);
+            state.fraction = std::clamp(gained / span, 0.f, 1.f);
+        }
+        state.zone = std::ranges::find(zone_titles, def.id) != zone_titles.end();
+        if (def.id == GW::Constants::TitleID::Kurzick) state.faction_full = w->max_kurzick && w->current_kurzick >= w->max_kurzick;
+        if (def.id == GW::Constants::TitleID::Luxon) state.faction_full = w->max_luxon && w->current_luxon >= w->max_luxon;
+        return state;
+    }
+
+    std::vector<LiteTitleState> LiteTitleStates(bool pvp)
+    {
+        std::vector<LiteTitleState> out;
+        const auto zone_titles = GW::Map::GetTitlesForMap(GW::Map::GetMapID());
+        for (const auto& def : lite_titles) {
+            if (lite_title_groups[def.group].pvp != pvp) continue;
+            auto state = LiteTitleRead(def, zone_titles);
+            if (state.track) out.push_back(state);
+        }
+        return out;
+    }
+
+    std::string LiteThousands(uint32_t value)
+    {
+        auto digits = std::to_string(value);
+        for (auto i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) {
+            digits.insert(static_cast<size_t>(i), " ");
+        }
+        return digits;
+    }
+
+    std::string LiteTitlePoints(const GW::Title* track, uint32_t points)
+    {
+        return track->is_percentage_based() ? std::format("{:.1f} %", static_cast<float>(points) / 10.f) : LiteThousands(points);
+    }
+
+    void LiteTitleTooltip(const LiteTitleState& s)
+    {
+        const auto track = s.track;
+        const auto& tier = s.labels->tier.string();
+        const auto& name = s.labels->name.string();
+        ImGui::BeginTooltip();
+        ImGui::TextColored(Lite::gold, "%s", tier.empty() ? name.c_str() : tier.c_str());
+        ImGui::SameLine();
+        ImGui::Text("· %s, rang %u sur %u · %s", name.c_str(), s.rank, s.max_rank, LiteTitlePoints(track, track->current_points).c_str());
+        if (s.maxed) {
+            ImGui::TextColored(Lite::gold, "Au max");
+        }
+        else {
+            ImGui::Text("Prochain : %s à %s", s.labels->next.string().c_str(), LiteTitlePoints(track, track->points_needed_next_rank).c_str());
+        }
+        if (const auto w = GW::GetWorldContext(); w && (s.def->id == GW::Constants::TitleID::Kurzick || s.def->id == GW::Constants::TitleID::Luxon)) {
+            const auto kurzick = s.def->id == GW::Constants::TitleID::Kurzick;
+            const auto current = kurzick ? w->current_kurzick : w->current_luxon;
+            const auto max = kurzick ? w->max_kurzick : w->max_luxon;
+            const auto line = std::format("Faction : {} / {}", LiteThousands(current), LiteThousands(max));
+            if (s.faction_full) {
+                ImGui::TextColored(ImColor(IM_COL32(224, 122, 95, 255)), "%s", line.c_str());
+                ImGui::TextColored(Lite::muted, "Ce que tu gagnes en plus est perdu tant que tu ne l'échanges pas.");
+            }
+            else {
+                ImGui::TextUnformatted(line.c_str());
+            }
+        }
+        if (s.def->account) ImGui::TextColored(Lite::muted, "Titre partagé par tout le compte");
+        ImGui::TextColored(Lite::muted, "Clic : page wiki");
+        ImGui::EndTooltip();
+    }
+
+    void LiteTitleRow(const LiteTitleState& s)
+    {
+        const auto scale = ImGui::FontScale();
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto height = 44.f * scale;
+        const auto pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(s.def);
+        const auto clicked = ImGui::InvisibleButton("##title", {width, height});
+        const auto hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        if (s.zone) {
+            Lite::GradientRect(draw_list, pos, {pos.x + width, pos.y + height}, {{0.f, 64}, {1.f, 10}}, IM_COL32(184, 135, 62, 0), true);
+            draw_list->AddRectFilled(pos, {pos.x + 2.f * scale, pos.y + height}, lite_gold);
+        }
+        else if (hovered) {
+            Lite::GradientRect(draw_list, pos, {pos.x + width, pos.y + height}, {{0.f, 60}, {1.f, 12}}, IM_COL32(184, 135, 62, 0), true);
+        }
+        const auto thumb_min = ImVec2(pos.x + 14.f * scale, pos.y + 5.f * scale);
+        const auto thumb_max = ImVec2(thumb_min.x + 58.f * scale, thumb_min.y + 34.f * scale);
+        draw_list->AddRectFilled(thumb_min, thumb_max, IM_COL32(20, 16, 12, 255), 4.f * scale);
+        if (s.def->icon) {
+            if (const auto icon = Lite::Image("titles", s.def->icon); icon && *icon) {
+                const auto icon_size = 30.f * scale;
+                const auto icon_min = ImVec2((thumb_min.x + thumb_max.x - icon_size) / 2.f, (thumb_min.y + thumb_max.y - icon_size) / 2.f);
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+            }
+        }
+        else if (const auto place = TravelWindow::PlaceImage(s.def->place); place && *place) {
+            LiteCover(draw_list, *place, thumb_min, thumb_max, IM_COL32_WHITE, 4.f * scale);
+        }
+        draw_list->AddRect(thumb_min, thumb_max, IM_COL32(168, 128, 63, 128), 4.f * scale);
+
+        const auto& name = s.labels->name.string();
+        const auto& tier = s.labels->tier.string();
+        const auto& headline = s.rank && !tier.empty() ? tier : name;
+        const auto text_x = thumb_max.x + 10.f * scale;
+        const auto line = ImGui::GetTextLineHeight();
+        const auto top = pos.y + (height - line * 2.f) / 2.f;
+        Lite::ShadowText(draw_list, {text_x, top}, s.zone ? lite_gold : lite_text, headline.c_str());
+        if (s.faction_full) {
+            const auto headline_w = ImGui::CalcTextSize(headline.c_str()).x;
+            draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {text_x + headline_w + 6.f * scale, top + 1.f}, IM_COL32(224, 122, 95, 255), ICON_FA_EXCLAMATION_TRIANGLE);
+        }
+        const auto sub = std::format("{}{}rang {} sur {}{}", &headline == &name ? "" : name, &headline == &name ? "" : " · ", s.rank, s.max_rank, s.def->account ? " · compte" : "");
+        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {text_x, top + line + 1.f}, lite_dim, sub.c_str());
+
+        const auto meter_w = 150.f * scale;
+        const auto gap = 2.f * scale;
+        const auto meter_h = 5.f * scale;
+        const auto right = pos.x + width - 14.f * scale;
+        const auto small_size = ImGui::GetFontSize() * 0.85f;
+        const auto block_h = meter_h + 5.f * scale + small_size;
+        const auto meter_y = pos.y + (height - block_h) / 2.f;
+        const auto segment_w = (meter_w - gap * static_cast<float>(s.max_rank - 1)) / static_cast<float>(s.max_rank);
+        const auto done_color = s.zone ? lite_gold : IM_COL32(233, 205, 132, 184);
+        for (uint32_t i = 0; i < s.max_rank; i++) {
+            const auto seg_min = ImVec2(right - meter_w + static_cast<float>(i) * (segment_w + gap), meter_y);
+            const auto seg_max = ImVec2(seg_min.x + segment_w, meter_y + meter_h);
+            draw_list->AddRectFilled(seg_min, seg_max, IM_COL32(168, 128, 63, 56), 1.f * scale);
+            const auto fill = i < s.rank ? 1.f : i == s.rank ? s.fraction : 0.f;
+            if (fill > 0.f) draw_list->AddRectFilled(seg_min, {seg_min.x + segment_w * fill, seg_max.y}, done_color, 1.f * scale);
+        }
+        const auto label_y = meter_y + meter_h + 5.f * scale;
+        if (s.maxed) {
+            const auto label = "Au max";
+            const auto w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, label).x;
+            draw_list->AddText(ImGui::GetFont(), small_size, {right - w, label_y}, lite_gold, label);
+        }
+        else {
+            const auto remaining = LiteTitlePoints(s.track, s.track->points_needed_next_rank > s.track->current_points ? s.track->points_needed_next_rank - s.track->current_points : 0);
+            const auto rest = std::format(" avant le rang {}", s.rank + 1);
+            const auto rest_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, rest.c_str()).x;
+            const auto number_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, remaining.c_str()).x;
+            draw_list->AddText(ImGui::GetFont(), small_size, {right - rest_w, label_y}, lite_muted, rest.c_str());
+            draw_list->AddText(ImGui::GetFont(), small_size, {right - rest_w - number_w, label_y}, s.zone ? lite_gold : lite_text, remaining.c_str());
+        }
+        if (hovered) LiteTitleTooltip(s);
+        if (clicked) {
+            const std::wstring page = TextUtils::StringToWString(s.def->wiki);
+            LiteAskWiki([page] {
+                GW::GameThread::Enqueue([page] { GuiUtils::OpenWiki(page); });
+            });
+        }
+    }
+
+    LiteTally LiteTitlesTally()
+    {
+        LiteTally tally;
+        if (!LiteTitlesLive()) return tally;
+        for (const auto pvp : {false, true}) {
+            for (const auto& s : LiteTitleStates(pvp)) {
+                tally.total++;
+                if (s.maxed) tally.done++;
+            }
+        }
+        return tally;
+    }
+
+    void LiteDrawTitles()
+    {
+        const auto scale = ImGui::FontScale();
+        if (!LiteTitlesLive()) {
+            const auto player = GetPlayerName();
+            const auto text = std::format("Le jeu ne donne les titres que du perso connecté. Choisis {} pour les voir.", player ? TextUtils::WStringToString(player) : "ton perso en jeu");
+            LiteEmpty(nullptr, "Titres lus en direct", text.c_str());
+            return;
+        }
+        auto states = LiteTitleStates(lite_titles_pvp);
+        std::ranges::stable_sort(states, [](const LiteTitleState& a, const LiteTitleState& b) {
+            if (a.zone != b.zone) return a.zone;
+            if (a.maxed != b.maxed) return !a.maxed;
+            return a.fraction > b.fraction;
+        });
+        const auto left = std::ranges::count_if(states, [](const LiteTitleState& s) { return !s.maxed; });
+        const auto start_y = ImGui::GetCursorPosY();
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.f * scale);
+        LiteSegment("JcE", "JcJ", &lite_titles_pvp);
+        ImGui::SameLine(0.f, 12.f * scale);
+        ImGui::SetCursorPosY(start_y);
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%zu titres à monter", static_cast<size_t>(left));
+        ImGui::SameLine();
+        ImGui::SetCursorPosY(start_y);
+        ImGui::SetCursorPosX(0.f);
+        LiteToolbar("", true);
+        ImGui::Dummy({0.f, 4.f * scale});
+        LiteBeginList("##lite_titles");
+        size_t shown = 0;
+        for (size_t g = 0; g < std::size(lite_title_groups); g++) {
+            const auto& group = lite_title_groups[g];
+            if (group.pvp != lite_titles_pvp) continue;
+            size_t total = 0;
+            size_t maxed = 0;
+            for (const auto& s : states) {
+                if (s.def->group != g) continue;
+                total++;
+                if (s.maxed) maxed++;
+            }
+            if (!total) continue;
+            const auto draw_list = ImGui::GetWindowDrawList();
+            const auto header = ImGui::GetCursorScreenPos();
+            const auto small_size = ImGui::GetFontSize() * 0.82f;
+            const auto header_h = small_size + 14.f * scale;
+            const auto label = group.label;
+            const auto label_w = ImGui::GetFont()->CalcTextSizeA(small_size_size, FLT_MAX, 0.f, label).x;
+            const auto y = header.y + 10.f * scale;
+            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale, y}, lite_muted, label);
+            const auto note = std::format("· {}", group.note);
+            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale + label_w + 6.f * scale, y}, lite_dim, note.c_str());
+            const auto count = maxed == total ? std::string("tout au max") : std::format("{} au max sur {}", maxed, total);
+            const auto count_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, count.c_str()).x;
+            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + ImGui::GetContentRegionAvail().x - 14.f * scale - count_w, y}, lite_muted, count.c_str());
+            ImGui::Dummy({0.f, header_h});
+            for (const auto& s : states) {
+                if (s.def->group != g) continue;
+                if (settings.lite_hide_done && s.maxed) continue;
+                LiteTitleRow(s);
+                shown++;
+            }
+        }
+        if (!shown && states.empty()) {
+            LiteEmpty(nullptr, "Aucun titre commencé", "Le jeu n'affiche un titre qu'après tes premiers points.");
+        }
+        LiteEndList();
+    }
+
     IDirect3DTexture9** LiteNavIcon(LiteSection section)
     {
         switch (section) {
@@ -1139,6 +1500,13 @@ namespace {
                     }
                 }
                 return nullptr;
+            case LiteSection::Titles: {
+                const auto zone_titles = GW::Map::GetTitlesForMap(GW::Map::GetMapID());
+                for (const auto& def : lite_titles) {
+                    if (def.place != GW::Constants::MapID::None && std::ranges::find(zone_titles, def.id) != zone_titles.end()) return TravelWindow::PlaceImage(def.place);
+                }
+                return TravelWindow::PlaceImage(GW::Constants::MapID::Hall_of_Monuments);
+            }
         }
         return nullptr;
     }
@@ -1156,6 +1524,7 @@ namespace {
             {LiteSection::Outposts, "Avant-postes"},
             {LiteSection::Elites, "Élites"},
             {LiteSection::Heroes, "Héros"},
+            {LiteSection::Titles, "Titres"},
         };
         const auto width = ImGui::GetContentRegionAvail().x;
         const auto height = 46.f * scale;
@@ -1179,7 +1548,7 @@ namespace {
             if (const auto icon = LiteNavIcon(entry.section); icon && *icon) {
                 draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
             }
-            const auto tally = LiteSectionTally(entry.section);
+            const auto tally = entry.section == LiteSection::Titles ? LiteTitlesTally() : LiteSectionTally(entry.section);
             const auto top = pos.y + (height - line * 2.f) / 2.f;
             const auto text_x = icon_min.x + icon_size + 10.f * scale;
             Lite::ShadowText(draw_list, {text_x, top}, on ? lite_gold : lite_text, entry.label);
@@ -1458,6 +1827,9 @@ namespace {
                 break;
             case LiteSection::Heroes:
                 LiteDrawHeroes();
+                break;
+            case LiteSection::Titles:
+                LiteDrawTitles();
                 break;
             default:
                 LiteDrawList(lite_section);

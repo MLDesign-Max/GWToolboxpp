@@ -10,6 +10,7 @@
 #include <GWCA/GameEntities/Quest.h>
 #include <GWCA/GameEntities/Map.h>
 #include <GWCA/GameEntities/Hero.h>
+#include <GWCA/GameEntities/Title.h>
 #include <GWCA/GameEntities/Item.h>
 
 #include <GWCA/Managers/AgentMgr.h>

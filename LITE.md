@@ -130,6 +130,7 @@ Idée notée : passer les icônes d'armes en HD (voir la réponse du 11 décembr
 - Icônes de mission (8.34.36) : Prophéties, Factions, Nightfall et mode difficile viennent de `resources/lite/completion/mission_*.png` ; EotN, Vainqueur et Avant-postes gardent les textures du jeu. Logo Toolbox détouré : `quickbar/toolbox_logo.png` (un fichier change de nom quand son image change : le cache local ne se met pas à jour).
 - Devona (38) et le fantôme d'Althea (39) : portraits ajoutés dans `resources/heros/` (8.34.43), les portraits viennent maintenant du dépôt Lite et plus de gwdevhub. Versions originale et x4 dans `assets-hd/`.
 - À faire : portraits des héros en HD dans la Toolbox, inventaire du compte (pas prioritaire).
+- Titres (18 décembre, maquette rangée y=12180, codé en 8.34.45) : onglet Titres dans la Complétion. Protecteur, Gardien et Vainqueur restent dans Missions et Vainqueur (le titre est nommé dans l'onglet de campagne), les Chasseurs d'élites dans Élites. L'onglet garde le reste, rangé par façon de les gagner (Réputation, Exploration, Consommables, Chance et coffres, Exploits ; JcJ à part derrière JcE · JcJ). Une ligne : nom du rang en tête, jauge à un segment par rang, points restants sous la jauge. Titre de la zone en doré et en tête. Faction Kurzick/Luxon pleine : petit triangle rouge, l'explication dans la bulle. Clic : page wiki (pas de Voyager). Le jeu ne donne les titres que du perso connecté.
 
 « Mes actions » (hotkeys perso) : dans Réglages › Raccourcis, validé.
 
