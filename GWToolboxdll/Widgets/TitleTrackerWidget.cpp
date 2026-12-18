@@ -448,7 +448,7 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
                 if (!p->next_tier_label.encoded().empty()) {
                     const auto title_info = GW::PlayerMgr::GetTitleTrack(p->title_id);
                     if (title_info && title_info->points_needed_next_rank != 0xFFFFFFFF) {
-                        label += std::format("\nNext: {} at {}", p->next_tier_label.string(), title_info->points_needed_next_rank);
+                        label += std::format("\nProchain : {} à {}", p->next_tier_label.string(), title_info->points_needed_next_rank);
                     }
                 }
                 if (!p->secondary_label->encoded().empty()) {

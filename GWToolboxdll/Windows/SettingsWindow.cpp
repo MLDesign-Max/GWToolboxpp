@@ -29,6 +29,7 @@
 #include <Widgets/TimerWidget.h>
 #include <Widgets/SkillbarWidget.h>
 #include <Widgets/VanquishWidget.h>
+#include <Widgets/TitleTrackerWidget.h>
 #include <ToolboxWidget.h>
 #include <ToolboxWindow.h>
 
@@ -73,6 +74,7 @@ namespace {
         {"Aujourd'hui", 4, "widget aujourd'hui zaishen nicholas"},
         {"Dégâts du groupe", 4, "widget degats groupe damage"},
         {"Suivi de Vanquish", 4, "widget vanquish ennemis"},
+        {"Suivi des titres", 4, "widget titres title progression norn asura lumiere lance soleil kurzick luxon"},
         {"Chrono", 4, "widget chrono timer temps"},
         {"Rechargement des compétences", 4, "widget recharge competences cooldown skillbar"},
         {"Minicarte", 4, "widget minicarte afficher"},
@@ -559,6 +561,7 @@ void SettingsWindow::DrawLite()
                     {&TodayWidget::Instance(), "Aujourd'hui", "Zaishen du jour et Nicholas"},
                     {&PartyDamage::Instance(), "Dégâts du groupe", "Pourcentage et trait doré à côté du groupe"},
                     {&VanquishWidget::Instance(), "Suivi de Vanquish", "Ennemis tués et restants"},
+                    {&TitleTrackerWidget::Instance(), "Suivi des titres", "Progression du titre de la zone où tu es"},
                     {&TimerWidget::Instance(), "Chrono", "Temps passé en zone"},
                     {&SkillbarWidget::Instance(), "Rechargement des compétences", "Cadran doré et temps restant sur ta barre"},
                     {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},

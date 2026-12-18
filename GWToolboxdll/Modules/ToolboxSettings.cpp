@@ -298,6 +298,7 @@ namespace {
             &SkillRangeRingsModule::Instance(),
             &PartyDamage::Instance(),
             &VanquishWidget::Instance(),
+            &TitleTrackerWidget::Instance(),
             &HotkeysWindow::Instance(),
             &TravelWindow::Instance(),
             &InfoWindow::Instance(),

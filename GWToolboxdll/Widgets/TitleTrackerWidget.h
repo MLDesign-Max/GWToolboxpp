@@ -12,7 +12,7 @@ namespace GW {
 
 
 class TitleTrackerWidget : public ToolboxWidget {
-    TitleTrackerWidget() = default;
+    TitleTrackerWidget() { visible = true; }
     ~TitleTrackerWidget() override = default;
 
 public:
