@@ -802,7 +802,9 @@ namespace {
                 static wchar_t out[3];
                 if (ImGui::IsItemHovered()) {
                     ArenaNetFileParser::FileIdToFileHash(texture_file_ids[texture], out);
-                    ImGui::SetTooltip("File ID: 0x%08x\nFile Hash: 0x%04x 0x%04x", texture_file_ids[texture], out[0], out[1]);
+                    ImVec2 texture_size{};
+                    Resources::GetTextureSize(*texture, &texture_size);
+                    ImGui::SetTooltip("File ID: 0x%08x\nFile Hash: 0x%04x 0x%04x\nSize: %.0f x %.0f", texture_file_ids[texture], out[0], out[1], texture_size.x, texture_size.y);
                 }
                 if (clicked) {
                     ImGui::SetContextMenu([texture](void*) {
