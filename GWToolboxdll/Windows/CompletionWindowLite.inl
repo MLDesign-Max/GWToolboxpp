@@ -1265,7 +1265,7 @@ namespace {
         return digits;
     }
 
-    std::string LiteTitlePoints(const GW::Title* track, uint32_t points)
+    std::string LiteTitlePoints(GW::Title* track, uint32_t points)
     {
         return track->is_percentage_based() ? std::format("{:.1f} %", static_cast<float>(points) / 10.f) : LiteThousands(points);
     }
@@ -1448,7 +1448,7 @@ namespace {
             const auto small_size = ImGui::GetFontSize() * 0.82f;
             const auto header_h = small_size + 14.f * scale;
             const auto label = group.label;
-            const auto label_w = ImGui::GetFont()->CalcTextSizeA(small_size_size, FLT_MAX, 0.f, label).x;
+            const auto label_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, label).x;
             const auto y = header.y + 10.f * scale;
             draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale, y}, lite_muted, label);
             const auto note = std::format("· {}", group.note);
