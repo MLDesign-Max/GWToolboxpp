@@ -1024,7 +1024,7 @@ namespace {
             }
             if (settings.lite_hide_done && group.done == group.total) continue;
             ImGui::SetCursorPosX(14.f * scale);
-            ImGui::TextColored(Lite::muted, "%s", LiteCampaignLabel(campaign));
+            ImGui::TextColored(Lite::gold, "%s", LiteCampaignLabel(campaign));
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· %s", title_for);
             const auto right_text = settings.lite_hide_done ? std::format("{} à capturer sur {}", group.total - group.done, group.total) : std::format("{}/{} capturées", group.done, group.total);
@@ -1216,9 +1216,20 @@ namespace {
                 labels.named = true;
             }
         }
-        const auto& tiers = w->title_tiers;
-        if (track->current_title_tier_index < tiers.size()) {
-            state.rank = tiers[track->current_title_tier_index].tier_number;
+        auto& tiers = w->title_tiers;
+        const auto current = track->current_title_tier_index;
+        if (current < tiers.size()) {
+            state.rank = tiers[current].tier_number;
+            const auto last = track->max_title_tier_index;
+            if (track->is_percentage_based() && last < tiers.size()) {
+                auto first = last;
+                while (first > 0 && tiers[first - 1].is_percentage_based() && tiers[first - 1].tier_number > 0 && tiers[first - 1].tier_number < tiers[first].tier_number) first--;
+                state.rank = 0;
+                for (auto i = first; i <= last; i++) {
+                    if (track->current_points >= tiers[i].tier_number) state.rank++;
+                }
+                state.max_rank = last - first + 1;
+            }
             if (labels.tier_index != track->current_title_tier_index) {
                 labels.tier.reset(tiers[track->current_title_tier_index].tier_name_enc);
                 labels.tier_index = track->current_title_tier_index;
@@ -1229,7 +1240,8 @@ namespace {
             labels.next.reset(tiers[track->next_title_tier_index].tier_name_enc);
             labels.next_index = track->next_title_tier_index;
         }
-        state.max_rank = std::min(std::max({track->max_title_rank, state.rank, 1u}), 20u);
+        if (!track->is_percentage_based()) state.max_rank = track->max_title_rank;
+        state.max_rank = std::min(std::max({state.max_rank, state.rank, 1u}), 20u);
         if (state.maxed) {
             state.fraction = 1.f;
         }
@@ -1450,7 +1462,7 @@ namespace {
             const auto label = group.label;
             const auto label_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, label).x;
             const auto y = header.y + 10.f * scale;
-            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale, y}, lite_muted, label);
+            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale, y}, lite_gold, label);
             const auto note = std::format("· {}", group.note);
             draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale + label_w + 6.f * scale, y}, lite_dim, note.c_str());
             const auto count = maxed == total ? std::string("tout au max") : std::format("{} au max sur {}", maxed, total);
