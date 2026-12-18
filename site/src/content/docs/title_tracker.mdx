@@ -1,0 +1,73 @@
+---
+title: "Title Tracker"
+description: "On-screen progress bars for your title tracks, with automatic display of the title tied to your current area."
+section: widgets
+---
+
+import ToolboxPath from '../../components/ToolboxPath.astro';
+
+The Title Tracker shows progress bars for your title tracks on screen, so you
+don't need to keep opening the Hero panel to check how far you are from the
+next rank.
+
+<ToolboxPath steps={['Settings', 'Title Tracker']} />
+
+## What each bar shows
+
+- **Title name** on the left and **current rank** on the right, with the rank
+  number in brackets (for example `Rank (3)`).
+- **Progress bar** with the points text from the game drawn over it: current
+  points out of the points needed for tiered titles, a percentage for
+  percentage-based titles, or the plain point count otherwise.
+- **Faction bar** for Kurzick and Luxon: a thin strip along the bottom of the
+  bar shows the unspent faction you currently hold against your maximum. It is
+  green below 70%, yellow from 70% and red when full.
+- **Tooltip** on hover: title, rank, points and, when there is a next rank,
+  its name and the points it needs. Kurzick and Luxon add the faction line.
+
+Title and rank names come from the game, so they appear in your game's
+language.
+
+## Choosing which titles to show
+
+A title appears in the widget in two cases:
+
+- You ticked it under **Show/Hide Titles** in the settings.
+- **Automatically show title progress for current map** is on and the title
+  belongs to the area you are in.
+
+The automatic mapping follows the area's region, with a few specific maps
+handled one by one:
+
+| Where you are | Title shown |
+| --- | --- |
+| Tarnished Coast | Asura |
+| Far Shiverpeaks | Norn |
+| Ascalon and the Charr Homelands | Ebon Vanguard |
+| Domain of Anguish, the Desolation and the Realm of Torment | Lightbringer |
+| Kurzick and Luxon regions | Kurzick and Luxon |
+| The rest of Elona | Sunspear |
+| The Deep | Luxon |
+| Urgoz's Warren | Kurzick |
+
+A few maps are also set one by one: some Eye of the North dungeons and
+missions show Deldrimor or Ebon Vanguard, and some Nightfall areas such as
+Turai's Procession or the Mirror of Lyss show Lightbringer.
+
+## Settings
+
+- **Override title sort order in Hero Panel**: sorts the title list in the
+  game's Hero panel by progress, available titles first, and updates the
+  game's own progress bars to match.
+- **Show progress by overall title, or by current tier**: off by default,
+  the bar fills toward the title's maximum rank; when ticked, it fills toward
+  the next rank only.
+- **Hide completed titles**: removes titles that are at 100%.
+- **Automatically show title progress for current map**: see above.
+- **Progress bar height**: never smaller than one line of text.
+- **Show/Hide Titles**: one checkbox per title, listed alphabetically.
+- **Widget colors**: title label, tier label, progress bar background and
+  foreground, and the text drawn over the bar.
+
+Retired versions of the Treasure Hunter, Wisdom and Skill Hunter title tracks
+are not listed.
