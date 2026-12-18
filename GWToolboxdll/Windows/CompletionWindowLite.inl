@@ -1068,8 +1068,8 @@ namespace {
         LiteToolbar(std::format("{} héros à débloquer", tally.total - tally.done), true);
         ImGui::Dummy({0.f, 4.f * scale});
         LiteBeginList("##lite_heroes");
-        const auto tile = 64.f * scale;
-        const auto cell = 84.f * scale;
+        const auto tile = 48.f * scale;
+        const auto cell = 78.f * scale;
         const auto row_height = tile + ImGui::GetTextLineHeight() + 14.f * scale;
         const auto per_row = std::max<size_t>(1, static_cast<size_t>((ImGui::GetContentRegionAvail().x - 28.f * scale) / cell));
         const auto grid = ImVec2(ImGui::GetCursorScreenPos().x + 14.f * scale, ImGui::GetCursorScreenPos().y);
