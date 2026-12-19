@@ -1279,7 +1279,10 @@ namespace {
 
     std::string LiteTitlePoints(GW::Title* track, uint32_t points)
     {
-        return track->is_percentage_based() ? std::format("{:.1f} %", static_cast<float>(points) / 10.f) : LiteThousands(points);
+        if (!track->is_percentage_based()) return LiteThousands(points);
+        auto text = std::format("{:.1f} %", static_cast<float>(points) / 10.f);
+        std::ranges::replace(text, '.', ',');
+        return text;
     }
 
     void LiteTitleTooltip(const LiteTitleState& s)
@@ -1315,83 +1318,129 @@ namespace {
         ImGui::EndTooltip();
     }
 
-    void LiteTitleRow(const LiteTitleState& s)
+    void LiteTitleRow(const LiteTitleState& s, bool striped)
     {
         const auto scale = ImGui::FontScale();
         const auto width = ImGui::GetContentRegionAvail().x;
-        const auto height = 44.f * scale;
+        const auto height = 48.f * scale;
         const auto pos = ImGui::GetCursorScreenPos();
         ImGui::PushID(s.def);
         const auto clicked = ImGui::InvisibleButton("##title", {width, height});
         const auto hovered = ImGui::IsItemHovered();
         ImGui::PopID();
         const auto draw_list = ImGui::GetWindowDrawList();
+        const auto row_max = ImVec2(pos.x + width, pos.y + height);
         if (s.zone) {
-            Lite::GradientRect(draw_list, pos, {pos.x + width, pos.y + height}, {{0.f, 64}, {1.f, 10}}, IM_COL32(184, 135, 62, 0), true);
-            draw_list->AddRectFilled(pos, {pos.x + 2.f * scale, pos.y + height}, lite_gold);
+            Lite::GradientRect(draw_list, pos, row_max, {{0.f, 64}, {1.f, 10}}, IM_COL32(184, 135, 62, 0), true);
+            draw_list->AddRectFilled(pos, {pos.x + 2.f * scale, row_max.y}, lite_gold);
         }
         else if (hovered) {
-            Lite::GradientRect(draw_list, pos, {pos.x + width, pos.y + height}, {{0.f, 60}, {1.f, 12}}, IM_COL32(184, 135, 62, 0), true);
+            draw_list->AddRectFilled(pos, row_max, IM_COL32(233, 205, 132, 20), 3.f * scale);
         }
-        const auto thumb_min = ImVec2(pos.x + 14.f * scale, pos.y + 5.f * scale);
-        const auto thumb_max = ImVec2(thumb_min.x + 58.f * scale, thumb_min.y + 34.f * scale);
+        else if (striped) {
+            draw_list->AddRectFilled(pos, row_max, IM_COL32(233, 205, 132, 9), 3.f * scale);
+        }
+
+        const auto started = s.rank > 0 || s.maxed;
+        const auto tint = started ? IM_COL32_WHITE : IM_COL32(110, 104, 98, 255);
+        const auto thumb_min = ImVec2(pos.x + 14.f * scale, pos.y + (height - 32.f * scale) / 2.f);
+        const auto thumb_max = ImVec2(thumb_min.x + 58.f * scale, thumb_min.y + 32.f * scale);
         draw_list->AddRectFilled(thumb_min, thumb_max, IM_COL32(20, 16, 12, 255), 4.f * scale);
         if (s.def->icon) {
             if (const auto icon = Lite::Image("titles", s.def->icon); icon && *icon) {
-                const auto icon_size = 30.f * scale;
+                const auto icon_size = 28.f * scale;
                 const auto icon_min = ImVec2((thumb_min.x + thumb_max.x - icon_size) / 2.f, (thumb_min.y + thumb_max.y - icon_size) / 2.f);
-                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+                draw_list->AddImage(*icon, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size}, {0.f, 0.f}, {1.f, 1.f}, tint);
             }
         }
         else if (const auto place = TravelWindow::PlaceImage(s.def->place); place && *place) {
-            LiteCover(draw_list, *place, thumb_min, thumb_max, IM_COL32_WHITE, 4.f * scale);
+            LiteCover(draw_list, *place, thumb_min, thumb_max, tint, 4.f * scale);
         }
-        draw_list->AddRect(thumb_min, thumb_max, IM_COL32(168, 128, 63, 128), 4.f * scale);
-
-        const auto& name = s.labels->name.string();
-        const auto& tier = s.labels->tier.string();
-        const auto& headline = s.rank && !tier.empty() ? tier : name;
-        const auto text_x = thumb_max.x + 10.f * scale;
-        const auto line = ImGui::GetTextLineHeight();
-        const auto top = pos.y + (height - line * 2.f) / 2.f;
-        Lite::ShadowText(draw_list, {text_x, top}, s.zone ? lite_gold : lite_text, headline.c_str());
-        if (s.faction_full) {
-            const auto headline_w = ImGui::CalcTextSize(headline.c_str()).x;
-            draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {text_x + headline_w + 6.f * scale, top + 1.f}, IM_COL32(224, 122, 95, 255), ICON_FA_EXCLAMATION_TRIANGLE);
-        }
-        const auto sub = std::format("{}{}rang {} sur {}{}", &headline == &name ? "" : name, &headline == &name ? "" : " · ", s.rank, s.max_rank, s.def->account ? " · compte" : "");
-        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.85f, {text_x, top + line + 1.f}, lite_dim, sub.c_str());
-
-        const auto meter_w = 150.f * scale;
-        const auto gap = 2.f * scale;
-        const auto meter_h = 5.f * scale;
-        const auto right = pos.x + width - 14.f * scale;
-        const auto small_size = ImGui::GetFontSize() * 0.85f;
-        const auto block_h = meter_h + 5.f * scale + small_size;
-        const auto meter_y = pos.y + (height - block_h) / 2.f;
-        const auto segment_w = (meter_w - gap * static_cast<float>(s.max_rank - 1)) / static_cast<float>(s.max_rank);
-        const auto done_color = s.zone ? lite_gold : IM_COL32(233, 205, 132, 184);
-        for (uint32_t i = 0; i < s.max_rank; i++) {
-            const auto seg_min = ImVec2(right - meter_w + static_cast<float>(i) * (segment_w + gap), meter_y);
-            const auto seg_max = ImVec2(seg_min.x + segment_w, meter_y + meter_h);
-            draw_list->AddRectFilled(seg_min, seg_max, IM_COL32(168, 128, 63, 56), 1.f * scale);
-            const auto fill = i < s.rank ? 1.f : i == s.rank ? s.fraction : 0.f;
-            if (fill > 0.f) draw_list->AddRectFilled(seg_min, {seg_min.x + segment_w * fill, seg_max.y}, done_color, 1.f * scale);
-        }
-        const auto label_y = meter_y + meter_h + 5.f * scale;
         if (s.maxed) {
-            const auto label = "Au max";
-            const auto w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, label).x;
-            draw_list->AddText(ImGui::GetFont(), small_size, {right - w, label_y}, lite_gold, label);
+            draw_list->AddRect(thumb_min, thumb_max, IM_COL32(233, 205, 132, 204), 4.f * scale, 0, 1.5f * scale);
         }
         else {
-            const auto remaining = LiteTitlePoints(s.track, s.track->points_needed_next_rank > s.track->current_points ? s.track->points_needed_next_rank - s.track->current_points : 0);
-            const auto rest = std::format(" avant le rang {}", s.rank + 1);
-            const auto rest_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, rest.c_str()).x;
-            const auto number_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, remaining.c_str()).x;
-            draw_list->AddText(ImGui::GetFont(), small_size, {right - rest_w, label_y}, lite_muted, rest.c_str());
-            draw_list->AddText(ImGui::GetFont(), small_size, {right - rest_w - number_w, label_y}, s.zone ? lite_gold : lite_text, remaining.c_str());
+            draw_list->AddRect(thumb_min, thumb_max, IM_COL32(168, 128, 63, 115), 4.f * scale);
         }
+
+        const auto font = ImGui::GetFont();
+        const auto right = row_max.x - 14.f * scale;
+        const auto meter_w = 230.f * scale;
+        const auto quiet = IM_COL32(143, 136, 124, 255);
+        const auto small_size = ImGui::GetFontSize() * 0.78f;
+
+        const auto& tier = s.labels->tier.string();
+        const auto& next = s.labels->next.string();
+        const auto& name = s.labels->name.string();
+        const auto& headline = s.rank && !tier.empty() ? tier : !next.empty() ? next : name;
+        const auto name_color = s.maxed ? IM_COL32(233, 205, 132, 217) : started ? lite_text : lite_muted;
+        const auto text_x = thumb_max.x + 12.f * scale;
+        const auto text_y = pos.y + (height - ImGui::GetTextLineHeight()) / 2.f;
+        draw_list->PushClipRect({text_x, pos.y}, {right - (s.maxed ? 90.f * scale : meter_w + 12.f * scale), row_max.y}, true);
+        Lite::ShadowText(draw_list, {text_x, text_y}, name_color, headline.c_str());
+        if (s.faction_full) {
+            const auto headline_w = ImGui::CalcTextSize(headline.c_str()).x;
+            draw_list->AddText(font, ImGui::GetFontSize() * 0.85f, {text_x + headline_w + 6.f * scale, text_y + 1.f}, IM_COL32(224, 122, 95, 255), ICON_FA_EXCLAMATION_TRIANGLE);
+        }
+        draw_list->PopClipRect();
+
+        if (s.maxed) {
+            const auto label = ICON_FA_CHECK "  Au max";
+            const auto label_size = ImGui::GetFontSize() * 0.85f;
+            const auto label_w = font->CalcTextSizeA(label_size, FLT_MAX, 0.f, label).x;
+            draw_list->AddText(font, label_size, {right - label_w, pos.y + (height - label_size) / 2.f}, IM_COL32(233, 205, 132, 204), label);
+        }
+        else {
+            const auto meter_h = 6.f * scale;
+            const auto gap = 2.f * scale;
+            const auto line_gap = 5.f * scale;
+            const auto number_size = ImGui::GetFontSize() * 0.92f;
+            auto y = pos.y + (height - (small_size + line_gap + meter_h + line_gap + number_size)) / 2.f;
+
+            const auto rank_text = std::format("rang {}", s.rank + 1);
+            constexpr auto next_label = "Prochain rang : ";
+            const auto rank_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, rank_text.c_str()).x;
+            const auto next_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, next_label).x;
+            draw_list->AddText(font, small_size, {right - rank_w, y}, lite_gold, rank_text.c_str());
+            draw_list->AddText(font, small_size, {right - rank_w - next_w, y}, quiet, next_label);
+            y += small_size + line_gap;
+
+            const auto rounding = 1.f * scale;
+            const auto segment_w = (meter_w - gap * static_cast<float>(s.max_rank - 1)) / static_cast<float>(s.max_rank);
+            for (uint32_t i = 0; i < s.max_rank; i++) {
+                const auto seg_min = ImVec2(right - meter_w + static_cast<float>(i) * (segment_w + gap), y);
+                const auto seg_max = ImVec2(seg_min.x + segment_w, y + meter_h);
+                if (i < s.rank) {
+                    draw_list->AddRectFilled(seg_min, seg_max, IM_COL32(233, 205, 132, 128), rounding);
+                }
+                else if (i == s.rank) {
+                    draw_list->AddRectFilled(seg_min, seg_max, IM_COL32(233, 205, 132, 41), rounding);
+                    draw_list->AddRect(seg_min, seg_max, IM_COL32(233, 205, 132, 89), rounding);
+                    if (s.fraction > 0.f) {
+                        const auto fill_max = ImVec2(seg_min.x + segment_w * s.fraction, seg_max.y);
+                        draw_list->AddRectFilled({seg_min.x - scale, seg_min.y - scale}, {fill_max.x + scale, fill_max.y + scale}, IM_COL32(246, 221, 152, 70), 2.f * scale);
+                        draw_list->AddRectFilled(seg_min, fill_max, IM_COL32(246, 221, 152, 255), rounding);
+                    }
+                }
+                else {
+                    draw_list->AddRectFilled(seg_min, seg_max, IM_COL32(168, 128, 63, 36), rounding);
+                }
+            }
+            y += meter_h + line_gap;
+
+            const auto points_left = s.track->points_needed_next_rank > s.track->current_points ? s.track->points_needed_next_rank - s.track->current_points : 0;
+            const auto remaining = LiteTitlePoints(s.track, points_left);
+            const auto unit = s.track->is_percentage_based() ? "" : " points";
+            constexpr auto lead = "encore ";
+            const auto unit_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, unit).x;
+            const auto number_w = font->CalcTextSizeA(number_size, FLT_MAX, 0.f, remaining.c_str()).x;
+            const auto lead_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, lead).x;
+            const auto small_y = y + number_size - small_size;
+            draw_list->AddText(font, small_size, {right - unit_w, small_y}, quiet, unit);
+            draw_list->AddText(font, number_size, {right - unit_w - number_w, y}, IM_COL32(255, 243, 214, 255), remaining.c_str());
+            draw_list->AddText(font, small_size, {right - unit_w - number_w - lead_w, small_y}, quiet, lead);
+        }
+
         if (hovered) LiteTitleTooltip(s);
         if (clicked) {
             const std::wstring page = TextUtils::StringToWString(s.def->wiki);
@@ -1456,23 +1505,30 @@ namespace {
             }
             if (!total) continue;
             const auto draw_list = ImGui::GetWindowDrawList();
+            const auto font = ImGui::GetFont();
             const auto header = ImGui::GetCursorScreenPos();
-            const auto small_size = ImGui::GetFontSize() * 0.82f;
-            const auto header_h = small_size + 14.f * scale;
-            const auto label = group.label;
-            const auto label_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, label).x;
-            const auto y = header.y + 10.f * scale;
-            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale, y}, lite_gold, label);
-            const auto note = std::format("· {}", group.note);
-            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + 14.f * scale + label_w + 6.f * scale, y}, lite_dim, note.c_str());
+            const auto small_size = ImGui::GetFontSize() * 0.8f;
+            const auto header_h = small_size + 22.f * scale;
+            const auto y = header.y + 16.f * scale;
+            const auto left_x = header.x + 14.f * scale;
+            const auto right_x = header.x + ImGui::GetContentRegionAvail().x - 14.f * scale;
+            const auto label_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, group.label).x;
+            const auto note_x = left_x + label_w + 8.f * scale;
+            const auto note_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, group.note).x;
             const auto count = maxed == total ? std::string("tout au max") : std::format("{} au max sur {}", maxed, total);
-            const auto count_w = ImGui::GetFont()->CalcTextSizeA(small_size, FLT_MAX, 0.f, count.c_str()).x;
-            draw_list->AddText(ImGui::GetFont(), small_size, {header.x + ImGui::GetContentRegionAvail().x - 14.f * scale - count_w, y}, lite_muted, count.c_str());
+            const auto count_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, count.c_str()).x;
+            draw_list->AddText(font, small_size, {left_x, y}, lite_gold, group.label);
+            draw_list->AddText(font, small_size, {note_x, y}, IM_COL32(143, 136, 124, 255), group.note);
+            const auto rule_min = ImVec2(note_x + note_w + 12.f * scale, y + small_size / 2.f);
+            const auto rule_max = ImVec2(right_x - count_w - 12.f * scale, rule_min.y + std::max(1.f, scale));
+            if (rule_max.x > rule_min.x) Lite::GradientRect(draw_list, rule_min, rule_max, {{0.f, 89}, {1.f, 0}}, IM_COL32(233, 205, 132, 0), true);
+            draw_list->AddText(font, small_size, {right_x - count_w, y}, lite_muted, count.c_str());
             ImGui::Dummy({0.f, header_h});
+            size_t row_index = 0;
             for (const auto& s : states) {
                 if (s.def->group != g) continue;
                 if (settings.lite_hide_done && s.maxed) continue;
-                LiteTitleRow(s);
+                LiteTitleRow(s, row_index++ % 2 == 1);
                 shown++;
             }
         }
