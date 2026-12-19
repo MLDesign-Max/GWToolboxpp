@@ -1189,6 +1189,7 @@ namespace {
         uint32_t rank = 0;
         uint32_t max_rank = 1;
         float fraction = 0.f;
+        uint32_t points_left = 0;
         bool maxed = false;
         bool zone = false;
         bool faction_full = false;
@@ -1199,6 +1200,8 @@ namespace {
         const auto player = GetPlayerName();
         return player && *player && chosen_player_name == player;
     }
+
+    constexpr std::array cartographer_thresholds = {600u, 700u, 800u, 900u, 950u, 1000u};
 
     LiteTitleState LiteTitleRead(const LiteTitle& def, const std::vector<GW::Constants::TitleID>& zone_titles)
     {
@@ -1220,16 +1223,6 @@ namespace {
         const auto current = track->current_title_tier_index;
         if (current < tiers.size()) {
             state.rank = tiers[current].tier_number;
-            const auto last = track->max_title_tier_index;
-            if (track->is_percentage_based() && last < tiers.size()) {
-                auto first = last;
-                while (first > 0 && tiers[first - 1].is_percentage_based() && tiers[first - 1].tier_number > 0 && tiers[first - 1].tier_number < tiers[first].tier_number) first--;
-                state.rank = 0;
-                for (auto i = first; i <= last; i++) {
-                    if (track->current_points >= tiers[i].tier_number) state.rank++;
-                }
-                state.max_rank = last - first + 1;
-            }
             if (labels.tier_index != track->current_title_tier_index) {
                 labels.tier.reset(tiers[track->current_title_tier_index].tier_name_enc);
                 labels.tier_index = track->current_title_tier_index;
@@ -1240,15 +1233,29 @@ namespace {
             labels.next.reset(tiers[track->next_title_tier_index].tier_name_enc);
             labels.next_index = track->next_title_tier_index;
         }
-        if (!track->is_percentage_based()) state.max_rank = track->max_title_rank;
+        if (track->is_percentage_based()) {
+            state.rank = static_cast<uint32_t>(std::ranges::count_if(cartographer_thresholds, [track](const uint32_t threshold) { return track->current_points >= threshold; }));
+            state.max_rank = static_cast<uint32_t>(cartographer_thresholds.size());
+        }
+        else {
+            state.max_rank = track->max_title_rank;
+        }
         state.max_rank = std::min(std::max({state.max_rank, state.rank, 1u}), 20u);
+        auto floor_points = track->points_needed_current_rank;
+        auto next_points = track->points_needed_next_rank;
+        if (track->is_percentage_based()) {
+            state.maxed = state.rank >= state.max_rank;
+            floor_points = state.rank > 0 ? cartographer_thresholds[state.rank - 1] : 0;
+            next_points = state.maxed ? floor_points : cartographer_thresholds[state.rank];
+        }
         if (state.maxed) {
             state.fraction = 1.f;
         }
-        else if (track->points_needed_next_rank > track->points_needed_current_rank) {
-            const auto span = static_cast<float>(track->points_needed_next_rank - track->points_needed_current_rank);
-            const auto gained = static_cast<float>(track->current_points > track->points_needed_current_rank ? track->current_points - track->points_needed_current_rank : 0);
+        else if (next_points > floor_points) {
+            const auto span = static_cast<float>(next_points - floor_points);
+            const auto gained = static_cast<float>(track->current_points > floor_points ? track->current_points - floor_points : 0);
             state.fraction = std::clamp(gained / span, 0.f, 1.f);
+            state.points_left = next_points > track->current_points ? next_points - track->current_points : 0;
         }
         state.zone = std::ranges::find(zone_titles, def.id) != zone_titles.end();
         if (def.id == GW::Constants::TitleID::Kurzick) state.faction_full = w->max_kurzick && w->current_kurzick >= w->max_kurzick;
@@ -1298,7 +1305,7 @@ namespace {
             ImGui::TextColored(Lite::gold, "Au max");
         }
         else {
-            ImGui::Text("Prochain : %s à %s", s.labels->next.string().c_str(), LiteTitlePoints(track, track->points_needed_next_rank).c_str());
+            ImGui::Text("Prochain : %s à %s", s.labels->next.string().c_str(), LiteTitlePoints(track, track->current_points + s.points_left).c_str());
         }
         if (const auto w = GW::GetWorldContext(); w && (s.def->id == GW::Constants::TitleID::Kurzick || s.def->id == GW::Constants::TitleID::Luxon)) {
             const auto kurzick = s.def->id == GW::Constants::TitleID::Kurzick;
@@ -1428,8 +1435,7 @@ namespace {
             }
             y += meter_h + line_gap;
 
-            const auto points_left = s.track->points_needed_next_rank > s.track->current_points ? s.track->points_needed_next_rank - s.track->current_points : 0;
-            const auto remaining = LiteTitlePoints(s.track, points_left);
+            const auto remaining = LiteTitlePoints(s.track, s.points_left);
             const auto unit = s.track->is_percentage_based() ? "" : " points";
             constexpr auto lead = "encore ";
             const auto unit_w = font->CalcTextSizeA(small_size, FLT_MAX, 0.f, unit).x;
