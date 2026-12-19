@@ -1126,6 +1126,64 @@ void Minimap::DrawLiteSettings()
         Lite::SwitchRow("Style Lite", &lite_theme, "Ronde, anneau doré, terrain brun");
         ImGui::EndTable();
     }
+    Lite::SectionLabel("QUÊTE ACTIVE");
+    auto& quest = QuestModule::GetSettings();
+    auto redraw_quest_paths = false;
+    if (ImGui::BeginTable("##minimap_quest", 2, ImGuiTableFlags_SizingStretchSame)) {
+        ImGui::TableNextColumn();
+        redraw_quest_paths |= Lite::SwitchRow("Chemin sur la minicarte", &quest.draw_quest_path_on_minimap);
+        ImGui::TableNextColumn();
+        redraw_quest_paths |= Lite::SwitchRow("Chemin sur la carte de mission", &quest.draw_quest_path_on_mission_map);
+        ImGui::TableNextColumn();
+        redraw_quest_paths |= Lite::SwitchRow("Lucioles au sol", &quest.draw_quest_trail_on_terrain, "Des lucioles flottent le long du chemin jusqu'à la quête");
+        ImGui::EndTable();
+    }
+    struct QuestColorPreset {
+        const char* label;
+        Color color;
+    };
+    constexpr QuestColorPreset quest_color_presets[] = {
+        {"   Vert quête", 0xFF22EF22},
+        {"   Or Lite", Colors::RGB(233, 205, 132)},
+        {"   Bleu", Colors::RGB(96, 170, 255)},
+        {"   Blanc", Colors::RGB(240, 240, 240)},
+    };
+    const auto chip_spacing = 6.f * ImGui::FontScale();
+    auto& quest_color = symbols_renderer.color_quest;
+    const auto apply_quest_color = [&](const Color color) {
+        quest_color = color;
+        symbols_renderer.color_quest_line = color;
+        symbols_renderer.Invalidate();
+        redraw_quest_paths = true;
+    };
+    auto preset_selected = false;
+    for (const auto& preset : quest_color_presets) {
+        const auto on = quest_color == preset.color;
+        preset_selected |= on;
+        if (Lite::Chip(preset.label, on)) apply_quest_color(preset.color);
+        const auto chip_min = ImGui::GetItemRectMin();
+        const auto chip_height = ImGui::GetItemRectSize().y;
+        ImGui::GetWindowDrawList()->AddCircleFilled({chip_min.x + 15.f * ImGui::FontScale(), chip_min.y + chip_height / 2.f}, 4.f * ImGui::FontScale(), preset.color);
+        ImGui::SameLine(0.f, chip_spacing);
+    }
+    if (Lite::Chip("Choisir…", !preset_selected)) ImGui::OpenPopup("##quest_color_picker");
+    if (ImGui::BeginPopup("##quest_color_picker")) {
+        auto picked = ImGui::ColorConvertU32ToFloat4(quest_color);
+        if (ImGui::ColorPicker3("##quest_color", &picked.x, ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs)) {
+            apply_quest_color(ImGui::ColorConvertFloat4ToU32({picked.x, picked.y, picked.z, 1.f}));
+        }
+        ImGui::EndPopup();
+    }
+    if (quest.draw_quest_trail_on_terrain) {
+        auto style_changed = false;
+        ImGui::SetNextItemWidth(-1.f);
+        style_changed |= ImGui::SliderFloat("##quest_trail_density", &quest.quest_trail_density, 0.25f, 3.f, "Densité des lucioles : %.2f×");
+        ImGui::SetNextItemWidth(-1.f);
+        style_changed |= ImGui::SliderFloat("##quest_trail_life", &quest.quest_trail_life, 1.5f, 6.f, "Durée de vie : %.1f s");
+        if (style_changed) QuestModule::UpdateQuestTrailStyle();
+    }
+    if (redraw_quest_paths) QuestModule::RedrawQuestPaths();
+
     Lite::SectionLabel("TAILLE");
     auto size = default_minimap_context.width();
     ImGui::SetNextItemWidth(-1.f);

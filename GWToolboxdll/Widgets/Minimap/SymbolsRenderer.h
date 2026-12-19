@@ -6,6 +6,7 @@ class ToolboxModule;
 
 class SymbolsRenderer : public D3DVertexBuffer {
     friend class QuestModule;
+    friend class Minimap;
 
 public:
     SymbolsRenderer() = default;

@@ -291,6 +291,7 @@ namespace {
             &CodeOptimiserModule::Instance(),
             &FpsFix::Instance(),
             &QuestModule::Instance(),
+            &PathfindingWindow::Instance(),
             &TimerWidget::Instance(),
             &SkillbarWidget::Instance(),
             &Minimap::Instance(),

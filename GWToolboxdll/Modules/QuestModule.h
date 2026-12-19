@@ -49,7 +49,14 @@ public:
         float custom_quest_marker_world_pos_y = 0.f;
         bool double_click_to_travel_to_quest = true;
         bool keep_current_quest_when_new_quest_added = false;
+        bool draw_quest_trail_on_terrain = true;
+        float quest_trail_density = 1.f;
+        float quest_trail_life = 3.75f;
     };
+
+    static Settings& GetSettings();
+    static void RedrawQuestPaths();
+    static void UpdateQuestTrailStyle();
 
     void DrawSettingsInternal() override;
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;

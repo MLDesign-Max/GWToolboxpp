@@ -17,6 +17,7 @@
 
 #include <Modules/Resources.h>
 #include <Widgets/Minimap/CustomRenderer.h>
+#include <Widgets/Minimap/GameWorldRenderer.h>
 #include <Widgets/Minimap/Minimap.h>
 #include <Windows/Pathfinding/PathfindingWindow.h>
 #include <Windows/TravelWindow.h>
@@ -47,6 +48,32 @@ namespace {
     uint64_t next_quest_path_calculation_id = 0;
 
     std::vector<QuestModule::CustomMarkerChangedCallback> custom_marker_callbacks;
+    GW::Constants::QuestID quest_trail_owner = GW::Constants::QuestID::None;
+
+    std::vector<GW::GamePos> SmoothRoute(const std::vector<GW::GamePos>& points)
+    {
+        if (points.size() < 3) return points;
+        std::vector<GW::GamePos> smoothed;
+        smoothed.reserve(points.size() * 4);
+        for (size_t i = 0; i + 1 < points.size(); i++) {
+            const auto& p0 = points[i ? i - 1 : 0];
+            const auto& p1 = points[i];
+            const auto& p2 = points[i + 1];
+            const auto& p3 = points[std::min(i + 2, points.size() - 1)];
+            const auto dx = p2.x - p1.x, dy = p2.y - p1.y;
+            const auto steps = std::clamp(static_cast<int>(std::sqrt(dx * dx + dy * dy) / 150.f), 1, 8);
+            for (auto step = 0; step < steps; step++) {
+                const auto t = static_cast<float>(step) / static_cast<float>(steps);
+                const auto t2 = t * t, t3 = t2 * t;
+                const auto catmull_rom = [t, t2, t3](const float a, const float b, const float c, const float d) {
+                    return 0.5f * (2.f * b + (c - a) * t + (2.f * a - 5.f * b + 4.f * c - d) * t2 + (3.f * b - a - 3.f * c + d) * t3);
+                };
+                smoothed.emplace_back(catmull_rom(p0.x, p1.x, p2.x, p3.x), catmull_rom(p0.y, p1.y, p2.y, p3.y), p1.zplane);
+            }
+        }
+        smoothed.push_back(points.back());
+        return smoothed;
+    }
 
     GW::HookEntry pre_ui_message_entry;
     GW::HookEntry post_ui_message_entry;
@@ -147,6 +174,10 @@ namespace {
 
         void ClearMinimapLines()
         {
+            if (quest_trail_owner == quest_id) {
+                GameWorldRenderer::ClearQuestTrail();
+                quest_trail_owner = GW::Constants::QuestID::None;
+            }
             if (minimap_lines.empty()) return;
             Minimap::Instance().custom_renderer.RemoveCustomLines(minimap_lines);
             minimap_lines.clear();
@@ -157,14 +188,19 @@ namespace {
         void DrawLines()
         {
             ClearMinimapLines();
-            if (!(settings.draw_quest_path_on_terrain || settings.draw_quest_path_on_minimap || settings.draw_quest_path_on_mission_map)) return;
             const auto color = QuestModule::GetQuestLineColor(quest_id);
+            const auto smoothed = SmoothRoute(route_map);
+            if (settings.draw_quest_trail_on_terrain && GW::QuestMgr::GetActiveQuestId() == quest_id && smoothed.size() >= 2) {
+                GameWorldRenderer::SetQuestTrail(smoothed, color, settings.quest_trail_density, settings.quest_trail_life);
+                quest_trail_owner = quest_id;
+            }
+            if (!(settings.draw_quest_path_on_terrain || settings.draw_quest_path_on_minimap || settings.draw_quest_path_on_mission_map)) return;
 
             CustomRenderer::CustomLine* l = nullptr;
             bool first_ingame = true;
-            for (size_t i = 0; i + 1 < route_map.size(); i++) {
+            for (size_t i = 0; i + 1 < smoothed.size(); i++) {
                 const auto label = std::format("{} - {}", static_cast<uint32_t>(quest_id), i);
-                l = Minimap::Instance().custom_renderer.AddCustomLine(route_map[i], route_map[i + 1], label.c_str(), true);
+                l = Minimap::Instance().custom_renderer.AddCustomLine(smoothed[i], smoothed[i + 1], label.c_str(), true);
                 l->from_player_pos = first_ingame;
                 l->draw_on_terrain = settings.draw_quest_path_on_terrain;
                 l->draw_on_minimap = settings.draw_quest_path_on_minimap;
@@ -772,6 +808,23 @@ ImU32& QuestModule::GetQuestLineColor(GW::Constants::QuestID quest_id)
     return Minimap::Instance().symbols_renderer.color_other_quests;
 }
 
+QuestModule::Settings& QuestModule::GetSettings()
+{
+    return settings;
+}
+
+void QuestModule::RedrawQuestPaths()
+{
+    for (const auto cqp : calculated_quest_paths | std::views::values) {
+        cqp->UpdateUI();
+    }
+}
+
+void QuestModule::UpdateQuestTrailStyle()
+{
+    GameWorldRenderer::SetQuestTrailStyle(GetQuestLineColor(GW::QuestMgr::GetActiveQuestId()), settings.quest_trail_density, settings.quest_trail_life);
+}
+
 void QuestModule::DrawSettingsInternal()
 {
     ImGui::CheckboxWithHelp(
@@ -783,6 +836,7 @@ void QuestModule::DrawSettingsInternal()
         ImGui::Text("Draw path to quest marker on:");
         bool recalc_quest_paths = false;
         recalc_quest_paths |= ImGui::Checkbox("Terrain##terrianquestpath", &settings.draw_quest_path_on_terrain);
+        recalc_quest_paths |= ImGui::Checkbox("Fireflies on terrain##questtrail", &settings.draw_quest_trail_on_terrain);
         recalc_quest_paths |= ImGui::Checkbox("Minimap##minimapquestpath", &settings.draw_quest_path_on_minimap);
         recalc_quest_paths |= ImGui::Checkbox("Mission Map##missionmapquestpath", &settings.draw_quest_path_on_mission_map);
         ImGui::Checkbox("World Map##worldmapquestpath", &WorldMapWidget::ShowLinesOnWorldMap());

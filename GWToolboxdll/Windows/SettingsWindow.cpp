@@ -17,6 +17,7 @@
 #include <Modules/CodeOptimiserModule.h>
 #include <Modules/FpsFix.h>
 #include <Modules/ItemTooltipModule.h>
+#include <Modules/InventoryManager.h>
 #include <Modules/KeyboardLanguageFix.h>
 #include <Modules/MouseFix.h>
 #include <Modules/QuestModule.h>
@@ -590,6 +591,7 @@ void SettingsWindow::DrawLite()
                 break;
             case 6:
                 ItemTooltipModule::Instance().DrawLiteSettings();
+                InventoryManager::DrawLiteTraderSettings();
                 break;
             case 7:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");

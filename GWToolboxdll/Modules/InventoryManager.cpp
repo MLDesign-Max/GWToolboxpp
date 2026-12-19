@@ -41,6 +41,7 @@
 #include <Defines.h>
 #include <Utils/ToolboxUtils.h>
 #include <Utils/TextUtils.h>
+#include <Widgets/LiteWidgets.h>
 
 namespace {
     InventoryManager& Instance()
@@ -74,8 +75,38 @@ namespace {
     std::map<uint32_t, std::string> hide_from_merchant_items{}; // This should be the same in functionality to block_from_being_salvaged, but players are using it now :(
     std::map<std::wstring, std::string> block_from_being_salvaged{};
 
-    bool show_transact_quantity_popup = false;
     bool transaction_listeners_attached = false;
+
+    int trader_quantity = 1;
+    int trader_batch_total = 0;
+    uint32_t trader_batch_gold = 0;
+    uint32_t quoted_item_id = 0;
+    uint32_t quoted_price = 0;
+    GW::Merchant::TransactionType quoted_type = static_cast<GW::Merchant::TransactionType>(0);
+    std::string trader_summary;
+    clock_t trader_summary_at = 0;
+
+    bool TraderTradesInLots(const uint32_t item_id)
+    {
+        const auto item = static_cast<InventoryManager::Item*>(GW::Items::GetItemById(item_id));
+        return item && item->GetIsMaterial() && !item->IsRareMaterial();
+    }
+
+    int TraderTradeableCount(const uint32_t item_id)
+    {
+        const auto item = GW::Items::GetItemById(item_id);
+        if (!item) return 1;
+        return std::max(1, static_cast<int>(item->quantity) / (TraderTradesInLots(item_id) ? 10 : 1));
+    }
+
+    std::string TraderGold(const uint32_t gold)
+    {
+        auto digits = std::to_string(gold);
+        for (auto i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) {
+            digits.insert(static_cast<size_t>(i), " ");
+        }
+        return digits;
+    }
 
     bool IsBagToSalvageFrom(const GW::Constants::Bag bag_id)
     {
@@ -591,7 +622,6 @@ namespace {
         return true;
     }
 
-    GW::Merchant::TransactionType requesting_quote_type = (GW::Merchant::TransactionType)0;
 
     GW::UI::WindowPosition* inventory_bags_window_position = nullptr;
 
@@ -904,30 +934,6 @@ namespace {
         GW::Hook::LeaveHook();
     }
 
-    void UpdateQuoteHelpText()
-    {
-        // Skill trainers reuse the buy/sell layout without the quote text label; guard on the trader/merchant-only Request Quote button, else GetEncodedLabel returns junk and wcslen crashes below.
-        if (!GW::UI::GetFrameByLabel(L"BtnRequestQuote"))
-            return;
-
-        auto SetFrameText = [](GW::UI::Frame* frame) {
-            const auto quote_help_text = (GW::TextLabelFrame*)frame;
-            if (!quote_help_text) return;
-            const auto current_text = quote_help_text->GetEncodedLabel();
-            if (!(current_text && wcslen(current_text) < 10)) return;
-            std::wstring new_text = std::format(L"{}\x2\x108\x107{}\x1", current_text, L"\n\nNeed to buy or sell in bulk? Hold Ctrl when clicking \"Request Quote\" to choose a quantity.");
-            quote_help_text->SetLabel(new_text.c_str());
-        };
-
-        auto frame = GW::UI::GetFrameByLabel(L"BtnSell");
-        if (frame) frame = GW::UI::GetChildFrame(frame->relation.GetParent(), 0x8);
-        SetFrameText(frame);
-
-        frame = GW::UI::GetFrameByLabel(L"BtnBuy");
-        if (frame) frame = GW::UI::GetChildFrame(frame->relation.GetParent(), 0x15);
-        SetFrameText(frame);
-    }
-
     void ClearPotentialItems()
     {
         for (const PotentialItem* item : potential_salvage_all_items) {
@@ -1126,17 +1132,31 @@ namespace {
             } break;
             case GW::UI::UIMessage::kSendMerchantRequestQuote: {
                 const auto packet = (GW::UI::UIPacket::kSendMerchantRequestQuote*)wparam;
-                requesting_quote_type = (GW::Merchant::TransactionType)0;
-                if (pending_transaction.in_progress() || !ImGui::IsKeyDown(ImGuiMod_Ctrl) || MaterialsWindow::Instance().GetIsInProgress()) {
+                if (pending_transaction.in_progress() || MaterialsWindow::Instance().GetIsInProgress()) {
                     return;
                 }
-                requesting_quote_type = packet->type;
-                CancelTransaction();
-                pending_transaction.type = requesting_quote_type;
-                pending_transaction.item_id = packet->item_id;
-                pending_transaction.price = 0;
-                show_transact_quantity_popup = true;
+                if (packet->item_id != quoted_item_id) trader_quantity = 1;
+                quoted_type = packet->type;
+                quoted_item_id = packet->item_id;
+                quoted_price = 0;
+            } break;
+            case GW::UI::UIMessage::kSendMerchantTransactItem: {
+                const auto packet = (GW::UI::UIPacket::kSendMerchantTransactItem*)wparam;
+                const auto trader = packet->type == GW::Merchant::TransactionType::TraderBuy || packet->type == GW::Merchant::TransactionType::TraderSell;
+                if (!(settings.trader_quantity_control && trader && trader_quantity > 1 && quoted_item_id && !pending_transaction.in_progress())) {
+                    return;
+                }
                 status->blocked = true;
+                CancelTransaction();
+                pending_transaction.type = packet->type;
+                pending_transaction.item_id = quoted_item_id;
+                pending_transaction.price = 0;
+                pending_transaction_amount = trader_quantity;
+                trader_batch_total = trader_quantity;
+                trader_batch_gold = 0;
+                trader_summary_at = 0;
+                AttachTransactionListeners();
+                pending_transaction.setState(PendingTransaction::State::Pending);
             } break;
             case GW::UI::UIMessage::kSendMoveItem: {
                 const auto packet = (GW::UI::UIPacket::kSendMoveItem*)wparam;
@@ -1151,10 +1171,15 @@ namespace {
             } break;
             case GW::UI::UIMessage::kVendorQuote: {
                 auto& transaction = pending_transaction;
+                const auto packet = (GW::UI::UIPacket::kVendorQuote*)wparam;
                 if (!transaction.in_progress()) {
+                    if (packet->item_id != quoted_item_id) return;
+                    quoted_price = packet->price;
+                    if (settings.trader_sell_all_by_default && quoted_type == GW::Merchant::TransactionType::TraderSell) {
+                        trader_quantity = TraderTradeableCount(quoted_item_id);
+                    }
                     return;
                 }
-                const auto packet = (GW::UI::UIPacket::kVendorQuote*)wparam;
 
                 if (transaction.item_id != packet->item_id) {
                     Log::ErrorW(L"Received quote for item %u, but expected %u", packet->item_id, transaction.item_id);
@@ -1170,6 +1195,7 @@ namespace {
                     return;
                 }
                 pending_transaction_amount--;
+                trader_batch_gold += transaction.price;
                 transaction.setState(PendingTransaction::State::Pending);
             } break;
             case GW::UI::UIMessage::kMapChange: {
@@ -1194,9 +1220,6 @@ namespace {
         if (status->blocked)
             return;
         switch (message_id) {
-            case GW::UI::UIMessage::kVendorWindow: {
-                UpdateQuoteHelpText();
-            } break;
             case GW::UI::UIMessage::kPreStartSalvage: {
                 const auto kit = (InventoryManager::Item*)GW::Items::GetItemById(((uint32_t*)wparam)[1]);
                 if (settings.auto_reuse_salvage_kit && kit) {
@@ -1487,7 +1510,16 @@ namespace {
                     return;
                 }
                 if (pending_transaction_amount <= 0) {
-                    Log::Flash("Transaction complete");
+                    const auto lots = TraderTradesInLots(pending_transaction.item_id);
+                    const auto selling = pending_transaction.selling();
+                    const auto plural = trader_batch_total > 1;
+                    const auto noun = lots ? (plural ? "lots" : "lot") : (plural ? "unités" : "unité");
+                    const auto verb = lots ? (selling ? (plural ? "vendus" : "vendu") : (plural ? "achetés" : "acheté"))
+                                           : (selling ? (plural ? "vendues" : "vendue") : (plural ? "achetées" : "achetée"));
+                    trader_summary = std::format("{} {} {} pour {} or.", trader_batch_total, noun, verb, TraderGold(trader_batch_gold));
+                    trader_summary_at = TIMER_INIT();
+                    if (settings.trader_chat_summary) Log::Flash("%s", trader_summary.c_str());
+                    trader_quantity = 1;
                     CancelTransaction();
                     return;
                 }
@@ -1540,6 +1572,176 @@ namespace {
         }
     }
 
+    void DrawTraderQuantityControl()
+    {
+        const auto quote_button = GW::UI::GetFrameByLabel(L"BtnRequestQuote");
+        auto action_button = GW::UI::GetFrameByLabel(L"BtnBuy");
+        auto selling = false;
+        if (!(action_button && action_button->IsVisible())) {
+            action_button = GW::UI::GetFrameByLabel(L"BtnSell");
+            selling = true;
+        }
+        if (!(settings.trader_quantity_control && quote_button && quote_button->IsVisible() && action_button && action_button->IsVisible())) {
+            if (!pending_transaction.in_progress()) {
+                trader_quantity = 1;
+                quoted_item_id = 0;
+            }
+            return;
+        }
+
+        const auto root = GW::UI::GetRootFrame();
+        const auto button_min = action_button->position.GetTopLeftOnScreen(root);
+        const auto button_max = action_button->position.GetBottomRightOnScreen(root);
+        const auto quote_min = quote_button->position.GetTopLeftOnScreen(root);
+        const auto scale = ImGui::FontScale();
+        const auto height = std::max(button_max.y - button_min.y, 16.f);
+        const auto parent = action_button->relation.GetParent();
+        auto left = button_min.x - 280.f * scale;
+        if (parent) left = std::max(left, parent->position.GetTopLeftOnScreen(root).x + 8.f * scale);
+        const auto right = button_min.x - 8.f * scale;
+        if (right - left < 120.f * scale) return;
+
+        const auto running = pending_transaction.in_progress();
+        const auto lots = TraderTradesInLots(running ? pending_transaction.item_id : quoted_item_id);
+        const auto quote_matches = quoted_item_id && quoted_price && (quoted_type == GW::Merchant::TransactionType::TraderSell) == selling;
+        const auto gold = GW::Items::GetGoldAmountOnCharacter();
+        const auto total = quote_matches ? static_cast<uint64_t>(quoted_price) * static_cast<uint64_t>(trader_quantity) : 0ull;
+        const auto max_quantity = !quote_matches ? 0 : selling ? TraderTradeableCount(quoted_item_id) : static_cast<int>(gold / quoted_price);
+        const auto short_of_gold = quote_matches && !selling && total > gold;
+
+        constexpr auto gold_text = IM_COL32(233, 205, 132, 255);
+        constexpr auto cream = IM_COL32(255, 243, 214, 255);
+        constexpr auto muted = IM_COL32(163, 157, 146, 255);
+        constexpr auto hairline = IM_COL32(176, 138, 74, 200);
+        constexpr auto field = IM_COL32(0, 0, 0, 170);
+        constexpr auto warning = IM_COL32(255, 143, 115, 255);
+        constexpr auto rust_fill = IM_COL32(150, 52, 30, 255);
+        constexpr auto rust_edge = IM_COL32(212, 113, 79, 255);
+        const auto rounding = 3.f * scale;
+
+        ImGui::SetNextWindowPos({left, button_min.y});
+        ImGui::SetNextWindowSize({right - left, height});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, {1.f, 1.f});
+        constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
+        if (ImGui::Begin("##trader_quantity", nullptr, flags)) {
+            const auto draw_list = ImGui::GetWindowDrawList();
+            const auto origin = ImGui::GetWindowPos();
+            const auto text_y = origin.y + (height - ImGui::GetTextLineHeight()) / 2.f;
+            const auto boxed_button = [&](const char* id, const char* label, const float x, const float width, const ImDrawFlags corners, const bool accent) {
+                ImGui::SetCursorScreenPos({x, origin.y});
+                const auto clicked = ImGui::InvisibleButton(id, {width, height});
+                const auto hovered = ImGui::IsItemHovered();
+                const ImVec2 max = {x + width, origin.y + height};
+                draw_list->AddRectFilled({x, origin.y}, max, accent ? rust_fill : hovered ? IM_COL32(48, 38, 22, 230) : field, rounding, corners);
+                draw_list->AddRect({x, origin.y}, max, accent ? rust_edge : hovered ? gold_text : hairline, rounding, corners);
+                const auto label_size = ImGui::CalcTextSize(label);
+                draw_list->AddText({x + (width - label_size.x) / 2.f, origin.y + (height - label_size.y) / 2.f}, accent ? cream : gold_text, label);
+                return clicked;
+            };
+
+            if (running) {
+                const auto done = trader_batch_total - pending_transaction_amount;
+                const auto segments = std::clamp(trader_batch_total, 1, 20);
+                const auto bar_width = 120.f * scale;
+                const auto gap = 2.f * scale;
+                const auto segment_width = (bar_width - gap * static_cast<float>(segments - 1)) / static_cast<float>(segments);
+                const auto filled = done * segments / std::max(trader_batch_total, 1);
+                const auto bar_y = origin.y + 3.f * scale;
+                for (auto i = 0; i < segments; i++) {
+                    const auto x = origin.x + static_cast<float>(i) * (segment_width + gap);
+                    const auto color = i < filled ? gold_text : i == filled ? IM_COL32(233, 205, 132, 90) : IM_COL32(168, 128, 63, 46);
+                    draw_list->AddRectFilled({x, bar_y}, {x + segment_width, bar_y + 5.f * scale}, color, 1.f);
+                }
+                const auto progress = std::format("{} {} sur {}", done, lots ? "lots" : "unités", trader_batch_total);
+                draw_list->AddText({origin.x, bar_y + 7.f * scale}, muted, progress.c_str());
+                if (boxed_button("##trader_stop", "Arrêter", origin.x + bar_width + 10.f * scale, ImGui::CalcTextSize("Arrêter").x + 16.f * scale, ImDrawFlags_RoundCornersAll, false)) {
+                    pending_cancel_transaction = true;
+                }
+            }
+            else {
+                const auto step = ImGui::GetIO().KeyShift ? 10 : 1;
+                auto x = origin.x;
+                if (boxed_button("##trader_less", "-", x, height, ImDrawFlags_RoundCornersLeft, false)) trader_quantity -= step;
+                x += height;
+                const auto value_width = 2.6f * height;
+                ImGui::SetCursorScreenPos({x, origin.y});
+                ImGui::SetNextItemWidth(value_width);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {6.f * scale, std::max(0.f, (height - ImGui::GetFontSize()) / 2.f)});
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+                ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 200));
+                ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(20, 16, 10, 220));
+                ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(20, 16, 10, 230));
+                ImGui::PushStyleColor(ImGuiCol_Text, cream);
+                ImGui::InputInt("##trader_quantity_value", &trader_quantity, 0, 0, ImGuiInputTextFlags_CharsDecimal);
+                ImGui::PopStyleColor(4);
+                ImGui::PopStyleVar(3);
+                draw_list->AddLine({x, origin.y}, {x + value_width, origin.y}, hairline);
+                draw_list->AddLine({x, origin.y + height - 1.f}, {x + value_width, origin.y + height - 1.f}, hairline);
+                x += value_width;
+                if (boxed_button("##trader_more", "+", x, height, ImDrawFlags_RoundCornersRight, false)) trader_quantity += step;
+                x += height + 4.f * scale;
+                const auto max_label = selling ? "Tout" : "Max";
+                const auto max_width = ImGui::CalcTextSize(max_label).x + 12.f * scale;
+                const auto max_on = max_quantity > 0 && trader_quantity == max_quantity;
+                if (boxed_button("##trader_max", max_label, x, max_width, ImDrawFlags_RoundCornersAll, max_on) && max_quantity > 0) {
+                    trader_quantity = max_quantity;
+                }
+                x += max_width + 7.f * scale;
+                if (ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.f) {
+                    trader_quantity += ImGui::GetIO().MouseWheel > 0.f ? step : -step;
+                }
+                trader_quantity = std::clamp(trader_quantity, 1, 9999);
+                const auto unit = lots ? (trader_quantity > 1 ? "lots" : "lot") : "";
+                draw_list->AddText({x, text_y}, muted, unit);
+                x += ImGui::CalcTextSize(unit).x + 6.f * scale;
+                if (total) {
+                    const auto total_text = std::format("~ {} or", TraderGold(static_cast<uint32_t>(std::min<uint64_t>(total, UINT32_MAX))));
+                    draw_list->AddText({x, text_y}, short_of_gold ? warning : cream, total_text.c_str());
+                }
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(3);
+
+        if (!running && trader_quantity > 1) {
+            const auto badge = std::format("×{}", trader_quantity);
+            const auto badge_size = ImGui::CalcTextSize(badge.c_str());
+            const ImVec2 badge_max = {button_max.x + badge_size.x * 0.25f + 6.f * scale, button_min.y + badge_size.y * 0.5f};
+            const ImVec2 badge_min = {badge_max.x - badge_size.x - 10.f * scale, badge_max.y - badge_size.y - 2.f * scale};
+            const auto foreground = ImGui::GetForegroundDrawList();
+            foreground->AddRectFilled(badge_min, badge_max, rust_fill, badge_size.y);
+            foreground->AddRect(badge_min, badge_max, rust_edge, badge_size.y);
+            foreground->AddText({badge_min.x + 5.f * scale, badge_min.y + 1.f * scale}, cream, badge.c_str());
+        }
+
+        std::string status;
+        auto status_color = IM_COL32(228, 228, 228, 255);
+        if (running) {
+            const auto done = trader_batch_total - pending_transaction_amount;
+            status = pending_transaction.selling()
+                ? std::format("Vente en cours : {} sur {}, {} or gagnés.", done, trader_batch_total, TraderGold(trader_batch_gold))
+                : std::format("Achat en cours : {} sur {}, {} or dépensés.", done, trader_batch_total, TraderGold(trader_batch_gold));
+        }
+        else if (trader_summary_at && TIMER_DIFF(trader_summary_at) < 6000) {
+            status = trader_summary;
+            status_color = IM_COL32(207, 233, 176, 255);
+        }
+        else if (short_of_gold) {
+            status = std::format("Il vous manque {} or. « Max » achète {}.", TraderGold(static_cast<uint32_t>(total - gold)), max_quantity);
+            status_color = IM_COL32(240, 185, 166, 255);
+        }
+        else if (quote_matches && trader_quantity > 1) {
+            status = std::format("Estimation : {} or {}. Le prix {} un peu à chaque {}.", TraderGold(quoted_price), lots ? "le lot" : "l'unité", selling ? "baisse" : "monte", lots ? "lot" : "unité");
+        }
+        if (!status.empty()) {
+            const auto line_height = ImGui::GetTextLineHeight();
+            Lite::ShadowText(ImGui::GetForegroundDrawList(), {left, quote_min.y - line_height - 4.f * scale}, status_color, status.c_str());
+        }
+    }
+
     bool IsPendingIdentify()
     {
         if (!pending_identify_kit.item_id || !pending_identify_item.item_id) {
@@ -1561,6 +1763,7 @@ void InventoryManager::Initialize()
     GW::UI::UIMessage message_id_hooks[] = {
         GW::UI::UIMessage::kSendMoveItem,
         GW::UI::UIMessage::kSendMerchantRequestQuote,
+        GW::UI::UIMessage::kSendMerchantTransactItem,
         GW::UI::UIMessage::kVendorTransComplete,
         GW::UI::UIMessage::kVendorQuote,
         GW::UI::UIMessage::kMapChange,
@@ -1971,6 +2174,17 @@ bool InventoryManager::IsSameItem(const GW::Item* item1, const GW::Item* item2)
         && ::wcseq(item1->name_enc, item2->name_enc);
 }
 
+void InventoryManager::DrawLiteTraderSettings()
+{
+    Lite::SectionLabel("NÉGOCIANTS");
+    Lite::SwitchRow("Quantité dans la fenêtre des négociants", &settings.trader_quantity_control, "Achète ou vends plusieurs lots d'un coup, à gauche du bouton Acheter");
+    Lite::SwitchRow("Message dans le chat à la fin d'un lot", &settings.trader_chat_summary);
+    ImGui::TextUnformatted("Quantité proposée à la vente");
+    if (Lite::Chip("1 lot", !settings.trader_sell_all_by_default)) settings.trader_sell_all_by_default = false;
+    ImGui::SameLine(0.f, 6.f * ImGui::FontScale());
+    if (Lite::Chip("Tout", settings.trader_sell_all_by_default)) settings.trader_sell_all_by_default = true;
+}
+
 void InventoryManager::DrawSettingsInternal()
 {
     ImGui::NewLine();
@@ -2078,65 +2292,7 @@ void InventoryManager::Draw(IDirect3DDevice9*)
     DrawItemContextMenu(show_item_context_menu);
     show_item_context_menu = false;
 
-    if (show_transact_quantity_popup) {
-        ImGui::OpenPopup("Transaction quantity");
-        pending_transaction.setState(PendingTransaction::State::Prompt);
-    }
-    if (ImGui::BeginPopupModal("Transaction quantity", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        switch (pending_transaction.state) {
-            case PendingTransaction::State::None:
-                // Transaction has just completed, progress window still open - close it now.
-                pending_cancel_transaction = true;
-                ImGui::CloseCurrentPopup();
-                break;
-            case PendingTransaction::State::Prompt: {
-                if (show_transact_quantity_popup) {
-                    pending_transaction_amount = 1;
-                    if (pending_transaction.selling()) {
-                        const Item* item = pending_transaction.item();
-                        if (item) {
-                            pending_transaction_amount = item->quantity;
-                            if (item->GetIsMaterial() && !item->IsRareMaterial() && pending_transaction.type == GW::Merchant::TransactionType::TraderSell) {
-                                pending_transaction_amount = static_cast<int>(floor(pending_transaction_amount / 10));
-                            }
-                        }
-                    }
-                }
-                ImGui::Text(pending_transaction.selling() ? "Enter quantity to sell:" : "Enter quantity to buy:");
-                if (ImGui::InputInt("###transacting_quantity", &pending_transaction_amount, 1, 1)) {
-                    if (pending_transaction_amount < 1) {
-                        pending_transaction_amount = 1;
-                    }
-                }
-                const ImGuiID id = ImGui::GetID("###transacting_quantity");
-                if (show_transact_quantity_popup) {
-                    ImGui::SetFocusID(id, ImGui::GetCurrentWindow());
-                }
-                show_transact_quantity_popup = false;
-                bool begin_transaction = ImGui::GetFocusID() == id && ImGui::IsKeyPressed(ImGuiKey_Enter);
-                begin_transaction |= ImGui::Button("Continue");
-                if (begin_transaction) {
-                    pending_cancel_transaction = false;
-                    pending_transaction.setState(PendingTransaction::State::Pending);
-                }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel")) {
-                    pending_cancel_transaction = true;
-                    ImGui::CloseCurrentPopup();
-                }
-            }
-            break;
-            default:
-                // Anything else is in progress.
-                ImGui::Text(pending_transaction.selling() ? "Selling items..." : "Buying items...");
-                if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-                    pending_cancel_transaction = true;
-                    ImGui::CloseCurrentPopup();
-                }
-                break;
-        }
-        ImGui::EndPopup();
-    }
+    DrawTraderQuantityControl();
     if (show_salvage_all_popup) {
         ImGui::OpenPopup("Salvage All?");
         show_salvage_all_popup = false;

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include <atomic>
 #include <unordered_map>
 
 #include <GWCA/Context/MapContext.h>
@@ -237,6 +238,175 @@ namespace {
         device->SetPixelShaderConstantB(0, dotted_off, 1);
         if (device->SetStreamSource(0, b.vb, 0, sizeof(D3DVertex)) != D3D_OK) return;
         device->DrawPrimitive(D3DPT_LINELIST, 0, static_cast<UINT>(b.verts.size() / 2));
+    }
+
+    struct TrailSample {
+        float x, y, z, remaining;
+    };
+
+    struct QuestTrail {
+        GW::Constants::MapID map_id{};
+        std::vector<TrailSample> samples;
+        size_t draped = 0;
+        size_t head = 0;
+        unsigned int color = 0;
+        float density = 1.f;
+        float life = 3.75f;
+    };
+    QuestTrail quest_trail;
+    std::mutex quest_trail_mutex;
+    std::atomic<bool> quest_trail_active = false;
+
+    float Hash01(const int k)
+    {
+        auto h = static_cast<uint32_t>(k) * 2654435761u;
+        h ^= h >> 15;
+        h *= 2246822519u;
+        h ^= h >> 13;
+        return static_cast<float>(h & 0xFFFFFF) / 16777216.f;
+    }
+
+    float SmoothStep(const float edge, const float x)
+    {
+        const auto t = std::clamp(x / edge, 0.f, 1.f);
+        return t * t * (3.f - 2.f * t);
+    }
+
+    DWORD WithAlpha(const unsigned int color, const float alpha)
+    {
+        const auto base = static_cast<float>(color >> 24) / 255.f;
+        const auto a = static_cast<DWORD>(std::clamp(alpha * base, 0.f, 1.f) * 255.f);
+        return (color & 0x00FFFFFF) | (a << 24);
+    }
+
+    DWORD Brighten(const unsigned int color)
+    {
+        const auto mix = [color](const int shift) { return ((((color >> shift) & 0xFF) + 0xFF) / 2) << shift; };
+        return (color & 0xFF000000) | mix(16) | mix(8) | mix(0);
+    }
+
+    void AddGlowDisc(std::vector<D3DVertex>& tris, const float x, const float y, const float z, const float radius, const DWORD center, const DWORD rim)
+    {
+        constexpr int segments = 10;
+        constexpr auto step = DirectX::XM_2PI / static_cast<float>(segments);
+        for (int i = 0; i < segments; i++) {
+            const auto a0 = step * static_cast<float>(i);
+            const auto a1 = step * static_cast<float>(i + 1);
+            tris.emplace_back(x, y, z, center);
+            tris.emplace_back(x + std::cos(a0) * radius, y + std::sin(a0) * radius, z, rim);
+            tris.emplace_back(x + std::cos(a1) * radius, y + std::sin(a1) * radius, z, rim);
+        }
+    }
+
+    void DrapeQuestTrail(QuestTrail& trail, const float seed_z)
+    {
+        if (trail.draped >= trail.samples.size()) return;
+        auto* nav = PathfindingWindow::GetResidentNavMesh();
+        const GW::PathingMapArray* pathing_map = GW::Map::GetPathingMap();
+        const auto num_planes = pathing_map ? static_cast<uint32_t>(pathing_map->size()) : 0u;
+        auto prev = trail.draped ? trail.samples[trail.draped - 1].z : seed_z;
+        const auto end = std::min(trail.samples.size(), trail.draped + 256);
+        for (; trail.draped < end; trail.draped++) {
+            auto& sample = trail.samples[trail.draped];
+            auto z = ALTITUDE_UNKNOWN;
+            if (nav) z = nav->DrapeHeightAt(sample.x, sample.y, prev);
+            else if (num_planes) z = TerrainDrape::ClosestZ(sample.x, sample.y, num_planes, prev);
+            if (z == ALTITUDE_UNKNOWN) z = prev;
+            prev = sample.z = z;
+        }
+    }
+
+    // Particles are keyed on the distance left to the goal, so a re-plotted route keeps every firefly where it was.
+    void DrawQuestTrail(IDirect3DDevice9* device, const GW::Constants::MapID map_id)
+    {
+        if (!quest_trail_active) return;
+        const auto player = GW::Agents::GetControlledCharacter();
+        if (!player) return;
+        std::lock_guard lock(quest_trail_mutex);
+        auto& trail = quest_trail;
+        if (trail.map_id != map_id || trail.samples.size() < 2) return;
+        DrapeQuestTrail(trail, player->z);
+        if (trail.draped < 2) return;
+
+        const auto distance_sqr = [player](const TrailSample& sample) {
+            const auto dx = sample.x - player->pos.x;
+            const auto dy = sample.y - player->pos.y;
+            return dx * dx + dy * dy;
+        };
+        trail.head = std::min(trail.head, trail.draped - 1);
+        auto best = trail.head;
+        for (auto i = trail.head; i < std::min(trail.draped, trail.head + 96); i++) {
+            if (distance_sqr(trail.samples[i]) < distance_sqr(trail.samples[best])) best = i;
+        }
+        trail.head = best;
+
+        const auto head_remaining = trail.samples[trail.head].remaining;
+        const auto min_remaining = std::max(trail.samples[trail.draped - 1].remaining, head_remaining - 3000.f);
+        const auto position_at = [&trail](const float remaining, float& x, float& y, float& z, float& nx, float& ny) {
+            auto i = std::min(trail.head + 1, trail.draped - 1);
+            while (i < trail.draped - 1 && trail.samples[i].remaining > remaining) i++;
+            const auto& a = trail.samples[i - 1];
+            const auto& b = trail.samples[i];
+            const auto span = a.remaining - b.remaining;
+            const auto t = span > 0.f ? std::clamp((a.remaining - remaining) / span, 0.f, 1.f) : 0.f;
+            x = a.x + (b.x - a.x) * t;
+            y = a.y + (b.y - a.y) * t;
+            z = a.z + (b.z - a.z) * t;
+            const auto dx = b.x - a.x, dy = b.y - a.y;
+            const auto len = std::sqrt(dx * dx + dy * dy);
+            nx = len > 0.f ? -dy / len : 0.f;
+            ny = len > 0.f ? dx / len : 0.f;
+        };
+
+        const auto now = static_cast<float>(std::fmod(static_cast<double>(TIMER_INIT()) / 1000.0, 3600.0));
+        const auto path_fade = [head_remaining](const float remaining) {
+            return SmoothStep(300.f, head_remaining - remaining) * SmoothStep(500.f, remaining);
+        };
+
+        static std::vector<D3DVertex> line;
+        static std::vector<D3DVertex> tris;
+        line.clear();
+        tris.clear();
+
+        for (auto i = trail.head; i < trail.draped && trail.samples[i].remaining >= min_remaining; i++) {
+            const auto& sample = trail.samples[i];
+            const auto wave = 0.75f + 0.25f * std::sin(now * 3.f + sample.remaining / 120.f);
+            line.emplace_back(sample.x, sample.y, sample.z - z_lift - 6.f, WithAlpha(trail.color, 0.32f * wave * path_fade(sample.remaining)));
+        }
+
+        constexpr float drift_speed = 45.f;
+        const auto spacing = 70.f / std::clamp(trail.density, 0.25f, 3.f);
+        const auto life = std::clamp(trail.life, 1.f, 8.f);
+        const auto period = life * 1.15f;
+        const auto first_slot = static_cast<int>(min_remaining / spacing);
+        const auto last_slot = static_cast<int>((head_remaining + drift_speed * period) / spacing) + 1;
+        for (auto k = first_slot; k <= last_slot && tris.size() < 60000; k++) {
+            const auto slot_life = life * (0.85f + 0.3f * Hash01(k));
+            const auto age = std::fmod(now + Hash01(k + 7919) * period, period);
+            if (age >= slot_life) continue;
+            const auto remaining = static_cast<float>(k) * spacing - drift_speed * age;
+            if (remaining > head_remaining || remaining < min_remaining) continue;
+            const auto fade = path_fade(remaining);
+            if (fade <= 0.f) continue;
+            const auto envelope = std::sin(DirectX::XM_PI * age / slot_life);
+            const auto twinkle = 0.75f + 0.25f * std::sin(now * 5.f + static_cast<float>(k) * 1.7f);
+            const auto alpha = envelope * fade * twinkle;
+            float x, y, z, nx, ny;
+            position_at(remaining, x, y, z, nx, ny);
+            const auto lateral = (Hash01(k + 104729) - 0.5f) * 70.f + std::sin(now * 1.3f + static_cast<float>(k)) * 12.f;
+            const auto lift = 30.f + 12.f * std::sin(now * 2.f + static_cast<float>(k) * 0.9f);
+            x += nx * lateral;
+            y += ny * lateral;
+            z -= z_lift + lift;
+            const auto core = 7.f + 6.f * envelope;
+            AddGlowDisc(tris, x, y, z, core * 3.2f, WithAlpha(trail.color, 0.28f * alpha), WithAlpha(trail.color, 0.f));
+            AddGlowDisc(tris, x, y, z, core, WithAlpha(Brighten(trail.color), 0.95f * alpha), WithAlpha(trail.color, 0.f));
+        }
+
+        const BOOL dotted_off[1] = {FALSE};
+        device->SetPixelShaderConstantB(0, dotted_off, 1);
+        if (line.size() >= 2) device->DrawPrimitiveUP(D3DPT_LINESTRIP, static_cast<UINT>(line.size() - 1), line.data(), sizeof(D3DVertex));
+        if (tris.size() >= 3) device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(tris.size() / 3), tris.data(), sizeof(D3DVertex));
     }
 
     std::vector<GW::GamePos> circular_points_from_marker(const GW::GamePos& marker, const float size)
@@ -499,7 +669,7 @@ void GameWorldRenderer::DrawInWorld(IDirect3DDevice9* device)
         SyncAllMarkers();
     }
     StepNavmeshBatchBuild(); // advance the incremental, surface-draped navmesh line buffer (bounded per frame)
-    if (renderables.empty() && navmesh_batch.verts.empty()) {
+    if (renderables.empty() && navmesh_batch.verts.empty() && !quest_trail_active) {
         return;
     }
 
@@ -527,6 +697,7 @@ void GameWorldRenderer::DrawInWorld(IDirect3DDevice9* device)
                 }
             }
             DrawNavmeshBatch(device, map_id); // batched navmesh overlay: one draw call, same pipeline + compass stencil
+            DrawQuestTrail(device, map_id);
         };
 
         // GW draws the compass disc (world pass) and its frame (later HUD pass) separately, so the overlay lands between and bleeds across the minimap; stencil the disc out.
@@ -871,6 +1042,55 @@ void GameWorldRenderer::LoadSettings(SettingsDoc& doc, ToolboxIni* legacy)
 void GameWorldRenderer::DrawSettingsInternal()
 {
     DrawSettings();
+}
+
+void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, const unsigned int color, const float density, const float life)
+{
+    std::lock_guard lock(quest_trail_mutex);
+    auto& trail = quest_trail;
+    trail.samples.clear();
+    trail.draped = 0;
+    trail.head = 0;
+    trail.map_id = GW::Map::GetMapID();
+    trail.color = color;
+    trail.density = density;
+    trail.life = life;
+    constexpr float sample_spacing = 40.f;
+    for (size_t i = 0; i + 1 < points.size(); i++) {
+        const auto& a = points[i];
+        const auto& b = points[i + 1];
+        const auto dx = b.x - a.x, dy = b.y - a.y;
+        const auto steps = std::max(1, static_cast<int>(std::ceil(std::sqrt(dx * dx + dy * dy) / sample_spacing)));
+        for (auto j = 0; j < steps; j++) {
+            const auto t = static_cast<float>(j) / static_cast<float>(steps);
+            trail.samples.push_back({a.x + dx * t, a.y + dy * t, ALTITUDE_UNKNOWN, 0.f});
+        }
+    }
+    if (!points.empty()) trail.samples.push_back({points.back().x, points.back().y, ALTITUDE_UNKNOWN, 0.f});
+    for (size_t i = trail.samples.size(); i-- > 1;) {
+        const auto& next = trail.samples[i];
+        auto& sample = trail.samples[i - 1];
+        const auto dx = next.x - sample.x, dy = next.y - sample.y;
+        sample.remaining = next.remaining + std::sqrt(dx * dx + dy * dy);
+    }
+    quest_trail_active = trail.samples.size() >= 2;
+}
+
+void GameWorldRenderer::SetQuestTrailStyle(const unsigned int color, const float density, const float life)
+{
+    std::lock_guard lock(quest_trail_mutex);
+    quest_trail.color = color;
+    quest_trail.density = density;
+    quest_trail.life = life;
+}
+
+void GameWorldRenderer::ClearQuestTrail()
+{
+    std::lock_guard lock(quest_trail_mutex);
+    quest_trail.samples.clear();
+    quest_trail.draped = 0;
+    quest_trail.head = 0;
+    quest_trail_active = false;
 }
 
 void GameWorldRenderer::SignalTerminate()

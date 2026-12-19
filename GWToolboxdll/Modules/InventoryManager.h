@@ -84,7 +84,12 @@ public:
         bool salvage_from_belt_pouch = true;
         bool salvage_from_bag_1 = true;
         bool salvage_from_bag_2 = true;
+        bool trader_quantity_control = true;
+        bool trader_chat_summary = true;
+        bool trader_sell_all_by_default = false;
     };
+
+    static void DrawLiteTraderSettings();
 
     void Draw(IDirect3DDevice9* device) override;
     void Initialize() override;
