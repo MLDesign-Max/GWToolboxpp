@@ -187,7 +187,7 @@ void SymbolsRenderer::Render(IDirect3DDevice9* device, float zoom)
         device->DrawPrimitive(type, star_offset, star_ntriangles);
 
         GW::Vec2f v = qpos - mypos;
-        const float max_quest_range = (GW::Constants::Range::Compass - 250.0f) / compass_scale;
+        const float max_quest_range = (marker_edge - 250.0f) / compass_scale;
         const float max_quest_range_sqr = max_quest_range * max_quest_range;
         if (GetSquaredNorm(v) > max_quest_range_sqr) {
             v = Normalize(v) * max_quest_range;

@@ -16,6 +16,8 @@ public:
     void DrawSettings();
     void RegisterSettings(ToolboxModule* module);
 
+    float marker_edge = 5000.f;
+
 private:
     void Initialize(IDirect3DDevice9* device) override;
     Color color_quest = 0xFF22EF22;

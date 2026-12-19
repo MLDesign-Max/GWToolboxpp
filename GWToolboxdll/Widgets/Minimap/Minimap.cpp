@@ -1500,7 +1500,9 @@ void Minimap::Draw(IDirect3DDevice9* device)
         cardinal_offset = -band / 2.f * units_per_pixel;
         cardinal_font_size = band * 0.72f;
         DrawLiteRing(default_minimap_context, band);
+        symbols_renderer.marker_edge = GW::Constants::Range::Compass * (1.f - band / (sz.x * 0.5f));
         Render(device, default_minimap_context);
+        symbols_renderer.marker_edge = GW::Constants::Range::Compass;
         LiteHeroes::Instance().DrawRing(default_minimap_context.anchor_point, sz.x * 0.5f);
         color_map = saved_colors[0];
         color_mapshadow = saved_colors[1];
