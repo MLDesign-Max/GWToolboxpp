@@ -285,16 +285,36 @@ namespace {
         return (color & 0xFF000000) | mix(16) | mix(8) | mix(0);
     }
 
-    void AddGlowDisc(std::vector<D3DVertex>& tris, const float x, const float y, const float z, const float radius, const DWORD center, const DWORD rim)
+    struct BillboardAxes {
+        DirectX::XMFLOAT3 right{1.f, 0.f, 0.f};
+        DirectX::XMFLOAT3 up{0.f, 0.f, -1.f};
+    };
+
+    BillboardAxes CameraFacingAxes()
+    {
+        BillboardAxes axes;
+        const auto cam = GW::CameraMgr::GetCamera();
+        if (!cam) return axes;
+        const auto forward = DirectX::XMVector3Normalize(DirectX::XMVectorSet(cam->look_at_target.x - cam->position.x, cam->look_at_target.y - cam->position.y, cam->look_at_target.z - cam->position.z, 0.f));
+        const auto right = DirectX::XMVector3Normalize(DirectX::XMVector3Cross(forward, DirectX::XMVectorSet(0.f, 0.f, -1.f, 0.f)));
+        if (DirectX::XMVectorGetX(DirectX::XMVector3LengthSq(right)) < 1e-6f) return axes;
+        DirectX::XMStoreFloat3(&axes.right, right);
+        DirectX::XMStoreFloat3(&axes.up, DirectX::XMVector3Cross(right, forward));
+        return axes;
+    }
+
+    void AddGlowDisc(std::vector<D3DVertex>& tris, const BillboardAxes& axes, const float x, const float y, const float z, const float radius, const DWORD center, const DWORD rim)
     {
         constexpr int segments = 10;
         constexpr auto step = DirectX::XM_2PI / static_cast<float>(segments);
         for (int i = 0; i < segments; i++) {
             const auto a0 = step * static_cast<float>(i);
             const auto a1 = step * static_cast<float>(i + 1);
+            const auto c0 = std::cos(a0) * radius, s0 = std::sin(a0) * radius;
+            const auto c1 = std::cos(a1) * radius, s1 = std::sin(a1) * radius;
             tris.emplace_back(x, y, z, center);
-            tris.emplace_back(x + std::cos(a0) * radius, y + std::sin(a0) * radius, z, rim);
-            tris.emplace_back(x + std::cos(a1) * radius, y + std::sin(a1) * radius, z, rim);
+            tris.emplace_back(x + axes.right.x * c0 + axes.up.x * s0, y + axes.right.y * c0 + axes.up.y * s0, z + axes.right.z * c0 + axes.up.z * s0, rim);
+            tris.emplace_back(x + axes.right.x * c1 + axes.up.x * s1, y + axes.right.y * c1 + axes.up.y * s1, z + axes.right.z * c1 + axes.up.z * s1, rim);
         }
     }
 
@@ -374,6 +394,7 @@ namespace {
             line.emplace_back(sample.x, sample.y, sample.z - z_lift - 6.f, WithAlpha(trail.color, 0.32f * wave * path_fade(sample.remaining)));
         }
 
+        const auto axes = CameraFacingAxes();
         constexpr float drift_speed = 45.f;
         const auto spacing = 70.f / std::clamp(trail.density, 0.25f, 3.f);
         const auto life = std::clamp(trail.life, 1.f, 8.f);
@@ -394,19 +415,24 @@ namespace {
             float x, y, z, nx, ny;
             position_at(remaining, x, y, z, nx, ny);
             const auto lateral = (Hash01(k + 104729) - 0.5f) * 70.f + std::sin(now * 1.3f + static_cast<float>(k)) * 12.f;
-            const auto lift = 30.f + 12.f * std::sin(now * 2.f + static_cast<float>(k) * 0.9f);
+            const auto lift = 55.f + 25.f * Hash01(k + 31337) + 20.f * std::sin(now * 1.6f + static_cast<float>(k) * 0.9f);
             x += nx * lateral;
             y += ny * lateral;
             z -= z_lift + lift;
-            const auto core = 7.f + 6.f * envelope;
-            AddGlowDisc(tris, x, y, z, core * 3.2f, WithAlpha(trail.color, 0.28f * alpha), WithAlpha(trail.color, 0.f));
-            AddGlowDisc(tris, x, y, z, core, WithAlpha(Brighten(trail.color), 0.95f * alpha), WithAlpha(trail.color, 0.f));
+            const auto core = 6.f + 6.f * envelope;
+            AddGlowDisc(tris, axes, x, y, z, core * 7.f, WithAlpha(trail.color, 0.16f * alpha), WithAlpha(trail.color, 0.f));
+            AddGlowDisc(tris, axes, x, y, z, core * 2.6f, WithAlpha(trail.color, 0.45f * alpha), WithAlpha(trail.color, 0.f));
+            AddGlowDisc(tris, axes, x, y, z, core, WithAlpha(Brighten(trail.color), alpha), WithAlpha(Brighten(trail.color), 0.f));
         }
 
         const BOOL dotted_off[1] = {FALSE};
         device->SetPixelShaderConstantB(0, dotted_off, 1);
         if (line.size() >= 2) device->DrawPrimitiveUP(D3DPT_LINESTRIP, static_cast<UINT>(line.size() - 1), line.data(), sizeof(D3DVertex));
-        if (tris.size() >= 3) device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(tris.size() / 3), tris.data(), sizeof(D3DVertex));
+        if (tris.size() >= 3) {
+            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+            device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(tris.size() / 3), tris.data(), sizeof(D3DVertex));
+            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        }
     }
 
     std::vector<GW::GamePos> circular_points_from_marker(const GW::GamePos& marker, const float size)
