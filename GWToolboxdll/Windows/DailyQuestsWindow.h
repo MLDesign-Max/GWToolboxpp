@@ -114,7 +114,12 @@ public:
     };
     // Returns info about the Nicholas item crafted from the given ingredient enc name, if a match is found
     static const NicholasIngredientInfo* GetNicholasIngredientInfo(const wchar_t* ingredient_enc);
-    static const char* GetNicholasDropCreatures(const wchar_t* item_enc);
+    struct NicholasFarm {
+        const char* creatures = "";
+        GW::Constants::MapID map{};
+        GW::Constants::MapID outpost{};
+    };
+    static NicholasFarm GetNicholasFarm(const wchar_t* item_enc);
 
     struct ZaishenCoinReward {
         uint32_t nm;

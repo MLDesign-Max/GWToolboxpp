@@ -390,10 +390,9 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
                 sub_title_text += std::format(" ({})", p->current_rank);
             const auto& overlay_text = p->overlay_label->string();
 
-            // Draw title label (left aligned) and sub-title label (right aligned) on same line
-            
-            ImVec2 label_pos = ImGui::GetCursorPos();
-            if (Colors::IsVisible(settings.title_label_color)) {
+            const auto label_pos = ImGui::GetCursorPos();
+            const auto show_title = Colors::IsVisible(settings.title_label_color);
+            if (show_title) {
                 ImGui::PushStyleColor(ImGuiCol_Text, settings.title_label_color);
                 ImGui::TextShadowed(title_text.c_str());
                 ImGui::PopStyleColor();
@@ -401,7 +400,11 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
 
             if (Colors::IsVisible(settings.tier_label_color)) {
                 const auto sub_title_size = ImGui::CalcTextSize(sub_title_text.c_str());
-                ImGui::SetCursorPos({available_width - sub_title_size.x, label_pos.y});
+                const auto title_width = show_title ? ImGui::CalcTextSize(title_text.c_str()).x + ImGui::GetStyle().ItemSpacing.x : 0.f;
+                const auto fits_beside_title = title_width + sub_title_size.x <= available_width;
+                if (fits_beside_title) {
+                    ImGui::SetCursorPos({label_pos.x + available_width - sub_title_size.x, label_pos.y});
+                }
                 ImGui::PushStyleColor(ImGuiCol_Text, settings.tier_label_color);
                 ImGui::TextShadowed(sub_title_text.c_str());
                 ImGui::PopStyleColor();

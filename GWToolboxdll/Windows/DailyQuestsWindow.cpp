@@ -2047,13 +2047,13 @@ const DailyQuests::NicholasIngredientInfo* DailyQuests::GetNicholasIngredientInf
     return 0;
 }
 
-const char* DailyQuests::GetNicholasDropCreatures(const wchar_t* item_enc)
+DailyQuests::NicholasFarm DailyQuests::GetNicholasFarm(const wchar_t* item_enc)
 {
-    if (!item_enc) return "";
+    if (!item_enc) return {};
     for (const auto& entry : NicholasDrops::entries) {
-        if (wcscmp(item_enc, entry.item) == 0) return entry.creatures;
+        if (wcscmp(item_enc, entry.item) == 0) return {entry.creatures, entry.farm_map, entry.farm_outpost};
     }
-    return "";
+    return {};
 }
 
 time_t DailyQuests::GetTimestampFromNicholasSandford(QuestData* data, time_t now)

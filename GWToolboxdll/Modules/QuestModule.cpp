@@ -619,7 +619,7 @@ namespace {
         if (hunt_droppers_item != nicholas) {
             hunt_droppers_item = nicholas;
             hunt_droppers.clear();
-            const std::string list = DailyQuests::GetNicholasDropCreatures(nicholas->GetQuestNameEnc());
+            const std::string list = DailyQuests::GetNicholasFarm(nicholas->GetQuestNameEnc()).creatures;
             for (const auto part : std::views::split(list, '|')) {
                 if (!part.empty()) hunt_droppers.push_back(AsciiLower(std::string(part.begin(), part.end())));
             }

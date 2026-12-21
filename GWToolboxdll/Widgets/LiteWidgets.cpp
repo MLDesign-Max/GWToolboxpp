@@ -1278,11 +1278,16 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 ImGui::SameLine(right_edge - farm_width);
                 ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, slot_pos.y + (slot_size - square) / 2.f});
                 PushActionButtonStyle();
+                const auto farm = DailyQuests::GetNicholasFarm(nicholas->GetQuestNameEnc());
+                const auto farm_map = farm.map != GW::Constants::MapID::None ? farm.map : nicholas->map_id;
+                const auto farm_outpost = farm.outpost != GW::Constants::MapID::None ? farm.outpost : farm_map;
                 if (ImGui::Button(farm_label, {farm_width, 0.f})) {
-                    TravelWindow::Instance().TravelNearest(nicholas->map_id);
-                    QuestModule::SetGuideDestination(nicholas->map_id, true);
+                    TravelWindow::Instance().TravelNearest(farm_outpost);
+                    QuestModule::SetGuideDestination(farm_map, true);
                 }
                 PopActionButtonStyle();
+                Tooltip(farm_outpost == farm_map ? std::format("Farmer à {}", Resources::GetMapName(farm_map)->string()).c_str()
+                                                 : std::format("Farmer à {}, depuis {}", Resources::GetMapName(farm_map)->string(), Resources::GetMapName(farm_outpost)->string()).c_str());
                 ImGui::SetCursorScreenPos({slot_pos.x, std::max(slot_end.y, ImGui::GetItemRectMax().y) + style.ItemSpacing.y});
                 ImGui::Dummy({0.f, 0.f});
 
