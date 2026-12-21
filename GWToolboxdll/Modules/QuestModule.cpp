@@ -65,7 +65,7 @@ namespace {
 
     bool IsGuideActive() { return guide_target_map != GW::Constants::MapID::None; }
 
-    std::string NicholasItemKey(const DailyQuests::QuestData* nicholas)
+    std::string NicholasItemKey(DailyQuests::QuestData* nicholas)
     {
         const auto enc = nicholas ? nicholas->GetQuestNameEnc() : nullptr;
         if (!enc) return {};
@@ -581,7 +581,7 @@ namespace {
         const auto* agents = GW::Agents::GetAgentArray();
         const auto* player = GW::Agents::GetControlledCharacter();
         if (!(agents && player)) return;
-        const auto* nicholas = DailyQuests::GetNicholasTheTraveller().quest;
+        auto* nicholas = DailyQuests::GetNicholasTheTraveller().quest;
         const auto item_key = NicholasItemKey(nicholas);
         auto& learned = settings.nicholas_drop_models[item_key];
 
