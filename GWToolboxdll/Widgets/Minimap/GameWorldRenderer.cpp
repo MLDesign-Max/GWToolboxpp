@@ -244,6 +244,12 @@ namespace {
         float x, y, z, remaining;
     };
 
+    struct Firefly {
+        float x, y, z, dir_x, dir_y, life;
+        double born;
+        int seed;
+    };
+
     struct QuestTrail {
         GW::Constants::MapID map_id{};
         std::vector<TrailSample> samples;
@@ -252,6 +258,12 @@ namespace {
         unsigned int color = 0;
         float density = 1.f;
         float life = 3.75f;
+        float goal_x = 0.f, goal_y = 0.f;
+        std::vector<Firefly> fireflies;
+        float spawn_budget = 0.f;
+        float spawn_cursor = 0.f;
+        int next_seed = 0;
+        double last_clock = 0.0;
     };
     QuestTrail quest_trail;
     std::mutex quest_trail_mutex;
@@ -336,7 +348,7 @@ namespace {
         }
     }
 
-    // Particles are keyed on the distance left to the goal, so a re-plotted route keeps every firefly where it was.
+    // Fireflies stay where they spawned, so a re-plotted route never moves the ones already alive.
     void DrawQuestTrail(IDirect3DDevice9* device, const GW::Constants::MapID map_id)
     {
         if (!quest_trail_active) return;
@@ -344,95 +356,96 @@ namespace {
         if (!player) return;
         std::lock_guard lock(quest_trail_mutex);
         auto& trail = quest_trail;
-        if (trail.map_id != map_id || trail.samples.size() < 2) return;
-        DrapeQuestTrail(trail, player->z);
-        if (trail.draped < 2) return;
-
-        const auto distance_sqr = [player](const TrailSample& sample) {
-            const auto dx = sample.x - player->pos.x;
-            const auto dy = sample.y - player->pos.y;
-            return dx * dx + dy * dy;
-        };
-        trail.head = std::min(trail.head, trail.draped - 1);
-        auto best = trail.head;
-        for (auto i = trail.head; i < std::min(trail.draped, trail.head + 96); i++) {
-            if (distance_sqr(trail.samples[i]) < distance_sqr(trail.samples[best])) best = i;
-        }
-        trail.head = best;
-
-        const auto head_remaining = trail.samples[trail.head].remaining;
-        const auto min_remaining = std::max(trail.samples[trail.draped - 1].remaining, head_remaining - 3000.f);
-        const auto position_at = [&trail](const float remaining, float& x, float& y, float& z, float& nx, float& ny) {
-            auto i = std::min(trail.head + 1, trail.draped - 1);
-            while (i < trail.draped - 1 && trail.samples[i].remaining > remaining) i++;
-            const auto& a = trail.samples[i - 1];
-            const auto& b = trail.samples[i];
-            const auto span = a.remaining - b.remaining;
-            const auto t = span > 0.f ? std::clamp((a.remaining - remaining) / span, 0.f, 1.f) : 0.f;
-            x = a.x + (b.x - a.x) * t;
-            y = a.y + (b.y - a.y) * t;
-            z = a.z + (b.z - a.z) * t;
-            const auto dx = b.x - a.x, dy = b.y - a.y;
-            const auto len = std::sqrt(dx * dx + dy * dy);
-            nx = len > 0.f ? -dy / len : 0.f;
-            ny = len > 0.f ? dx / len : 0.f;
-        };
-
-        const auto now = static_cast<float>(std::fmod(static_cast<double>(TIMER_INIT()) / 1000.0, 3600.0));
-        const auto path_fade = [head_remaining](const float remaining) {
-            return SmoothStep(300.f, head_remaining - remaining) * SmoothStep(500.f, remaining);
-        };
-
-        static std::vector<D3DVertex> line;
-        static std::vector<D3DVertex> tris;
-        line.clear();
-        tris.clear();
-
-        for (auto i = trail.head; i < trail.draped && trail.samples[i].remaining >= min_remaining; i++) {
-            const auto& sample = trail.samples[i];
-            const auto wave = 0.75f + 0.25f * std::sin(now * 3.f + sample.remaining / 120.f);
-            line.emplace_back(sample.x, sample.y, sample.z - z_lift - 6.f, WithAlpha(trail.color, 0.32f * wave * path_fade(sample.remaining)));
+        if (trail.map_id != map_id) {
+            trail.fireflies.clear();
+            return;
         }
 
-        const auto axes = CameraFacingAxes();
-        constexpr float drift_speed = 45.f;
+        const auto clock_s = static_cast<double>(TIMER_INIT()) / 1000.0;
+        const auto dt = trail.last_clock > 0.0 ? std::clamp(static_cast<float>(clock_s - trail.last_clock), 0.f, 0.1f) : 0.f;
+        trail.last_clock = clock_s;
+        std::erase_if(trail.fireflies, [clock_s](const Firefly& f) { return clock_s - f.born >= f.life; });
+
+        constexpr float drift_speed = 30.f;
         const auto spacing = 70.f / std::clamp(trail.density, 0.25f, 3.f);
         const auto life = std::clamp(trail.life, 1.f, 8.f);
-        const auto period = life * 1.15f;
-        const auto first_slot = static_cast<int>(min_remaining / spacing);
-        const auto last_slot = static_cast<int>((head_remaining + drift_speed * period) / spacing) + 1;
-        for (auto k = first_slot; k <= last_slot && tris.size() < 60000; k++) {
-            const auto slot_life = life * (0.85f + 0.3f * Hash01(k));
-            const auto age = std::fmod(now + Hash01(k + 7919) * period, period);
-            if (age >= slot_life) continue;
-            const auto remaining = static_cast<float>(k) * spacing - drift_speed * age;
-            if (remaining > head_remaining || remaining < min_remaining) continue;
-            const auto fade = path_fade(remaining);
+
+        DrapeQuestTrail(trail, player->z);
+        if (trail.samples.size() >= 2 && trail.draped >= 2) {
+            const auto distance_sqr = [player](const TrailSample& sample) {
+                const auto dx = sample.x - player->pos.x;
+                const auto dy = sample.y - player->pos.y;
+                return dx * dx + dy * dy;
+            };
+            trail.head = std::min(trail.head, trail.draped - 1);
+            auto best = trail.head;
+            for (auto i = trail.head; i < std::min(trail.draped, trail.head + 96); i++) {
+                if (distance_sqr(trail.samples[i]) < distance_sqr(trail.samples[best])) best = i;
+            }
+            trail.head = best;
+
+            const auto head_remaining = trail.samples[trail.head].remaining;
+            const auto min_remaining = std::max(trail.samples[trail.draped - 1].remaining, head_remaining - 3000.f);
+            const auto visible = head_remaining - min_remaining;
+            const auto prewarm = trail.fireflies.empty();
+            trail.spawn_budget += prewarm ? visible / spacing * 0.9f : dt * visible / spacing / life;
+            while (trail.spawn_budget >= 1.f && trail.fireflies.size() < 2000) {
+                trail.spawn_budget -= 1.f;
+                trail.spawn_cursor = std::fmod(trail.spawn_cursor + 0.6180339f, 1.f);
+                const auto remaining = min_remaining + trail.spawn_cursor * visible;
+                auto i = std::min(trail.head + 1, trail.draped - 1);
+                while (i < trail.draped - 1 && trail.samples[i].remaining > remaining) i++;
+                const auto& a = trail.samples[i - 1];
+                const auto& b = trail.samples[i];
+                const auto span = a.remaining - b.remaining;
+                const auto t = span > 0.f ? std::clamp((a.remaining - remaining) / span, 0.f, 1.f) : 0.f;
+                const auto dx = b.x - a.x, dy = b.y - a.y;
+                const auto len = std::sqrt(dx * dx + dy * dy);
+                const auto dir_x = len > 0.f ? dx / len : 0.f;
+                const auto dir_y = len > 0.f ? dy / len : 0.f;
+                const auto seed = trail.next_seed++;
+                const auto lateral = (Hash01(seed + 104729) - 0.5f) * 70.f;
+                const auto firefly_life = life * (0.85f + 0.3f * Hash01(seed));
+                const auto born = prewarm ? clock_s - Hash01(seed + 7919) * firefly_life : clock_s;
+                trail.fireflies.push_back({a.x + dx * t - dir_y * lateral, a.y + dy * t + dir_x * lateral, a.z + (b.z - a.z) * t, dir_x, dir_y, firefly_life, born, seed});
+            }
+        }
+        if (trail.fireflies.empty()) {
+            quest_trail_active = trail.samples.size() >= 2;
+            return;
+        }
+
+        const auto now = static_cast<float>(std::fmod(clock_s, 3600.0));
+        const auto axes = CameraFacingAxes();
+        static std::vector<D3DVertex> tris;
+        tris.clear();
+        for (const auto& f : trail.fireflies) {
+            const auto age = static_cast<float>(clock_s - f.born);
+            const auto k = static_cast<float>(f.seed);
+            const auto wander = std::sin(now * 1.3f + k) * 12.f;
+            const auto x = f.x + f.dir_x * drift_speed * age - f.dir_y * wander;
+            const auto y = f.y + f.dir_y * drift_speed * age + f.dir_x * wander;
+            const auto ahead_of_player = (x - player->pos.x) * f.dir_x + (y - player->pos.y) * f.dir_y;
+            const auto to_goal = std::sqrt((x - trail.goal_x) * (x - trail.goal_x) + (y - trail.goal_y) * (y - trail.goal_y));
+            const auto fade = SmoothStep(300.f, ahead_of_player) * SmoothStep(500.f, to_goal);
             if (fade <= 0.f) continue;
-            const auto envelope = std::sin(DirectX::XM_PI * age / slot_life);
-            const auto twinkle = 0.75f + 0.25f * std::sin(now * 5.f + static_cast<float>(k) * 1.7f);
+            const auto envelope = std::sin(DirectX::XM_PI * age / f.life);
+            const auto twinkle = 0.75f + 0.25f * std::sin(now * 5.f + k * 1.7f);
             const auto alpha = envelope * fade * twinkle;
-            float x, y, z, nx, ny;
-            position_at(remaining, x, y, z, nx, ny);
-            const auto lateral = (Hash01(k + 104729) - 0.5f) * 70.f + std::sin(now * 1.3f + static_cast<float>(k)) * 12.f;
-            const auto lift = 55.f + 25.f * Hash01(k + 31337) + 20.f * std::sin(now * 1.6f + static_cast<float>(k) * 0.9f);
-            x += nx * lateral;
-            y += ny * lateral;
-            z -= z_lift + lift;
+            const auto lift = 55.f + 25.f * Hash01(f.seed + 31337) + 20.f * std::sin(now * 1.6f + k * 0.9f);
+            const auto z = f.z - z_lift - lift;
             const auto core = 6.f + 6.f * envelope;
             AddGlowDisc(tris, axes, x, y, z, core * 7.f, WithAlpha(trail.color, 0.16f * alpha), WithAlpha(trail.color, 0.f));
             AddGlowDisc(tris, axes, x, y, z, core * 2.6f, WithAlpha(trail.color, 0.45f * alpha), WithAlpha(trail.color, 0.f));
             AddGlowDisc(tris, axes, x, y, z, core, WithAlpha(Brighten(trail.color), alpha), WithAlpha(Brighten(trail.color), 0.f));
         }
+        if (tris.size() < 3) return;
 
         const BOOL dotted_off[1] = {FALSE};
         device->SetPixelShaderConstantB(0, dotted_off, 1);
-        if (line.size() >= 2) device->DrawPrimitiveUP(D3DPT_LINESTRIP, static_cast<UINT>(line.size() - 1), line.data(), sizeof(D3DVertex));
-        if (tris.size() >= 3) {
-            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
-            device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(tris.size() / 3), tris.data(), sizeof(D3DVertex));
-            device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-        }
+        device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+        device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(tris.size() / 3), tris.data(), sizeof(D3DVertex));
+        device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
     }
 
     std::vector<GW::GamePos> circular_points_from_marker(const GW::GamePos& marker, const float size)
@@ -1077,6 +1090,7 @@ void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, co
     trail.samples.clear();
     trail.draped = 0;
     trail.head = 0;
+    if (trail.map_id != GW::Map::GetMapID()) trail.fireflies.clear();
     trail.map_id = GW::Map::GetMapID();
     trail.color = color;
     trail.density = density;
@@ -1092,14 +1106,18 @@ void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, co
             trail.samples.push_back({a.x + dx * t, a.y + dy * t, ALTITUDE_UNKNOWN, 0.f});
         }
     }
-    if (!points.empty()) trail.samples.push_back({points.back().x, points.back().y, ALTITUDE_UNKNOWN, 0.f});
+    if (!points.empty()) {
+        trail.samples.push_back({points.back().x, points.back().y, ALTITUDE_UNKNOWN, 0.f});
+        trail.goal_x = points.back().x;
+        trail.goal_y = points.back().y;
+    }
     for (size_t i = trail.samples.size(); i-- > 1;) {
         const auto& next = trail.samples[i];
         auto& sample = trail.samples[i - 1];
         const auto dx = next.x - sample.x, dy = next.y - sample.y;
         sample.remaining = next.remaining + std::sqrt(dx * dx + dy * dy);
     }
-    quest_trail_active = trail.samples.size() >= 2;
+    quest_trail_active = trail.samples.size() >= 2 || !trail.fireflies.empty();
 }
 
 void GameWorldRenderer::SetQuestTrailStyle(const unsigned int color, const float density, const float life)
@@ -1116,7 +1134,7 @@ void GameWorldRenderer::ClearQuestTrail()
     quest_trail.samples.clear();
     quest_trail.draped = 0;
     quest_trail.head = 0;
-    quest_trail_active = false;
+    quest_trail_active = !quest_trail.fireflies.empty();
 }
 
 void GameWorldRenderer::SignalTerminate()
