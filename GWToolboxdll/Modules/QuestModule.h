@@ -63,8 +63,7 @@ public:
     struct GuideHunt {
         bool active = false;
         uint32_t target_agent = 0;
-        bool learned = false;
-        bool fallback = false;
+        bool knows_droppers = false;
     };
 
     static void SetGuideDestination(GW::Constants::MapID map_id, bool hunt_nicholas = false);

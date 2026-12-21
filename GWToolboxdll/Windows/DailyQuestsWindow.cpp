@@ -26,6 +26,7 @@
 #include <Utils/ToolboxUtils.h>
 #include <Windows/CompletionWindow.h>
 #include <Windows/DailyQuestsWindow.h>
+#include <Windows/NicholasDrops.h>
 #include <Windows/TravelWindow.h>
 
 using GW::Constants::MapID;
@@ -2044,6 +2045,15 @@ const DailyQuests::NicholasIngredientInfo* DailyQuests::GetNicholasIngredientInf
         if (wcscmp(ingredient_enc, entry.ingredient) == 0) return &entry;
     }
     return 0;
+}
+
+const char* DailyQuests::GetNicholasDropCreatures(const wchar_t* item_enc)
+{
+    if (!item_enc) return "";
+    for (const auto& entry : NicholasDrops::entries) {
+        if (wcscmp(item_enc, entry.item) == 0) return entry.creatures;
+    }
+    return "";
 }
 
 time_t DailyQuests::GetTimestampFromNicholasSandford(QuestData* data, time_t now)

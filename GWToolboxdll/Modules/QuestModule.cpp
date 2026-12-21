@@ -2,6 +2,7 @@
 
 #include "QuestModule.h"
 
+#include <GWCA/Constants/Constants.h>
 #include <GWCA/GameEntities/Agent.h>
 #include <GWCA/GameEntities/Item.h>
 #include <GWCA/GameEntities/Quest.h>
@@ -62,6 +63,9 @@ namespace {
     GW::GamePos hunt_routed_goal{};
     clock_t hunt_last_scan = 0;
     std::unordered_set<uint32_t> hunt_checked_items;
+    std::vector<std::string> hunt_droppers;
+    const DailyQuests::QuestData* hunt_droppers_item = nullptr;
+    std::unordered_map<uint16_t, std::unique_ptr<GuiUtils::EncString>> english_names_by_model;
 
     bool IsGuideActive() { return guide_target_map != GW::Constants::MapID::None; }
 
@@ -574,6 +578,34 @@ namespace {
         if (IsGuideActive()) RefreshQuestPath(guide_quest_id);
     }
 
+    std::string AsciiLower(std::string text)
+    {
+        std::ranges::transform(text, text.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    }
+
+    const std::string& EnglishName(const GW::AgentLiving* living)
+    {
+        auto& name = english_names_by_model[living->player_number];
+        if (!name) {
+            name = std::make_unique<GuiUtils::EncString>();
+            name->language(GW::Constants::Language::English);
+            name->reset(GW::Agents::GetAgentEncName(living));
+        }
+        return name->string();
+    }
+
+    bool IsKnownDropper(const GW::AgentLiving* living, const std::vector<uint16_t>& learned)
+    {
+        if (std::ranges::find(learned, living->player_number) != learned.end()) return true;
+        const auto padded = " " + AsciiLower(EnglishName(living)) + " ";
+        for (const auto& dropper : hunt_droppers) {
+            if (padded.contains(" " + dropper + " ")) return true;
+            if (dropper.ends_with('s') && padded.contains(" " + dropper.substr(0, dropper.size() - 1) + " ")) return true;
+        }
+        return false;
+    }
+
     void UpdateGuideHunt()
     {
         if (TIMER_DIFF(hunt_last_scan) < 500) return;
@@ -582,8 +614,16 @@ namespace {
         const auto* player = GW::Agents::GetControlledCharacter();
         if (!(agents && player)) return;
         auto* nicholas = DailyQuests::GetNicholasTheTraveller().quest;
-        const auto item_key = NicholasItemKey(nicholas);
-        auto& learned = settings.nicholas_drop_models[item_key];
+        if (!nicholas) return;
+        auto& learned = settings.nicholas_drop_models[NicholasItemKey(nicholas)];
+        if (hunt_droppers_item != nicholas) {
+            hunt_droppers_item = nicholas;
+            hunt_droppers.clear();
+            const std::string list = DailyQuests::GetNicholasDropCreatures(nicholas->GetQuestNameEnc());
+            for (const auto part : std::views::split(list, '|')) {
+                if (!part.empty()) hunt_droppers.push_back(AsciiLower(std::string(part.begin(), part.end())));
+            }
+        }
 
         for (const auto* agent : *agents) {
             const auto* agent_item = agent ? agent->GetAsAgentItem() : nullptr;
@@ -592,7 +632,7 @@ namespace {
             if (!(item && item->name_enc)) continue;
             hunt_checked_items.insert(agent_item->agent_id);
             const auto* ingredient = DailyQuests::GetNicholasIngredientInfo(item->name_enc);
-            if (!nicholas || DailyQuests::GetNicholasItemInfo(ingredient ? ingredient->nicholas_item : item->name_enc) != nicholas) continue;
+            if (DailyQuests::GetNicholasItemInfo(ingredient ? ingredient->nicholas_item : item->name_enc) != nicholas) continue;
             const GW::AgentLiving* dropper = nullptr;
             auto dropper_distance = 400.f * 400.f;
             for (const auto* other : *agents) {
@@ -604,28 +644,24 @@ namespace {
                     dropper_distance = distance;
                 }
             }
-            if (dropper && std::ranges::find(learned, dropper->player_number) == learned.end()) {
+            if (dropper && !IsKnownDropper(dropper, learned)) {
                 learned.push_back(dropper->player_number);
             }
         }
 
-        std::vector<const GW::AgentLiving*> foes;
-        std::vector<const GW::AgentLiving*> learned_foes;
+        hunt.knows_droppers = !hunt_droppers.empty() || !learned.empty();
+        std::vector<const GW::AgentLiving*> targets;
         for (const auto* agent : *agents) {
             const auto* living = agent ? agent->GetAsAgentLiving() : nullptr;
             if (!living || living->allegiance != GW::Constants::Allegiance::Enemy || !living->GetIsAlive()) continue;
-            foes.push_back(living);
-            if (std::ranges::find(learned, living->player_number) != learned.end()) learned_foes.push_back(living);
+            if (IsKnownDropper(living, learned)) targets.push_back(living);
         }
-        const auto& pool = learned_foes.empty() ? foes : learned_foes;
-        hunt.learned = !learned_foes.empty();
-        hunt.fallback = !learned.empty() && learned_foes.empty();
 
         const GW::AgentLiving* anchor = nullptr;
         auto anchor_distance = std::numeric_limits<float>::max();
         if (hunt.target_agent) {
             anchor_distance = GW::Constants::SqrRange::Earshot * 2.25f;
-            for (const auto* foe : pool) {
+            for (const auto* foe : targets) {
                 const auto distance = GetSquareDistance(foe->pos, hunt_goal);
                 if (distance < anchor_distance) {
                     anchor = foe;
@@ -635,7 +671,7 @@ namespace {
         }
         if (!anchor) {
             anchor_distance = std::numeric_limits<float>::max();
-            for (const auto* foe : pool) {
+            for (const auto* foe : targets) {
                 const auto distance = GetSquareDistance(foe->pos, player->pos);
                 if (distance < anchor_distance) {
                     anchor = foe;
@@ -652,7 +688,7 @@ namespace {
         }
         GW::GamePos centroid{0.f, 0.f, anchor->pos.zplane};
         auto members = 0;
-        for (const auto* foe : pool) {
+        for (const auto* foe : targets) {
             if (GetSquareDistance(foe->pos, anchor->pos) > GW::Constants::SqrRange::Earshot) continue;
             centroid.x += foe->pos.x;
             centroid.y += foe->pos.y;
