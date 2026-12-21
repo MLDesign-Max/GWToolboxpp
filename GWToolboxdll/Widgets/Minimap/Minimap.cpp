@@ -1163,7 +1163,7 @@ void Minimap::DrawLiteFireflySettings()
     Lite::SectionLabel("LUCIOLES");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
-    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "Après « Y aller » ou « Farmer », en or") && !quest.draw_guide_trail) {
+    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "En or, après « Y aller » ou « Farmer ». Au farm Nicholas, jusqu'aux ennemis qui lâchent l'objet") && !quest.draw_guide_trail) {
         QuestModule::ClearGuideDestination();
     }
 

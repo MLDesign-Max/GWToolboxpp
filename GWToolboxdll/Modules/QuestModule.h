@@ -52,6 +52,7 @@ public:
         bool keep_current_quest_when_new_quest_added = false;
         bool draw_quest_trail_on_terrain = true;
         bool draw_guide_trail = true;
+        std::map<std::string, std::vector<uint16_t>> nicholas_drop_models;
         float quest_trail_density = 1.f;
         float quest_trail_life = 3.75f;
     };
@@ -59,10 +60,18 @@ public:
     static Settings& GetSettings();
     static void RedrawQuestPaths();
     static void UpdateQuestTrailStyle();
-    static void SetGuideDestination(GW::Constants::MapID map_id);
+    struct GuideHunt {
+        bool active = false;
+        uint32_t target_agent = 0;
+        bool learned = false;
+        bool fallback = false;
+    };
+
+    static void SetGuideDestination(GW::Constants::MapID map_id, bool hunt_nicholas = false);
     static void ClearGuideDestination();
     static GW::Constants::MapID GetGuideDestination();
     static bool IsGuideArrived();
+    static GuideHunt GetGuideHunt();
 
     void DrawSettingsInternal() override;
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;

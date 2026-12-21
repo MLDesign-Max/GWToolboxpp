@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include <GWCA/Managers/AgentMgr.h>
 #include <GWCA/Managers/GameThreadMgr.h>
 #include <GWCA/Managers/ItemMgr.h>
 #include <GWCA/Constants/Constants.h>
@@ -1279,7 +1280,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 PushActionButtonStyle();
                 if (ImGui::Button(farm_label, {farm_width, 0.f})) {
                     TravelWindow::Instance().TravelNearest(nicholas->map_id);
-                    QuestModule::SetGuideDestination(nicholas->map_id);
+                    QuestModule::SetGuideDestination(nicholas->map_id, true);
                 }
                 PopActionButtonStyle();
                 ImGui::SetCursorScreenPos({slot_pos.x, std::max(slot_end.y, ImGui::GetItemRectMax().y) + style.ItemSpacing.y});
@@ -1371,14 +1372,40 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 draw_list->AddCircleFilled(dot, 7.f * scale, IM_COL32(233, 205, 132, 50));
                 draw_list->AddCircleFilled(dot, 3.5f * scale, IM_COL32(255, 240, 200, 255));
                 auto x = dot.x + 12.f * scale;
-                const auto lead = QuestModule::IsGuideArrived() ? "Arrivé · " : "Lucioles vers ";
+                const auto hunt = QuestModule::GetGuideHunt();
+                static GuiUtils::EncString hunt_target_name;
+                auto lead = QuestModule::IsGuideArrived() ? "Arrivé · " : "Lucioles vers ";
+                auto name = Resources::GetMapName(guide_map)->string();
+                if (hunt.active && !hunt.target_agent) {
+                    lead = "Farm Nicholas · ";
+                    name = "aucun ennemi en vue";
+                }
+                else if (hunt.active && hunt.learned) {
+                    lead = "Vers ";
+                    name = hunt_target_name.reset(GW::Agents::GetAgentEncName(hunt.target_agent))->string();
+                }
+                else if (hunt.active && hunt.fallback) {
+                    lead = "Espèce apprise hors de vue · ";
+                    name = "le plus proche";
+                }
+                else if (hunt.active) {
+                    lead = "Farm Nicholas · vers ";
+                    name = "le groupe le plus proche";
+                }
                 draw_list->AddText({x, text_y}, IM_COL32(203, 191, 166, 255), lead);
                 x += ImGui::CalcTextSize(lead).x;
                 const auto back = "Revenir à la quête " ICON_FA_TIMES;
                 const auto back_x = strip_end.x - pad - ImGui::CalcTextSize(back).x;
                 draw_list->AddText({back_x, text_y}, hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(203, 191, 166, 255), back);
-                const ImVec4 map_clip = {x, strip_pos.y, back_x - pad, strip_end.y};
-                draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {x, text_y}, IM_COL32(241, 233, 216, 255), Resources::GetMapName(guide_map)->string().c_str(), nullptr, 0.f, &map_clip);
+                auto name_end = back_x - pad;
+                if (hunt.active && hunt.learned) {
+                    constexpr auto tag = "APPRIS";
+                    const auto tag_width = ImGui::CalcTextSize(tag).x;
+                    name_end -= tag_width + pad;
+                    draw_list->AddText({name_end + pad / 2.f, text_y}, IM_COL32(233, 205, 132, 255), tag);
+                }
+                const ImVec4 name_clip = {x, strip_pos.y, name_end, strip_end.y};
+                draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {x, text_y}, IM_COL32(241, 233, 216, 255), name.c_str(), nullptr, 0.f, &name_clip);
             }
         }
         EndVeilFrame({{0.f, 102}, {0.12f, 204}, {0.88f, 204}, {1.f, 102}});

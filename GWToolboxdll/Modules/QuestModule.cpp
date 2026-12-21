@@ -3,10 +3,12 @@
 #include "QuestModule.h"
 
 #include <GWCA/GameEntities/Agent.h>
+#include <GWCA/GameEntities/Item.h>
 #include <GWCA/GameEntities/Quest.h>
 
 #include <GWCA/Managers/AgentMgr.h>
 #include <GWCA/Managers/GameThreadMgr.h>
+#include <GWCA/Managers/ItemMgr.h>
 #include <GWCA/Managers/MapMgr.h>
 #include <GWCA/Managers/QuestMgr.h>
 #include <GWCA/Managers/UIMgr.h>
@@ -20,6 +22,7 @@
 #include <Widgets/Minimap/GameWorldRenderer.h>
 #include <Widgets/Minimap/Minimap.h>
 #include <Windows/Pathfinding/PathfindingWindow.h>
+#include <Windows/DailyQuestsWindow.h>
 #include <Windows/TravelWindow.h>
 
 #include <GWCA/Context/WorldContext.h>
@@ -53,8 +56,23 @@ namespace {
     constexpr auto guide_quest_id = static_cast<GW::Constants::QuestID>(0x0000fde);
     auto guide_target_map = GW::Constants::MapID::None;
     bool guide_arrived = false;
+    bool guide_hunts_nicholas = false;
+    QuestModule::GuideHunt hunt{};
+    GW::GamePos hunt_goal{};
+    GW::GamePos hunt_routed_goal{};
+    clock_t hunt_last_scan = 0;
+    std::unordered_set<uint32_t> hunt_checked_items;
 
     bool IsGuideActive() { return guide_target_map != GW::Constants::MapID::None; }
+
+    std::string NicholasItemKey(const DailyQuests::QuestData* nicholas)
+    {
+        const auto enc = nicholas ? nicholas->GetQuestNameEnc() : nullptr;
+        if (!enc) return {};
+        std::string key;
+        for (auto c = enc; *c; c++) key += std::format("{:04x}", static_cast<uint32_t>(*c));
+        return key;
+    }
 
     ImU32 GuideColor()
     {
@@ -131,7 +149,7 @@ namespace {
 
     bool IsActiveQuestPath(const GW::Constants::QuestID quest_id)
     {
-        if (quest_id == guide_quest_id) return IsGuideActive() && !guide_arrived;
+        if (quest_id == guide_quest_id) return IsGuideActive() && (!guide_arrived || hunt.target_agent);
         const auto questlog = GW::QuestMgr::GetQuestLog();
         const auto active_quest = GW::QuestMgr::GetActiveQuest();
         if (!questlog || !active_quest) return false;
@@ -507,7 +525,10 @@ namespace {
             // Resolve world-map goal: custom marker owns its world pos; regular quests use the in-map marker, but fall back to the destination map's world marker when cross-map and the in-map marker is invalid or far off (>5000 gwinches).
             GW::Vec2f goal{};
             bool have_goal = false;
-            if (is_guide) {
+            if (is_guide && guide_arrived) {
+                have_goal = hunt.target_agent && WorldMapWidget::GamePosToWorldMap(hunt_goal, goal);
+            }
+            else if (is_guide) {
                 have_goal = WorldMapWidget::GetMapMarkerWorldPos(guide_target_map, goal);
             }
             else if (quest_id == custom_quest_id) {
@@ -551,6 +572,101 @@ namespace {
             RefreshQuestPath(quest.quest_id);
         }
         if (IsGuideActive()) RefreshQuestPath(guide_quest_id);
+    }
+
+    void UpdateGuideHunt()
+    {
+        if (TIMER_DIFF(hunt_last_scan) < 500) return;
+        hunt_last_scan = TIMER_INIT();
+        const auto* agents = GW::Agents::GetAgentArray();
+        const auto* player = GW::Agents::GetControlledCharacter();
+        if (!(agents && player)) return;
+        const auto* nicholas = DailyQuests::GetNicholasTheTraveller().quest;
+        const auto item_key = NicholasItemKey(nicholas);
+        auto& learned = settings.nicholas_drop_models[item_key];
+
+        for (const auto* agent : *agents) {
+            const auto* agent_item = agent ? agent->GetAsAgentItem() : nullptr;
+            if (!agent_item || hunt_checked_items.contains(agent_item->agent_id)) continue;
+            const auto* item = GW::Items::GetItemById(agent_item->item_id);
+            if (!(item && item->name_enc)) continue;
+            hunt_checked_items.insert(agent_item->agent_id);
+            const auto* ingredient = DailyQuests::GetNicholasIngredientInfo(item->name_enc);
+            if (!nicholas || DailyQuests::GetNicholasItemInfo(ingredient ? ingredient->nicholas_item : item->name_enc) != nicholas) continue;
+            const GW::AgentLiving* dropper = nullptr;
+            auto dropper_distance = 400.f * 400.f;
+            for (const auto* other : *agents) {
+                const auto* living = other ? other->GetAsAgentLiving() : nullptr;
+                if (!living || living->allegiance != GW::Constants::Allegiance::Enemy || living->GetIsAlive()) continue;
+                const auto distance = GetSquareDistance(living->pos, agent_item->pos);
+                if (distance < dropper_distance) {
+                    dropper = living;
+                    dropper_distance = distance;
+                }
+            }
+            if (dropper && std::ranges::find(learned, dropper->player_number) == learned.end()) {
+                learned.push_back(dropper->player_number);
+            }
+        }
+
+        std::vector<const GW::AgentLiving*> foes;
+        std::vector<const GW::AgentLiving*> learned_foes;
+        for (const auto* agent : *agents) {
+            const auto* living = agent ? agent->GetAsAgentLiving() : nullptr;
+            if (!living || living->allegiance != GW::Constants::Allegiance::Enemy || !living->GetIsAlive()) continue;
+            foes.push_back(living);
+            if (std::ranges::find(learned, living->player_number) != learned.end()) learned_foes.push_back(living);
+        }
+        const auto& pool = learned_foes.empty() ? foes : learned_foes;
+        hunt.learned = !learned_foes.empty();
+        hunt.fallback = !learned.empty() && learned_foes.empty();
+
+        const GW::AgentLiving* anchor = nullptr;
+        auto anchor_distance = std::numeric_limits<float>::max();
+        if (hunt.target_agent) {
+            anchor_distance = GW::Constants::SqrRange::Earshot * 2.25f;
+            for (const auto* foe : pool) {
+                const auto distance = GetSquareDistance(foe->pos, hunt_goal);
+                if (distance < anchor_distance) {
+                    anchor = foe;
+                    anchor_distance = distance;
+                }
+            }
+        }
+        if (!anchor) {
+            anchor_distance = std::numeric_limits<float>::max();
+            for (const auto* foe : pool) {
+                const auto distance = GetSquareDistance(foe->pos, player->pos);
+                if (distance < anchor_distance) {
+                    anchor = foe;
+                    anchor_distance = distance;
+                }
+            }
+        }
+        if (!anchor) {
+            if (hunt.target_agent) {
+                hunt.target_agent = 0;
+                ClearCalculatedPath(guide_quest_id);
+            }
+            return;
+        }
+        GW::GamePos centroid{0.f, 0.f, anchor->pos.zplane};
+        auto members = 0;
+        for (const auto* foe : pool) {
+            if (GetSquareDistance(foe->pos, anchor->pos) > GW::Constants::SqrRange::Earshot) continue;
+            centroid.x += foe->pos.x;
+            centroid.y += foe->pos.y;
+            members++;
+        }
+        centroid.x /= static_cast<float>(members);
+        centroid.y /= static_cast<float>(members);
+        const auto newly_targeted = !hunt.target_agent;
+        hunt.target_agent = anchor->agent_id;
+        hunt_goal = centroid;
+        if (newly_targeted || GetSquareDistance(hunt_goal, hunt_routed_goal) > 600.f * 600.f) {
+            hunt_routed_goal = hunt_goal;
+            RefreshQuestPath(guide_quest_id);
+        }
     }
 
     void OnPreUIMessage(GW::HookStatus* status, GW::UI::UIMessage message_id, void* wparam, void*)
@@ -849,13 +965,15 @@ void QuestModule::UpdateQuestTrailStyle()
     GameWorldRenderer::SetQuestTrailStyle(color, settings.quest_trail_density, settings.quest_trail_life);
 }
 
-void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id)
+void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id, const bool hunt_nicholas)
 {
     if (map_id != GW::Constants::MapID::None && !settings.draw_guide_trail) return;
-    GW::GameThread::Enqueue([map_id] {
+    GW::GameThread::Enqueue([map_id, hunt_nicholas] {
         ClearCalculatedPath(guide_quest_id);
         guide_target_map = map_id;
         guide_arrived = false;
+        guide_hunts_nicholas = hunt_nicholas;
+        hunt = {};
         if (IsGuideActive()) RefreshQuestPath(guide_quest_id);
         else RedrawQuestPaths();
     });
@@ -874,6 +992,13 @@ GW::Constants::MapID QuestModule::GetGuideDestination()
 bool QuestModule::IsGuideArrived()
 {
     return guide_arrived;
+}
+
+QuestModule::GuideHunt QuestModule::GetGuideHunt()
+{
+    auto status = hunt;
+    status.active = guide_arrived && guide_hunts_nicholas;
+    return status;
 }
 
 void QuestModule::DrawSettingsInternal()
@@ -1033,7 +1158,12 @@ void QuestModule::Update(float)
         const auto on_target = GW::Map::GetMapID() == guide_target_map;
         if (on_target && !guide_arrived) {
             guide_arrived = true;
+            hunt = {};
+            hunt_checked_items.clear();
             ClearCalculatedPath(guide_quest_id);
+        }
+        else if (on_target && guide_hunts_nicholas && settings.draw_guide_trail) {
+            UpdateGuideHunt();
         }
         else if (!on_target && guide_arrived) {
             guide_target_map = GW::Constants::MapID::None;
