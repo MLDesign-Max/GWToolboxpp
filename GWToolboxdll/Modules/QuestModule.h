@@ -61,6 +61,7 @@ public:
     static void SetGuideDestination(GW::Constants::MapID map_id);
     static void ClearGuideDestination();
     static GW::Constants::MapID GetGuideDestination();
+    static bool IsGuideArrived();
 
     void DrawSettingsInternal() override;
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;

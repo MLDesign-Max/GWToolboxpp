@@ -52,6 +52,7 @@ namespace {
     GW::Constants::QuestID quest_trail_owner = GW::Constants::QuestID::None;
     constexpr auto guide_quest_id = static_cast<GW::Constants::QuestID>(0x0000fde);
     auto guide_target_map = GW::Constants::MapID::None;
+    bool guide_arrived = false;
 
     bool IsGuideActive() { return guide_target_map != GW::Constants::MapID::None; }
 
@@ -130,7 +131,7 @@ namespace {
 
     bool IsActiveQuestPath(const GW::Constants::QuestID quest_id)
     {
-        if (quest_id == guide_quest_id) return IsGuideActive();
+        if (quest_id == guide_quest_id) return IsGuideActive() && !guide_arrived;
         const auto questlog = GW::QuestMgr::GetQuestLog();
         const auto active_quest = GW::QuestMgr::GetActiveQuest();
         if (!questlog || !active_quest) return false;
@@ -852,6 +853,7 @@ void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id)
     GW::GameThread::Enqueue([map_id] {
         ClearCalculatedPath(guide_quest_id);
         guide_target_map = map_id;
+        guide_arrived = false;
         if (IsGuideActive()) RefreshQuestPath(guide_quest_id);
         else RedrawQuestPaths();
     });
@@ -865,6 +867,11 @@ void QuestModule::ClearGuideDestination()
 GW::Constants::MapID QuestModule::GetGuideDestination()
 {
     return guide_target_map;
+}
+
+bool QuestModule::IsGuideArrived()
+{
+    return guide_arrived;
 }
 
 void QuestModule::DrawSettingsInternal()
@@ -1020,10 +1027,17 @@ void QuestModule::Update(float)
         return;
     }
 
-    if (IsGuideActive() && GW::Map::GetMapID() == guide_target_map) {
-        guide_target_map = GW::Constants::MapID::None;
-        ClearCalculatedPath(guide_quest_id);
-        RedrawQuestPaths();
+    if (IsGuideActive()) {
+        const auto on_target = GW::Map::GetMapID() == guide_target_map;
+        if (on_target && !guide_arrived) {
+            guide_arrived = true;
+            ClearCalculatedPath(guide_quest_id);
+        }
+        else if (!on_target && guide_arrived) {
+            guide_target_map = GW::Constants::MapID::None;
+            guide_arrived = false;
+            RedrawQuestPaths();
+        }
     }
 
     // Consume any refresh flagged by quest messages / map loads. We're past the loading-screen and pathing guards here,

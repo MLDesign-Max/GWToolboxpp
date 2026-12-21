@@ -1371,7 +1371,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 draw_list->AddCircleFilled(dot, 7.f * scale, IM_COL32(233, 205, 132, 50));
                 draw_list->AddCircleFilled(dot, 3.5f * scale, IM_COL32(255, 240, 200, 255));
                 auto x = dot.x + 12.f * scale;
-                constexpr auto lead = "Lucioles vers ";
+                const auto lead = QuestModule::IsGuideArrived() ? "Arrivé · " : "Lucioles vers ";
                 draw_list->AddText({x, text_y}, IM_COL32(203, 191, 166, 255), lead);
                 x += ImGui::CalcTextSize(lead).x;
                 const auto back = "Revenir à la quête " ICON_FA_TIMES;

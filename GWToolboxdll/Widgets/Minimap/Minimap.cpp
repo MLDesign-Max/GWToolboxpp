@@ -1145,7 +1145,6 @@ void Minimap::DrawLiteSettings()
     };
     constexpr QuestColorPreset quest_color_presets[] = {
         {"   Vert quête", 0xFF22EF22},
-        {"   Or Lite", Colors::RGB(233, 205, 132)},
         {"   Bleu", Colors::RGB(96, 170, 255)},
         {"   Blanc", Colors::RGB(240, 240, 240)},
     };
@@ -1361,6 +1360,10 @@ void Minimap::DrawSettingsInternal()
 void Minimap::LoadSettings(SettingsDoc& doc, ToolboxIni* legacy)
 {
     ToolboxWidget::LoadSettings(doc, legacy);
+    // Lite gold is reserved for destination fireflies, so a quest can never wear it.
+    if ((symbols_renderer.color_quest & 0x00FFFFFF) == (Colors::RGB(233, 205, 132) & 0x00FFFFFF)) {
+        symbols_renderer.color_quest = symbols_renderer.color_quest_line = 0xFF22EF22;
+    }
     std::error_code ec;
     if (!std::filesystem::exists(Resources::GetSettingFile(L"Markers.json"), ec)) {
         // No Markers.json yet; fetch the legacy ini if needed and parse it via the ini fallback. TODO: download Markers.json once it exists on master.
