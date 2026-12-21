@@ -1158,8 +1158,8 @@ void Minimap::DrawLiteSettings()
 
 void Minimap::DrawLiteFireflySettings()
 {
-    const auto scale = ImGui::FontScale();
-    const auto chip_spacing = 6.f * scale;
+    const auto font_scale = ImGui::FontScale();
+    const auto chip_spacing = 6.f * font_scale;
     Lite::SectionLabel("LUCIOLES");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
@@ -1194,7 +1194,7 @@ void Minimap::DrawLiteFireflySettings()
         if (Lite::Chip(preset.label, on)) apply_quest_color(preset.color);
         const auto chip_min = ImGui::GetItemRectMin();
         const auto chip_height = ImGui::GetItemRectSize().y;
-        ImGui::GetWindowDrawList()->AddCircleFilled({chip_min.x + 15.f * scale, chip_min.y + chip_height / 2.f}, 4.f * scale, preset.color);
+        ImGui::GetWindowDrawList()->AddCircleFilled({chip_min.x + 15.f * font_scale, chip_min.y + chip_height / 2.f}, 4.f * font_scale, preset.color);
         ImGui::SameLine(0.f, chip_spacing);
     }
     if (Lite::Chip("Choisir…", !preset_selected)) ImGui::OpenPopup("##quest_color_picker");
