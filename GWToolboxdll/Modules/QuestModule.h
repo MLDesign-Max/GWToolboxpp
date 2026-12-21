@@ -7,6 +7,7 @@
 namespace GW {
     namespace Constants {
         enum class QuestID : uint32_t;
+        enum class MapID : uint32_t;
     }
     struct Quest;
 }
@@ -57,6 +58,9 @@ public:
     static Settings& GetSettings();
     static void RedrawQuestPaths();
     static void UpdateQuestTrailStyle();
+    static void SetGuideDestination(GW::Constants::MapID map_id);
+    static void ClearGuideDestination();
+    static GW::Constants::MapID GetGuideDestination();
 
     void DrawSettingsInternal() override;
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;

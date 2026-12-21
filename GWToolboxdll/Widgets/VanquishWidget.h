@@ -17,7 +17,10 @@ public:
 
     [[nodiscard]] const char* Icon() const override { return ICON_FA_SKULL; }
 
+    void Initialize() override;
+    void SignalTerminate() override;
     void Draw(IDirect3DDevice9* pDevice) override;
+    static void DrawLiteBeamSettings();
 
     void DrawSettingsInternal() override;
 };

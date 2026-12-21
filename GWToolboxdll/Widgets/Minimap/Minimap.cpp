@@ -41,6 +41,7 @@
 #include <Defines.h>
 #include <GWToolbox.h>
 #include <Modules/QuestModule.h>
+#include <Widgets/VanquishWidget.h>
 #include <Modules/Resources.h>
 #include <Utils/TextUtils.h>
 #include <Windows/SettingsWindow.h>
@@ -1183,6 +1184,8 @@ void Minimap::DrawLiteSettings()
         if (style_changed) QuestModule::UpdateQuestTrailStyle();
     }
     if (redraw_quest_paths) QuestModule::RedrawQuestPaths();
+
+    VanquishWidget::DrawLiteBeamSettings();
 
     Lite::SectionLabel("TAILLE");
     auto size = default_minimap_context.width();

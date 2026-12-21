@@ -26,6 +26,7 @@
 #include <GWCA/Managers/MemoryMgr.h>
 #include <GWCA/Utilities/MemoryPatcher.h>
 
+#include <Color.h>
 #include <Defines.h>
 #include <Utils/GuiUtils.h>
 #include <Utils/ToolboxUtils.h>
@@ -49,6 +50,17 @@ namespace {
 
     std::vector<QuestModule::CustomMarkerChangedCallback> custom_marker_callbacks;
     GW::Constants::QuestID quest_trail_owner = GW::Constants::QuestID::None;
+    constexpr auto guide_quest_id = static_cast<GW::Constants::QuestID>(0x0000fde);
+    auto guide_target_map = GW::Constants::MapID::None;
+
+    bool IsGuideActive() { return guide_target_map != GW::Constants::MapID::None; }
+
+    ImU32 GuideColor()
+    {
+        constexpr auto lite_gold = Colors::RGB(233, 205, 132);
+        const auto quest_color = QuestModule::GetQuestLineColor(GW::QuestMgr::GetActiveQuestId());
+        return (quest_color & 0x00FFFFFF) == (lite_gold & 0x00FFFFFF) ? Colors::RGB(240, 240, 240) : lite_gold;
+    }
 
     std::vector<GW::GamePos> SmoothRoute(const std::vector<GW::GamePos>& points)
     {
@@ -118,6 +130,7 @@ namespace {
 
     bool IsActiveQuestPath(const GW::Constants::QuestID quest_id)
     {
+        if (quest_id == guide_quest_id) return IsGuideActive();
         const auto questlog = GW::QuestMgr::GetQuestLog();
         const auto active_quest = GW::QuestMgr::GetActiveQuest();
         if (!questlog || !active_quest) return false;
@@ -188,12 +201,15 @@ namespace {
         void DrawLines()
         {
             ClearMinimapLines();
-            const auto color = QuestModule::GetQuestLineColor(quest_id);
+            const auto is_guide = quest_id == guide_quest_id;
+            const auto color = is_guide ? GuideColor() : QuestModule::GetQuestLineColor(quest_id);
             const auto smoothed = SmoothRoute(route_map);
-            if (settings.draw_quest_trail_on_terrain && GW::QuestMgr::GetActiveQuestId() == quest_id && smoothed.size() >= 2) {
+            const auto owns_trail = is_guide || (!IsGuideActive() && GW::QuestMgr::GetActiveQuestId() == quest_id);
+            if (settings.draw_quest_trail_on_terrain && owns_trail && smoothed.size() >= 2) {
                 GameWorldRenderer::SetQuestTrail(smoothed, color, settings.quest_trail_density, settings.quest_trail_life);
                 quest_trail_owner = quest_id;
             }
+            if (is_guide) return;
             if (!(settings.draw_quest_path_on_terrain || settings.draw_quest_path_on_minimap || settings.draw_quest_path_on_mission_map)) return;
 
             CustomRenderer::CustomLine* l = nullptr;
@@ -397,7 +413,7 @@ namespace {
             last_check = TIMER_INIT();
 
             if (IsCalculating()) return false;
-            if (!GetQuest()) {
+            if (quest_id != guide_quest_id && !GetQuest()) {
                 ClearCalculatedPath(quest_id);
                 return true;
             }
@@ -479,8 +495,9 @@ namespace {
                 ClearCalculatedPath(quest_id);
                 return;
             }
-            const auto quest = GW::QuestMgr::GetQuest(quest_id);
-            const auto pos = quest ? GetPlayerPos() : nullptr;
+            const auto is_guide = quest_id == guide_quest_id;
+            const auto quest = is_guide ? nullptr : GW::QuestMgr::GetQuest(quest_id);
+            const auto pos = quest || is_guide ? GetPlayerPos() : nullptr;
             if (!pos) return;
             const auto cqp = GetCalculatedQuestPath(quest_id);
             if (!cqp) return;
@@ -488,7 +505,10 @@ namespace {
             // Resolve world-map goal: custom marker owns its world pos; regular quests use the in-map marker, but fall back to the destination map's world marker when cross-map and the in-map marker is invalid or far off (>5000 gwinches).
             GW::Vec2f goal{};
             bool have_goal = false;
-            if (quest_id == custom_quest_id) {
+            if (is_guide) {
+                have_goal = WorldMapWidget::GetMapMarkerWorldPos(guide_target_map, goal);
+            }
+            else if (quest_id == custom_quest_id) {
                 goal = custom_quest_marker_world_pos;
                 have_goal = goal.x != 0 || goal.y != 0;
             }
@@ -528,6 +548,7 @@ namespace {
         for (auto& quest : *q) {
             RefreshQuestPath(quest.quest_id);
         }
+        if (IsGuideActive()) RefreshQuestPath(guide_quest_id);
     }
 
     void OnPreUIMessage(GW::HookStatus* status, GW::UI::UIMessage message_id, void* wparam, void*)
@@ -822,7 +843,28 @@ void QuestModule::RedrawQuestPaths()
 
 void QuestModule::UpdateQuestTrailStyle()
 {
-    GameWorldRenderer::SetQuestTrailStyle(GetQuestLineColor(GW::QuestMgr::GetActiveQuestId()), settings.quest_trail_density, settings.quest_trail_life);
+    const auto color = IsGuideActive() ? GuideColor() : GetQuestLineColor(GW::QuestMgr::GetActiveQuestId());
+    GameWorldRenderer::SetQuestTrailStyle(color, settings.quest_trail_density, settings.quest_trail_life);
+}
+
+void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id)
+{
+    GW::GameThread::Enqueue([map_id] {
+        ClearCalculatedPath(guide_quest_id);
+        guide_target_map = map_id;
+        if (IsGuideActive()) RefreshQuestPath(guide_quest_id);
+        else RedrawQuestPaths();
+    });
+}
+
+void QuestModule::ClearGuideDestination()
+{
+    SetGuideDestination(GW::Constants::MapID::None);
+}
+
+GW::Constants::MapID QuestModule::GetGuideDestination()
+{
+    return guide_target_map;
 }
 
 void QuestModule::DrawSettingsInternal()
@@ -976,6 +1018,12 @@ void QuestModule::Update(float)
     if (!QuestPathingAvailable()) {
         if (!calculated_quest_paths.empty()) ClearCalculatedPaths();
         return;
+    }
+
+    if (IsGuideActive() && GW::Map::GetMapID() == guide_target_map) {
+        guide_target_map = GW::Constants::MapID::None;
+        ClearCalculatedPath(guide_quest_id);
+        RedrawQuestPaths();
     }
 
     // Consume any refresh flagged by quest messages / map loads. We're past the loading-screen and pathing guards here,

@@ -18,6 +18,7 @@
 #include <Modules/FpsFix.h>
 #include <Modules/ItemTooltipModule.h>
 #include <Modules/InventoryManager.h>
+#include <Modules/LootBeaconsModule.h>
 #include <Modules/KeyboardLanguageFix.h>
 #include <Modules/MouseFix.h>
 #include <Modules/QuestModule.h>
@@ -591,6 +592,7 @@ void SettingsWindow::DrawLite()
                 break;
             case 6:
                 ItemTooltipModule::Instance().DrawLiteSettings();
+                LootBeaconsModule::DrawLiteSettings();
                 InventoryManager::DrawLiteTraderSettings();
                 break;
             case 7:

@@ -5,6 +5,10 @@
 #include <GWCA/Managers/MapMgr.h>
 #include <GWCA/Managers/ChatMgr.h>
 #include <GWCA/Managers/PartyMgr.h>
+#include <GWCA/Managers/AgentMgr.h>
+#include <GWCA/Managers/CameraMgr.h>
+#include <GWCA/GameEntities/Agent.h>
+#include <GWCA/GameEntities/Camera.h>
 
 #include <Widgets/VanquishWidget.h>
 #include <Widgets/VanquishMapOverlayWidget.h>
@@ -14,6 +18,10 @@
 #include <Utils/GuiUtils.h>
 #include <Utils/FontLoader.h>
 #include <Widgets/LiteWidgets.h>
+#include <D3DContainers.h>
+#include <Timer.h>
+#include <Utils/GameWorldCompositor.h>
+#include <Utils/SettingsRegistry.h>
 
 namespace {
     std::map<uint32_t, uint32_t> best_times;
@@ -35,6 +43,154 @@ namespace {
     {
         draw_list->AddText(font, size, {pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 220), text);
         draw_list->AddText(font, size, pos, color, text);
+    }
+
+    bool foe_beams_enabled = true;
+    int foe_beams_threshold = 10;
+    int compositor_token = 0;
+
+    struct TrackedFoe {
+        float x, y, z;
+        uint32_t seen;
+    };
+    std::unordered_map<uint32_t, TrackedFoe> tracked_foes;
+    GW::Constants::MapID tracked_foes_map = GW::Constants::MapID::None;
+    uint32_t foe_scan = 0;
+
+    struct BeamVertex {
+        float x, y, z;
+        DWORD color;
+    };
+    std::vector<BeamVertex> beam_scratch;
+
+    DWORD BeamColor(const float alpha, const bool core)
+    {
+        const auto a = static_cast<DWORD>(std::clamp(alpha, 0.f, 1.f) * 255.f);
+        return core ? (a << 24) | 0xFFC8A8 : (a << 24) | 0xF0603A;
+    }
+
+    void TrackFoes()
+    {
+        const auto map_id = GW::Map::GetMapID();
+        if (map_id != tracked_foes_map) {
+            tracked_foes.clear();
+            tracked_foes_map = map_id;
+        }
+        const auto* agents = GW::Agents::GetAgentArray();
+        const auto* player = GW::Agents::GetControlledCharacter();
+        if (!(agents && player)) return;
+        ++foe_scan;
+        for (const auto* agent : *agents) {
+            const auto* living = agent ? agent->GetAsAgentLiving() : nullptr;
+            if (!living || living->allegiance != GW::Constants::Allegiance::Enemy) continue;
+            if (!living->GetIsAlive()) {
+                tracked_foes.erase(living->agent_id);
+                continue;
+            }
+            tracked_foes[living->agent_id] = {living->pos.x, living->pos.y, living->z, foe_scan};
+        }
+        constexpr auto sqr_stream_range = GW::Constants::SqrRange::Compass * 0.81f;
+        std::erase_if(tracked_foes, [player](const auto& entry) {
+            const auto& foe = entry.second;
+            const auto dx = foe.x - player->pos.x, dy = foe.y - player->pos.y;
+            return foe.seen != foe_scan && dx * dx + dy * dy < sqr_stream_range;
+        });
+    }
+
+    void EmitBeam(const float x, const float y, const float ground_z, const float right_x, const float right_y, const float half_width, const float height, const float alpha, const bool core)
+    {
+        const auto row = [&](const float z, const float a) {
+            return std::array{BeamVertex{x - right_x * half_width, y - right_y * half_width, z, BeamColor(0.f, core)}, BeamVertex{x, y, z, BeamColor(a, core)},
+                              BeamVertex{x + right_x * half_width, y + right_y * half_width, z, BeamColor(0.f, core)}};
+        };
+        const std::array rows = {row(ground_z, alpha), row(ground_z - height * 0.35f, alpha * 0.55f), row(ground_z - height, 0.f)};
+        for (size_t r = 0; r + 1 < rows.size(); r++) {
+            for (size_t c = 0; c < 2; c++) {
+                const auto& a0 = rows[r][c];
+                const auto& a1 = rows[r][c + 1];
+                const auto& b0 = rows[r + 1][c];
+                const auto& b1 = rows[r + 1][c + 1];
+                beam_scratch.insert(beam_scratch.end(), {a0, a1, b1, a0, b1, b0});
+            }
+        }
+    }
+
+    void EmitGroundGlow(const float x, const float y, const float z, const float radius, const float alpha)
+    {
+        constexpr int segments = 16;
+        const BeamVertex center{x, y, z - 4.f, BeamColor(alpha, false)};
+        for (int i = 0; i < segments; i++) {
+            const auto a0 = DirectX::XM_2PI * static_cast<float>(i) / segments;
+            const auto a1 = DirectX::XM_2PI * static_cast<float>(i + 1) / segments;
+            beam_scratch.insert(beam_scratch.end(), {center, BeamVertex{x + std::cos(a0) * radius, y + std::sin(a0) * radius, z - 4.f, BeamColor(0.f, false)},
+                                                     BeamVertex{x + std::cos(a1) * radius, y + std::sin(a1) * radius, z - 4.f, BeamColor(0.f, false)}});
+        }
+    }
+
+    void DrawFoeBeams(IDirect3DDevice9* device)
+    {
+        if (!foe_beams_enabled || GW::Map::GetInstanceType() != GW::Constants::InstanceType::Explorable) {
+            tracked_foes.clear();
+            return;
+        }
+        const auto to_kill = GW::Map::GetFoesToKill();
+        if (!to_kill) {
+            tracked_foes.clear();
+            return;
+        }
+        TrackFoes();
+        if (foe_beams_threshold > 0 && to_kill > static_cast<DWORD>(foe_beams_threshold)) return;
+        if (tracked_foes.empty()) return;
+
+        struct FoeGroup {
+            float x = 0.f, y = 0.f, z = 0.f;
+            int count = 0;
+        };
+        constexpr auto sqr_group_range = GW::Constants::SqrRange::Earshot;
+        std::vector<FoeGroup> groups;
+        for (const auto& foe : tracked_foes | std::views::values) {
+            auto joined = false;
+            for (auto& group : groups) {
+                const auto members = static_cast<float>(group.count);
+                const auto dx = foe.x - group.x / members, dy = foe.y - group.y / members;
+                if (dx * dx + dy * dy > sqr_group_range) continue;
+                group.x += foe.x;
+                group.y += foe.y;
+                group.count++;
+                joined = true;
+                break;
+            }
+            if (!joined) groups.push_back({foe.x, foe.y, foe.z, 1});
+        }
+
+        auto right_x = 1.f, right_y = 0.f;
+        if (const auto* cam = GW::CameraMgr::GetCamera()) {
+            const auto fx = cam->look_at_target.x - cam->position.x;
+            const auto fy = cam->look_at_target.y - cam->position.y;
+            if (const auto len = std::sqrt(fx * fx + fy * fy); len > 0.0001f) {
+                right_x = fy / len;
+                right_y = -fx / len;
+            }
+        }
+        const auto now = static_cast<float>(TIMER_INIT() % 60000) / 1000.f;
+        beam_scratch.clear();
+        for (size_t i = 0; i < groups.size(); i++) {
+            const auto& group = groups[i];
+            const auto members = static_cast<float>(group.count);
+            const auto x = group.x / members, y = group.y / members;
+            const auto breathe = 0.85f + 0.15f * std::sin(now * 1.8f + static_cast<float>(i) * 1.3f);
+            EmitBeam(x, y, group.z, right_x, right_y, 55.f, 1300.f, 0.42f * breathe, false);
+            EmitBeam(x, y, group.z, right_x, right_y, 9.f, 1150.f, 0.95f * breathe, true);
+            EmitGroundGlow(x, y, group.z, 140.f, 0.5f * breathe);
+        }
+
+        const D3DStateGuard state_guard(device);
+        if (!GameWorldCompositor::SetupPipeline(device, true, 1e9f, 0.f)) return;
+        constexpr BOOL dotted_off[1] = {FALSE};
+        device->SetPixelShaderConstantB(0, dotted_off, 1);
+        device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+        device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(beam_scratch.size() / 3), beam_scratch.data(), sizeof(BeamVertex));
     }
 
     void Diamond(ImDrawList* draw_list, const ImVec2& center, const float radius)
@@ -195,4 +351,35 @@ void VanquishWidget::Draw(IDirect3DDevice9*)
 void VanquishWidget::DrawSettingsInternal()
 {
     ImGui::Text("Visible uniquement en zone explorable, en mode difficile.");
+}
+
+void VanquishWidget::Initialize()
+{
+    ToolboxWidget::Initialize();
+    SettingsRegistry::RegisterField(this, "foe_beams_enabled", &foe_beams_enabled);
+    SettingsRegistry::RegisterField(this, "foe_beams_threshold", &foe_beams_threshold);
+    if (!compositor_token) compositor_token = GameWorldCompositor::RegisterDraw(&DrawFoeBeams);
+}
+
+void VanquishWidget::SignalTerminate()
+{
+    ToolboxWidget::SignalTerminate();
+    if (compositor_token) {
+        GameWorldCompositor::UnregisterDraw(compositor_token);
+        compositor_token = 0;
+    }
+    tracked_foes.clear();
+}
+
+void VanquishWidget::DrawLiteBeamSettings()
+{
+    Lite::SectionLabel("VANQUISH");
+    Lite::SwitchRow("Colonnes sur les derniers ennemis", &foe_beams_enabled, "Une colonne de lumière au-dessus de chaque groupe d'ennemis restant");
+    ImGui::TextUnformatted("Apparaissent quand il en reste");
+    const auto gap = 6.f * ImGui::FontScale();
+    if (Lite::Chip("10 ou moins", foe_beams_threshold == 10)) foe_beams_threshold = 10;
+    ImGui::SameLine(0.f, gap);
+    if (Lite::Chip("20 ou moins", foe_beams_threshold == 20)) foe_beams_threshold = 20;
+    ImGui::SameLine(0.f, gap);
+    if (Lite::Chip("Toujours", foe_beams_threshold == 0)) foe_beams_threshold = 0;
 }

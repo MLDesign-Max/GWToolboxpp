@@ -25,6 +25,7 @@ public:
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
     void SaveSettings(SettingsDoc& doc) override;
     void DrawSettingsInternal() override;
+    static void DrawLiteSettings();
 
 private:
     static void RegisterSettings(ToolboxModule* module);

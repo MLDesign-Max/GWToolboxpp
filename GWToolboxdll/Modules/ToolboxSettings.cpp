@@ -320,6 +320,7 @@ namespace {
             &PriceCheckerModule::Instance(),
             &WorldMapWidget::Instance(),
             &CartographerWidget::Instance(),
+            &LootBeaconsModule::Instance(),
         };
         return allowed.contains(m);
     }

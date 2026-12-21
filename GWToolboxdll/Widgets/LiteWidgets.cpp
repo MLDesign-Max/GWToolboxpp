@@ -9,6 +9,7 @@
 #include <GWCA/Managers/MemoryMgr.h>
 
 #include <Modules/InventoryManager.h>
+#include <Modules/QuestModule.h>
 #include <Modules/Resources.h>
 #include <Timer.h>
 #include <Utils/FontLoader.h>
@@ -1235,8 +1236,9 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 ImGui::SameLine(0.f, 4.f * scale);
                 if (GameSquareButton("##go", ICON_FA_ARROW_RIGHT, true, button_size)) {
                     TravelWindow::Instance().TravelNearest(quest->map_id);
+                    QuestModule::SetGuideDestination(quest->map_id);
                 }
-                Tooltip("Y aller (avant-poste le plus proche)");
+                Tooltip("Y aller (avant-poste le plus proche), puis suivre les lucioles");
                 ImGui::PopID();
             }
 
@@ -1277,6 +1279,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 PushActionButtonStyle();
                 if (ImGui::Button(farm_label, {farm_width, 0.f})) {
                     TravelWindow::Instance().TravelNearest(nicholas->map_id);
+                    QuestModule::SetGuideDestination(nicholas->map_id);
                 }
                 PopActionButtonStyle();
                 ImGui::SetCursorScreenPos({slot_pos.x, std::max(slot_end.y, ImGui::GetItemRectMax().y) + style.ItemSpacing.y});
@@ -1349,6 +1352,33 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                         ImGui::EndTooltip();
                     }
                 }
+            }
+            if (const auto guide_map = QuestModule::GetGuideDestination(); guide_map != GW::Constants::MapID::None) {
+                ImGui::Dummy({0.f, 4.f * scale});
+                const auto strip_pos = ImGui::GetCursorScreenPos();
+                const auto strip_size = ImVec2(right_edge - ImGui::GetCursorPosX(), square);
+                const auto strip_end = ImVec2(strip_pos.x + strip_size.x, strip_pos.y + strip_size.y);
+                if (ImGui::InvisibleButton("##guide", strip_size)) {
+                    QuestModule::ClearGuideDestination();
+                }
+                const auto hovered = ImGui::IsItemHovered();
+                Tooltip("Rendre les lucioles à la quête");
+                draw_list->AddRectFilled(strip_pos, strip_end, hovered ? IM_COL32(184, 135, 62, 56) : IM_COL32(0, 0, 0, 102), 3.f);
+                draw_list->AddRect(strip_pos, strip_end, IM_COL32(233, 205, 132, hovered ? 255 : 170), 3.f);
+                const auto pad = 8.f * scale;
+                const auto text_y = strip_pos.y + (square - ImGui::GetTextLineHeight()) / 2.f;
+                const auto dot = ImVec2(strip_pos.x + pad + 4.f * scale, strip_pos.y + square / 2.f);
+                draw_list->AddCircleFilled(dot, 7.f * scale, IM_COL32(233, 205, 132, 50));
+                draw_list->AddCircleFilled(dot, 3.5f * scale, IM_COL32(255, 240, 200, 255));
+                auto x = dot.x + 12.f * scale;
+                constexpr auto lead = "Lucioles vers ";
+                draw_list->AddText({x, text_y}, IM_COL32(203, 191, 166, 255), lead);
+                x += ImGui::CalcTextSize(lead).x;
+                const auto back = "Revenir à la quête " ICON_FA_TIMES;
+                const auto back_x = strip_end.x - pad - ImGui::CalcTextSize(back).x;
+                draw_list->AddText({back_x, text_y}, hovered ? IM_COL32(233, 205, 132, 255) : IM_COL32(203, 191, 166, 255), back);
+                const ImVec4 map_clip = {x, strip_pos.y, back_x - pad, strip_end.y};
+                draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {x, text_y}, IM_COL32(241, 233, 216, 255), Resources::GetMapName(guide_map)->string().c_str(), nullptr, 0.f, &map_clip);
             }
         }
         EndVeilFrame({{0.f, 102}, {0.12f, 204}, {0.88f, 204}, {1.f, 102}});
