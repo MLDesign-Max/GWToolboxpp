@@ -16,13 +16,12 @@
 #include <Defines.h>
 #include <Utils/ToolboxUtils.h>
 #include <Constants/EncStrings.h>
+#include <Widgets/LiteWidgets.h>
 
 namespace {
 
     TitleTrackerWidget::Settings settings;
     bool pending_title_sort_order = false;
-    Color widget_background_color = IM_COL32(0,0,0,0);
-    Color progress_bar_border_color = IM_COL32(80, 80, 80, 255);
 
     std::vector<GW::Constants::TitleID> title_for_bounty;
 
@@ -31,7 +30,7 @@ namespace {
         GuiUtils::EncString title_label;
         GuiUtils::EncString tier_label;
         GuiUtils::EncString next_tier_label;
-        std::unique_ptr<GuiUtils::EncString> overlay_label; // Because this can change quickly, we may need to recycle it faster than the frame rate can handle
+        std::unique_ptr<GuiUtils::EncString> overlay_label;
         float percent = 0.f;
         float secondary_percent = 0.f;
         uint32_t current_rank = 0;
@@ -92,7 +91,7 @@ namespace {
             case TitleID::Luxon:
                 return 10000000;
         }
-        return 0; // Fall back to points_needed_next_rank if 0
+        return 0;
     }
     float GetTitleProgressRatio(GW::Constants::TitleID title_id, GW::Title* title, bool current_tier = false)
     {
@@ -126,14 +125,14 @@ namespace {
         bool unavailable_2 = (title_2->points_needed_next_rank == 0xFFFFFFFF);
 
         if (unavailable_1 != unavailable_2) {
-            return !unavailable_1; // available titles come first
+            return !unavailable_1;
         }
 
         float ratio_1 = GetTitleProgressRatio(t1->title_id, title_1, settings.show_overall_title_progress);
         float ratio_2 = GetTitleProgressRatio(t2->title_id, title_2, settings.show_overall_title_progress);
 
-        if (ratio_1 != ratio_2) return ratio_1 > ratio_2; // higher progress comes first
-            return t1->title_id < t2->title_id;               // stable tiebreaker
+        if (ratio_1 != ratio_2) return ratio_1 > ratio_2;
+        return t1->title_id < t2->title_id;
     }
     int TitleSortHandler(uint32_t frame_id_1, uint32_t frame_id_2)
     {
@@ -155,7 +154,6 @@ namespace {
 
         if (!title_1 || !title_2) return 0;
 
-        // Update progress bars as a side effect
         auto update_progress = [](uint32_t frame_id, float ratio) {
             const auto progress = (GW::ProgressBar*)GW::UI::GetChildFrame(GW::UI::GetFrameById(frame_id), 2);
             if (progress) {
@@ -232,7 +230,6 @@ namespace {
         if (title_info && title_info->points_desc && *title_info->points_desc) {
 
             if (title_info->has_tiers()) {
-                // N/N
                 const auto points_needed = title_info->points_needed_next_rank == -1 ? title_info->points_needed_current_rank : title_info->points_needed_next_rank;
                 wchar_t current_points_buf[3];
                 GW::UI::UInt32ToEncStr(title_info->current_points, current_points_buf, _countof(current_points_buf));
@@ -241,7 +238,7 @@ namespace {
                 str_placeholder = std::format(L"{}\x10a\x8101\x29C\x101{}\x102{}\x1", title_info->points_desc, current_points_buf, points_needed_buf);
             }
             else if (title_info->is_percentage_based()) {
-                const auto rounded_percent = std::round(percent * 1000) / 10; // Round to 1dp
+                const auto rounded_percent = std::round(percent * 1000) / 10;
                 const auto integer_part = (uint32_t)rounded_percent;
                 const auto fractional_part = (uint32_t)std::round((rounded_percent - integer_part) * 10);
 
@@ -362,112 +359,144 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
     if (!visible) {
         return;
     }
-    static float calculated_widget_height = 0.0f;
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, widget_background_color);
-    ImGui::SetNextWindowSize(ImVec2(300.f, 0.0f), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin(Name(), nullptr, GetWinFlags(0, true))) {
-        settings.progress_bar_height = std::max(settings.progress_bar_height, ImGui::GetTextLineHeight());
-        const float available_width = std::max(ImGui::GetContentRegionAvail().x,280.f);
-        ImVec2 bar_size(available_width, settings.progress_bar_height);
+    std::vector<std::pair<TitleProgress*, bool>> rows;
+    for (const auto p : title_progress_by_id) {
+        if (p->percent == 1.f && settings.hide_completed_titles) continue;
+        if (p->overlay_label->encoded().empty()) continue;
+        const auto in_zone = std::ranges::find(title_for_bounty, p->title_id) != title_for_bounty.end();
+        if (!p->show && !in_zone) continue;
+        rows.emplace_back(p, in_zone);
+    }
+    if (rows.empty()) {
+        return;
+    }
+    std::ranges::stable_partition(rows, [](const auto& row) { return row.second; });
+
+    const auto scale = ImGui::FontScale();
+    const auto line = ImGui::GetTextLineHeight();
+    const auto row_height = line * 2.f + 13.f * scale;
+    Lite::PushPanelStyle();
+    ImGui::SetNextWindowSize({320.f * scale, 0.f}, ImGuiCond_Always);
+    if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar))) {
+        Lite::BeginPanelFrame();
         const auto draw_list = ImGui::GetWindowDrawList();
+        const auto window_pos = ImGui::GetWindowPos();
+        const auto window_width = ImGui::GetWindowWidth();
+        const auto padding = ImGui::GetStyle().WindowPadding.x;
+        const auto left = window_pos.x + padding;
+        const auto right = window_pos.x + window_width - padding;
 
-        const ImVec4 base_color = ImGui::ColorConvertU32ToFloat4(settings.progress_bar_foreground_color);
-        const float lighten_factor = 1.5f; // Adjust to control how much lighter
-        ImVec4 light_color(std::min(base_color.x * lighten_factor, 1.0f), std::min(base_color.y * lighten_factor, 1.0f), std::min(base_color.z * lighten_factor, 1.0f), base_color.w);
+        ImGui::AlignTextToFramePadding();
+        Lite::GoldTitle("Titres");
+        ImGui::SameLine();
+        const auto tracked = std::ranges::count_if(rows, [](const auto& row) { return !row.second; });
+        if (tracked) {
+            ImGui::TextColored(Lite::muted, "%d suivi%s", static_cast<int>(tracked), tracked > 1 ? "s" : "");
+        }
+        else {
+            ImGui::TextColored(Lite::muted, "ta zone");
+        }
+        ImGui::Dummy({0.f, 2.f * scale});
+        Lite::GoldDivider();
+        ImGui::Dummy({0.f, 2.f * scale});
 
-        ImU32 color_start = settings.progress_bar_foreground_color;
-        ImU32 color_end = ImGui::ColorConvertFloat4ToU32(light_color);
-
-        for (const auto p : title_progress_by_id) {
-            if (p->percent == 1.f && settings.hide_completed_titles) continue;
-            if (!p->show && std::ranges::find(title_for_bounty.begin(), title_for_bounty.end(), p->title_id) == title_for_bounty.end()) {
-                continue;
+        constexpr auto cream = IM_COL32(255, 243, 214, 255);
+        constexpr auto text_color = IM_COL32(232, 220, 194, 255);
+        constexpr auto quiet = IM_COL32(143, 136, 124, 255);
+        constexpr auto gold = IM_COL32(233, 205, 132, 255);
+        const auto bar_height = 5.f * scale;
+        for (const auto& [p, in_zone] : rows) {
+            const auto title_info = GW::PlayerMgr::GetTitleTrack(p->title_id);
+            const auto maxed = !title_info || title_info->points_needed_next_rank == 0xFFFFFFFF || p->percent >= 1.f;
+            const auto top = ImGui::GetCursorScreenPos().y;
+            const auto row_min = ImVec2(window_pos.x + 2.f, top);
+            const auto row_max = ImVec2(window_pos.x + window_width - 2.f, top + row_height);
+            ImGui::Dummy({right - left, row_height});
+            const auto hovered = ImGui::IsItemHovered();
+            if (in_zone) {
+                Lite::GradientRect(draw_list, row_min, row_max, {{0.f, 56}, {1.f, 5}}, IM_COL32(184, 135, 62, 0), true);
+                draw_list->AddRectFilled(row_min, {row_min.x + 2.f * scale, row_max.y}, gold);
             }
-            if (p->overlay_label->encoded().empty()) continue;
-            const auto& title_text = p->title_label.string();
-            auto sub_title_text = p->tier_label.string();
-            if (p->current_rank > 0)
-                sub_title_text += std::format(" ({})", p->current_rank);
-            const auto& overlay_text = p->overlay_label->string();
-
-            const auto label_pos = ImGui::GetCursorPos();
-            const auto show_title = Colors::IsVisible(settings.title_label_color);
-            if (show_title) {
-                ImGui::PushStyleColor(ImGuiCol_Text, settings.title_label_color);
-                ImGui::TextShadowed(title_text.c_str());
-                ImGui::PopStyleColor();
+            else if (hovered) {
+                draw_list->AddRectFilled(row_min, row_max, IM_COL32(233, 205, 132, 20));
             }
 
-            if (Colors::IsVisible(settings.tier_label_color)) {
-                const auto sub_title_size = ImGui::CalcTextSize(sub_title_text.c_str());
-                const auto title_width = show_title ? ImGui::CalcTextSize(title_text.c_str()).x + ImGui::GetStyle().ItemSpacing.x : 0.f;
-                const auto fits_beside_title = title_width + sub_title_size.x <= available_width;
-                if (fits_beside_title) {
-                    ImGui::SetCursorPos({label_pos.x + available_width - sub_title_size.x, label_pos.y});
+            const auto points_left = maxed ? 0u : title_info->points_needed_next_rank - std::min(title_info->current_points, title_info->points_needed_next_rank);
+            std::string left_number;
+            if (maxed) {
+                left_number = "au max";
+            }
+            else if (title_info->is_percentage_based()) {
+                left_number = std::format("{:.1f} %", static_cast<float>(points_left) / 10.f);
+                std::ranges::replace(left_number, '.', ',');
+            }
+            else if (title_info->has_tiers()) {
+                auto digits = std::to_string(points_left);
+                for (auto i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) {
+                    digits.insert(static_cast<size_t>(i), " ");
                 }
-                ImGui::PushStyleColor(ImGuiCol_Text, settings.tier_label_color);
-                ImGui::TextShadowed(sub_title_text.c_str());
-                ImGui::PopStyleColor();
+                left_number = digits;
             }
+            else {
+                left_number = p->overlay_label->string();
+            }
+            const auto prefix = maxed || (!title_info->has_tiers() && !title_info->is_percentage_based()) ? "" : "encore ";
+            const auto number_width = ImGui::CalcTextSize(left_number.c_str()).x;
+            const auto prefix_width = ImGui::CalcTextSize(prefix).x;
+            const auto name_y = top + 5.f * scale;
+            const auto number_x = right - number_width;
+            Lite::ShadowText(draw_list, {number_x - prefix_width, name_y}, quiet, prefix);
+            Lite::ShadowText(draw_list, {number_x, name_y}, maxed ? gold : text_color, left_number.c_str());
 
-            ImVec2 bar_pos = ImGui::GetCursorScreenPos();
-            ImVec2 bar_pos_max = ImVec2(bar_pos.x + bar_size.x, bar_pos.y + bar_size.y);
-            draw_list->AddRectFilled(bar_pos, bar_pos_max, settings.progress_bar_background_color);
+            auto name_x = left;
+            if (in_zone) {
+                Lite::ShadowText(draw_list, {name_x, name_y}, gold, ICON_FA_MAP_MARKER_ALT);
+                name_x += ImGui::CalcTextSize(ICON_FA_MAP_MARKER_ALT).x + 5.f * scale;
+            }
+            const auto name = Lite::FitText(p->title_label.string().c_str(), number_x - prefix_width - 10.f * scale - name_x);
+            Lite::ShadowText(draw_list, {name_x, name_y}, cream, name.c_str());
 
-            float fill_width = bar_size.x * p->percent;
-            draw_list->AddRectFilledMultiColor(bar_pos, ImVec2(bar_pos.x + fill_width, bar_pos.y + bar_size.y), color_start, color_end, color_end, color_start);
-
-            // Secondary progress bar (faction progress)
+            const auto bar_line_y = name_y + line + 3.f * scale;
+            auto bar_right = right;
+            if (!maxed && p->current_rank > 0) {
+                const auto rank_text = std::format(ICON_FA_LONG_ARROW_ALT_RIGHT " rang {}", p->current_rank + 1);
+                const auto rank_width = ImGui::CalcTextSize(rank_text.c_str()).x;
+                Lite::ShadowText(draw_list, {right - rank_width, bar_line_y}, quiet, rank_text.c_str());
+                bar_right = right - rank_width - 8.f * scale;
+            }
+            const auto bar_min = ImVec2(left, bar_line_y + (line - bar_height) / 2.f);
+            const auto bar_max = ImVec2(bar_right, bar_min.y + bar_height);
+            draw_list->AddRectFilled(bar_min, bar_max, IM_COL32(0, 0, 0, 140), bar_height / 2.f);
+            const auto fill_x = bar_min.x + (bar_max.x - bar_min.x) * std::clamp(p->percent, 0.f, 1.f);
+            if (fill_x > bar_min.x + 1.f) {
+                draw_list->AddRectFilledMultiColor(bar_min, {fill_x, bar_max.y}, IM_COL32(184, 135, 62, 255), IM_COL32(246, 221, 152, 255), IM_COL32(246, 221, 152, 255), IM_COL32(184, 135, 62, 255));
+            }
             if (p->secondary_percent > 0.f) {
-                const float secondary_height = bar_size.y / 6.0f;
-                ImVec2 secondary_bar_pos(bar_pos.x, bar_pos_max.y - secondary_height);
-                float secondary_fill_width = bar_size.x * p->secondary_percent;
-
-                ImU32 secondary_color;
-                if (p->secondary_percent >= 1.0f) {
-                    secondary_color = IM_COL32(255, 0, 0, 150); // Red when full
-                }
-                else if (p->secondary_percent >= 0.7f) {
-                    secondary_color = IM_COL32(255, 255, 0, 150); // Yellow at 70%+
-                }
-                else {
-                    secondary_color = IM_COL32(0, 255, 0, 150); // Green below 70%
-                }
-
-                draw_list->AddRectFilled(secondary_bar_pos, ImVec2(secondary_bar_pos.x + secondary_fill_width, secondary_bar_pos.y + secondary_height), secondary_color);
+                const auto faction_color = p->secondary_percent >= 1.f ? IM_COL32(224, 122, 95, 255) : p->secondary_percent >= 0.7f ? IM_COL32(240, 200, 90, 255) : IM_COL32(120, 200, 110, 255);
+                draw_list->AddRectFilled({bar_min.x, bar_max.y + 1.f}, {bar_min.x + (bar_max.x - bar_min.x) * std::min(p->secondary_percent, 1.f), bar_max.y + 1.f + 2.f * scale}, faction_color);
             }
+            draw_list->AddRect(bar_min, bar_max, IM_COL32(168, 128, 63, 90), bar_height / 2.f);
 
-            draw_list->AddRect(bar_pos, bar_pos_max, progress_bar_border_color);
-
-            if (Colors::IsVisible(settings.progress_overlay_label_color)) {
-                ImVec2 overlay_size = ImGui::CalcTextSize(overlay_text.c_str());
-                ImVec2 overlay_pos(bar_pos.x + (bar_size.x - overlay_size.x) * 0.5f, bar_pos.y + (bar_size.y - overlay_size.y) * 0.5f);
-
-                draw_list->AddText(overlay_pos, IM_COL32_BLACK, overlay_text.c_str());
-                draw_list->AddText({overlay_pos.x + 1.f, overlay_pos.y + 1.f}, settings.progress_overlay_label_color, overlay_text.c_str());
-            }
-            if (ImGui::IsMouseHoveringRect(bar_pos, bar_pos_max)) {
+            if (hovered) {
+                auto sub_title_text = p->tier_label.string();
+                if (p->current_rank > 0) {
+                    sub_title_text += std::format(" ({})", p->current_rank);
+                }
                 auto label = std::format("{}\n{}\n{}", p->title_label.string(), sub_title_text, p->overlay_label->string());
-                if (!p->next_tier_label.encoded().empty()) {
-                    const auto title_info = GW::PlayerMgr::GetTitleTrack(p->title_id);
-                    if (title_info && title_info->points_needed_next_rank != 0xFFFFFFFF) {
-                        label += std::format("\nProchain : {} à {}", p->next_tier_label.string(), title_info->points_needed_next_rank);
-                    }
+                if (!p->next_tier_label.encoded().empty() && !maxed) {
+                    label += std::format("\nProchain : {} à {}", p->next_tier_label.string(), title_info->points_needed_next_rank);
                 }
                 if (!p->secondary_label->encoded().empty()) {
                     label += "\n\n";
                     label += p->secondary_label->string();
                 }
-                ImGui::SetTooltip("%s", label.c_str());
+                Lite::Tooltip(label.c_str());
             }
-
-            // Move cursor past the progress bar
-            ImGui::Dummy(bar_size);
-            ImGui::Spacing();
         }
+        Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
     }
     ImGui::End();
-    ImGui::PopStyleColor();
+    Lite::PopPanelStyle();
 }
 
 void TitleTrackerWidget::DrawSettingsInternal()
@@ -481,7 +510,6 @@ void TitleTrackerWidget::DrawSettingsInternal()
         RefreshTitleProgress();
     }
     ImGui::ShowHelp("e.g. when in an Asuran area, display title progress for the Asuran title track");
-    ImGui::InputFloat("Progress bar height", &settings.progress_bar_height, 1.f, 4.f, "%.f");
     ImGui::Text("Show/Hide Titles:");
     ImGui::Indent();
     ImGui::StartSpacedElements(240.f);
@@ -492,23 +520,6 @@ void TitleTrackerWidget::DrawSettingsInternal()
         ImGui::NextSpacedElement();
         ImGui::Checkbox(str.c_str(), &p->show);
     }
-    ImGui::Unindent();
-
-    ImGui::TextUnformatted("Widget colors");
-    ImGui::StartSpacedElements(240.f);
-    ImGui::Indent();
-    ImGui::NextSpacedElement();
-    Colors::DrawSettingHueWheel("Widget background color", &settings.progress_bar_background_color.value, ImGuiColorEditFlags_NoInputs);
-    ImGui::NextSpacedElement();
-    Colors::DrawSettingHueWheel("Title label color", &settings.title_label_color.value, ImGuiColorEditFlags_NoInputs);
-    ImGui::NextSpacedElement();
-    Colors::DrawSettingHueWheel("Tier label color", &settings.tier_label_color.value, ImGuiColorEditFlags_NoInputs);
-    ImGui::NextSpacedElement();
-    Colors::DrawSettingHueWheel("Progress bar background color", &settings.progress_bar_background_color.value, ImGuiColorEditFlags_NoInputs);
-    ImGui::NextSpacedElement();
-    Colors::DrawSettingHueWheel("Progress bar foreground color", &settings.progress_bar_foreground_color.value, ImGuiColorEditFlags_NoInputs);
-    ImGui::NextSpacedElement();
-    Colors::DrawSettingHueWheel("Progress bar overlay text color", &settings.progress_overlay_label_color.value, ImGuiColorEditFlags_NoInputs);
     ImGui::Unindent();
 }
 
