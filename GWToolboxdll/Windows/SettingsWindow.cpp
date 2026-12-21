@@ -48,7 +48,7 @@ namespace {
         int tab;
         const char* keywords;
     };
-    constexpr const char* lite_tabs[] = {"Raccourcis", "Héros", "Filtre du chat", "Minicarte", "Widgets", "Pcons", "Objets", "Avancé"};
+    constexpr const char* lite_tabs[] = {"Raccourcis", "Héros", "Filtre du chat", "Minicarte", "En jeu", "Widgets", "Pcons", "Objets", "Avancé"};
     constexpr LiteSetting lite_settings[] = {
         {"Ouvrir Voyager", 0, "raccourci touche voyager voyage travel ctrl"},
         {"Afficher / masquer Aujourd'hui", 0, "raccourci touche aujourd'hui zaishen nicholas"},
@@ -70,38 +70,45 @@ namespace {
         {"Rotation de la carte", 3, "minicarte rotation"},
         {"Masquer la boussole du jeu", 3, "minicarte boussole compass"},
         {"Toutes les quêtes sur la carte", 3, "minicarte quetes"},
+        {"Chemin de la quête", 3, "minicarte carte mission chemin trace quete"},
+        {"Lucioles vers la quête active", 4, "lucioles quete chemin sol en jeu"},
+        {"Lucioles vers une destination", 4, "lucioles destination aujourd'hui farmer y aller nicholas or"},
+        {"Couleur de la quête", 4, "lucioles couleur quete vert bleu blanc etoile"},
+        {"Intensité des lucioles", 4, "lucioles intensite densite discretes denses"},
+        {"Colonnes sur les derniers ennemis", 4, "vanquish colonnes ennemis restants lumiere"},
+        {"Halo sous le butin", 4, "butin halo objets dores violets nicholas sol"},
         {"Cercles de portée", 3, "minicarte cercles portee aggro sorts esprits range"},
         {"Clic à travers la minicarte", 3, "minicarte clic souris"},
-        {"Barre rapide", 4, "widget barre rapide afficher verrouiller"},
-        {"Aujourd'hui", 4, "widget aujourd'hui zaishen nicholas"},
-        {"Dégâts du groupe", 4, "widget degats groupe damage"},
-        {"Suivi de Vanquish", 4, "widget vanquish ennemis"},
-        {"Suivi des titres", 4, "widget titres title progression norn asura lumiere lance soleil kurzick luxon"},
-        {"Chrono", 4, "widget chrono timer temps"},
-        {"Rechargement des compétences", 4, "widget recharge competences cooldown skillbar"},
-        {"Minicarte", 4, "widget minicarte afficher"},
-        {"Barre de pcons", 4, "widget pcons barre afficher"},
-        {"Ma barre de pcons", 5, "pcons consommables barre conset bonbons"},
-        {"Compléter depuis le coffre", 5, "pcons coffre refill"},
-        {"Couper un pcon introuvable", 5, "pcons introuvable"},
-        {"Couper en fin de mission", 5, "pcons mission donjon vanquish fin"},
-        {"Couper en quittant la zone", 5, "pcons zone quitter"},
-        {"Un réglage par personnage", 5, "pcons personnage"},
-        {"Cacher l'ivresse et les lunars", 5, "pcons alcool ivresse lunars"},
-        {"Seuil d'alerte", 5, "pcons seuil stock alerte"},
-        {"Icônes par ligne", 5, "pcons icones ligne"},
-        {"Prix chez les marchands", 6, "objets bulle prix marchand runes insignes teintures kamadan"},
-        {"Recyclage", 6, "objets bulle recyclage materiaux salvage"},
-        {"Prix des matériaux de recyclage", 6, "objets bulle recyclage materiaux prix"},
-        {"Nicholas le Voyageur", 6, "objets bulle nicholas voyageur collecte"},
-        {"Prix en doré dès", 6, "objets bulle prix seuil or"},
-        {"Corriger la caméra et la souris", 7, "camera souris mouse"},
-        {"Débloquer les images par seconde", 7, "fps images seconde"},
-        {"Optimiser le jeu", 7, "optimiser performances"},
-        {"Bloquer le clavier anglais", 7, "clavier anglais langue"},
-        {"Notifications Windows", 7, "notifications windows toast"},
-        {"Améliorations du journal de quêtes", 7, "quetes journal"},
-        {"Ouvrir les réglages complets", 7, "complets avance tous"},
+        {"Barre rapide", 5, "widget barre rapide afficher verrouiller"},
+        {"Aujourd'hui", 5, "widget aujourd'hui zaishen nicholas"},
+        {"Dégâts du groupe", 5, "widget degats groupe damage"},
+        {"Suivi de Vanquish", 5, "widget vanquish ennemis"},
+        {"Suivi des titres", 5, "widget titres title progression norn asura lumiere lance soleil kurzick luxon"},
+        {"Chrono", 5, "widget chrono timer temps"},
+        {"Rechargement des compétences", 5, "widget recharge competences cooldown skillbar"},
+        {"Minicarte", 5, "widget minicarte afficher"},
+        {"Barre de pcons", 5, "widget pcons barre afficher"},
+        {"Ma barre de pcons", 6, "pcons consommables barre conset bonbons"},
+        {"Compléter depuis le coffre", 6, "pcons coffre refill"},
+        {"Couper un pcon introuvable", 6, "pcons introuvable"},
+        {"Couper en fin de mission", 6, "pcons mission donjon vanquish fin"},
+        {"Couper en quittant la zone", 6, "pcons zone quitter"},
+        {"Un réglage par personnage", 6, "pcons personnage"},
+        {"Cacher l'ivresse et les lunars", 6, "pcons alcool ivresse lunars"},
+        {"Seuil d'alerte", 6, "pcons seuil stock alerte"},
+        {"Icônes par ligne", 6, "pcons icones ligne"},
+        {"Prix chez les marchands", 7, "objets bulle prix marchand runes insignes teintures kamadan"},
+        {"Recyclage", 7, "objets bulle recyclage materiaux salvage"},
+        {"Prix des matériaux de recyclage", 7, "objets bulle recyclage materiaux prix"},
+        {"Nicholas le Voyageur", 7, "objets bulle nicholas voyageur collecte"},
+        {"Prix en doré dès", 7, "objets bulle prix seuil or"},
+        {"Corriger la caméra et la souris", 8, "camera souris mouse"},
+        {"Débloquer les images par seconde", 8, "fps images seconde"},
+        {"Optimiser le jeu", 8, "optimiser performances"},
+        {"Bloquer le clavier anglais", 8, "clavier anglais langue"},
+        {"Notifications Windows", 8, "notifications windows toast"},
+        {"Améliorations du journal de quêtes", 8, "quetes journal"},
+        {"Ouvrir les réglages complets", 8, "complets avance tous"},
     };
 
     bool LiteSettingMatches(const LiteSetting& setting, const std::string& query)
@@ -422,6 +429,7 @@ void SettingsWindow::Initialize()
 {
     ToolboxWindow::Initialize();
     SettingsRegistry::RegisterField(this, "hide_when_entering_explorable", &hide_when_entering_explorable);
+    SettingsRegistry::RegisterField(this, "lite_ingame_tab_seen", &lite_ingame_tab_seen);
     imgui_test_engine_hook_callbacks.item_add = OnImGuiItemAdd;
     imgui_test_engine_hook_callbacks.item_info = OnImGuiItemInfo;
 }
@@ -485,6 +493,18 @@ void SettingsWindow::DrawLite()
                 draw_list->AddRectFilled(pos, end, IM_COL32(255, 232, 180, 16));
             }
             draw_list->AddText({pos.x + 14.f * scale, pos.y + (tab_height - ImGui::GetTextLineHeight()) / 2.f}, active ? ImGui::GetColorU32(Lite::gold) : IM_COL32(241, 233, 216, 255), lite_tabs[i]);
+            if (i == 4 && !lite_ingame_tab_seen) {
+                constexpr auto badge = "NOUVEAU";
+                const auto badge_size = ImGui::CalcTextSize(badge);
+                const auto badge_scale = 0.75f;
+                const auto pad = 5.f * scale;
+                const auto badge_w = badge_size.x * badge_scale + 2.f * pad;
+                const auto badge_h = badge_size.y * badge_scale + 4.f * scale;
+                const ImVec2 badge_min = {end.x - badge_w - 10.f * scale, pos.y + (tab_height - badge_h) / 2.f};
+                draw_list->AddRectFilled(badge_min, {badge_min.x + badge_w, badge_min.y + badge_h}, IM_COL32(184, 135, 62, 90), badge_h / 2.f);
+                draw_list->AddRect(badge_min, {badge_min.x + badge_w, badge_min.y + badge_h}, IM_COL32(233, 205, 132, 200), badge_h / 2.f);
+                draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * badge_scale, {badge_min.x + pad, badge_min.y + 2.f * scale}, IM_COL32(233, 205, 132, 255), badge);
+            }
         }
         const auto tabs_bottom = ImGui::GetCursorScreenPos().y;
 
@@ -556,7 +576,13 @@ void SettingsWindow::DrawLite()
             case 3:
                 Minimap::Instance().DrawLiteSettings();
                 break;
-            case 4: {
+            case 4:
+                lite_ingame_tab_seen = true;
+                Minimap::Instance().DrawLiteFireflySettings();
+                VanquishWidget::DrawLiteBeamSettings();
+                LootBeaconsModule::DrawLiteSettings();
+                break;
+            case 5: {
                 Lite::SectionLabel("AFFICHER ET VERROUILLER");
                 const std::tuple<ToolboxUIElement*, const char*, const char*> widgets[] = {
                     {&QuickBarWidget::Instance(), "Barre rapide", "Coffre, Voyager, Aujourd'hui, Armurerie, personnage, réglages"},
@@ -587,15 +613,14 @@ void SettingsWindow::DrawLite()
                 }
                 break;
             }
-            case 5:
+            case 6:
                 LitePconsWidget::Instance().DrawLiteSettings();
                 break;
-            case 6:
+            case 7:
                 ItemTooltipModule::Instance().DrawLiteSettings();
-                LootBeaconsModule::DrawLiteSettings();
                 InventoryManager::DrawLiteTraderSettings();
                 break;
-            case 7:
+            case 8:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");
                 ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
                 ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Le jeu bloque à 90 images/s, même si ton écran va plus haut");

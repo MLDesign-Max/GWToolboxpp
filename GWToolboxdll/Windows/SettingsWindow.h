@@ -56,6 +56,7 @@ private:
     bool show_full_settings = false;
     std::map<std::string, bool> drawn_settings{};
     bool hide_when_entering_explorable = false;
+    bool lite_ingame_tab_seen = false;
     bool pending_uncollapse = false;
     std::string pending_navigate_to;
     bool pending_expand_subsections = false;

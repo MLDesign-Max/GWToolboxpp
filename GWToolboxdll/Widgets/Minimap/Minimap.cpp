@@ -41,7 +41,6 @@
 #include <Defines.h>
 #include <GWToolbox.h>
 #include <Modules/QuestModule.h>
-#include <Widgets/VanquishWidget.h>
 #include <Modules/Resources.h>
 #include <Utils/TextUtils.h>
 #include <Windows/SettingsWindow.h>
@@ -1110,81 +1109,22 @@ void CHAT_CMD_FUNC(Minimap::OnFlagHeroCmd)
 void Minimap::DrawLiteSettings()
 {
     Lite::SectionLabel("AFFICHAGE");
-    if (ImGui::BeginTable("##minimap_display", 2, ImGuiTableFlags_SizingStretchSame)) {
-        ImGui::TableNextColumn();
-        if (Lite::SwitchRow("Coller à la boussole du jeu", &snap_to_compass)) {
-            compass_position_dirty = true;
-        }
-        ImGui::TableNextColumn();
-        Lite::SwitchRow("Rotation de la carte", &rotate_minimap);
-        ImGui::TableNextColumn();
-        if (Lite::SwitchRow("Masquer la boussole du jeu", &hide_compass_when_minimap_draws)) {
-            GW::GameThread::Enqueue(OverrideCompassVisibility);
-        }
-        ImGui::TableNextColumn();
-        Lite::SwitchRow("Toutes les quêtes sur la carte", &render_all_quests);
-        ImGui::TableNextColumn();
-        Lite::SwitchRow("Style Lite", &lite_theme, "Ronde, anneau doré, terrain brun");
-        ImGui::EndTable();
+    if (Lite::SwitchRow("Coller à la boussole du jeu", &snap_to_compass)) {
+        compass_position_dirty = true;
     }
-    Lite::SectionLabel("QUÊTE ACTIVE");
+    if (Lite::SwitchRow("Masquer la boussole du jeu", &hide_compass_when_minimap_draws)) {
+        GW::GameThread::Enqueue(OverrideCompassVisibility);
+    }
+    Lite::SwitchRow("Rotation de la carte", &rotate_minimap);
+    Lite::SwitchRow("Toutes les quêtes sur la carte", &render_all_quests);
+    Lite::SwitchRow("Style Lite", &lite_theme, "Ronde, anneau doré, terrain brun");
+
+    Lite::SectionLabel("CHEMIN DE LA QUÊTE");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = false;
-    if (ImGui::BeginTable("##minimap_quest", 2, ImGuiTableFlags_SizingStretchSame)) {
-        ImGui::TableNextColumn();
-        redraw_quest_paths |= Lite::SwitchRow("Chemin sur la minicarte", &quest.draw_quest_path_on_minimap);
-        ImGui::TableNextColumn();
-        redraw_quest_paths |= Lite::SwitchRow("Chemin sur la carte de mission", &quest.draw_quest_path_on_mission_map);
-        ImGui::TableNextColumn();
-        redraw_quest_paths |= Lite::SwitchRow("Lucioles au sol", &quest.draw_quest_trail_on_terrain, "Des lucioles flottent le long du chemin jusqu'à la quête");
-        ImGui::EndTable();
-    }
-    struct QuestColorPreset {
-        const char* label;
-        Color color;
-    };
-    constexpr QuestColorPreset quest_color_presets[] = {
-        {"   Vert quête", 0xFF22EF22},
-        {"   Bleu", Colors::RGB(96, 170, 255)},
-        {"   Blanc", Colors::RGB(240, 240, 240)},
-    };
-    const auto chip_spacing = 6.f * ImGui::FontScale();
-    auto& quest_color = symbols_renderer.color_quest;
-    const auto apply_quest_color = [&](const Color color) {
-        quest_color = color;
-        symbols_renderer.color_quest_line = color;
-        symbols_renderer.Invalidate();
-        redraw_quest_paths = true;
-    };
-    auto preset_selected = false;
-    for (const auto& preset : quest_color_presets) {
-        const auto on = quest_color == preset.color;
-        preset_selected |= on;
-        if (Lite::Chip(preset.label, on)) apply_quest_color(preset.color);
-        const auto chip_min = ImGui::GetItemRectMin();
-        const auto chip_height = ImGui::GetItemRectSize().y;
-        ImGui::GetWindowDrawList()->AddCircleFilled({chip_min.x + 15.f * ImGui::FontScale(), chip_min.y + chip_height / 2.f}, 4.f * ImGui::FontScale(), preset.color);
-        ImGui::SameLine(0.f, chip_spacing);
-    }
-    if (Lite::Chip("Choisir…", !preset_selected)) ImGui::OpenPopup("##quest_color_picker");
-    if (ImGui::BeginPopup("##quest_color_picker")) {
-        auto picked = ImGui::ColorConvertU32ToFloat4(quest_color);
-        if (ImGui::ColorPicker3("##quest_color", &picked.x, ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs)) {
-            apply_quest_color(ImGui::ColorConvertFloat4ToU32({picked.x, picked.y, picked.z, 1.f}));
-        }
-        ImGui::EndPopup();
-    }
-    if (quest.draw_quest_trail_on_terrain) {
-        auto style_changed = false;
-        ImGui::SetNextItemWidth(-1.f);
-        style_changed |= ImGui::SliderFloat("##quest_trail_density", &quest.quest_trail_density, 0.25f, 3.f, "Densité des lucioles : %.2f×");
-        ImGui::SetNextItemWidth(-1.f);
-        style_changed |= ImGui::SliderFloat("##quest_trail_life", &quest.quest_trail_life, 1.5f, 6.f, "Durée de vie : %.1f s");
-        if (style_changed) QuestModule::UpdateQuestTrailStyle();
-    }
+    redraw_quest_paths |= Lite::SwitchRow("Sur la minicarte", &quest.draw_quest_path_on_minimap);
+    redraw_quest_paths |= Lite::SwitchRow("Sur la carte de mission", &quest.draw_quest_path_on_mission_map);
     if (redraw_quest_paths) QuestModule::RedrawQuestPaths();
-
-    VanquishWidget::DrawLiteBeamSettings();
 
     Lite::SectionLabel("TAILLE");
     auto size = default_minimap_context.width();
@@ -1214,6 +1154,80 @@ void Minimap::DrawLiteSettings()
     if (Lite::Chip("En avant-poste", mouse_clickthrough_in_outpost)) {
         mouse_clickthrough_in_outpost = !mouse_clickthrough_in_outpost;
     }
+}
+
+void Minimap::DrawLiteFireflySettings()
+{
+    const auto scale = ImGui::FontScale();
+    const auto chip_spacing = 6.f * scale;
+    Lite::SectionLabel("LUCIOLES");
+    auto& quest = QuestModule::GetSettings();
+    auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
+    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "Après « Y aller » ou « Farmer », en or") && !quest.draw_guide_trail) {
+        QuestModule::ClearGuideDestination();
+    }
+
+    ImGui::TextUnformatted("Couleur de la quête");
+    ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
+    ImGui::TextWrapped("Aussi l'étoile et le chemin sur la minicarte. L'or est réservé aux destinations.");
+    ImGui::PopStyleColor();
+    struct QuestColorPreset {
+        const char* label;
+        Color color;
+    };
+    constexpr QuestColorPreset quest_color_presets[] = {
+        {"   Vert", 0xFF22EF22},
+        {"   Bleu", Colors::RGB(96, 170, 255)},
+        {"   Blanc", Colors::RGB(240, 240, 240)},
+    };
+    auto& quest_color = symbols_renderer.color_quest;
+    const auto apply_quest_color = [&](const Color color) {
+        quest_color = color;
+        symbols_renderer.color_quest_line = color;
+        symbols_renderer.Invalidate();
+        redraw_quest_paths = true;
+    };
+    auto preset_selected = false;
+    for (const auto& preset : quest_color_presets) {
+        const auto on = quest_color == preset.color;
+        preset_selected |= on;
+        if (Lite::Chip(preset.label, on)) apply_quest_color(preset.color);
+        const auto chip_min = ImGui::GetItemRectMin();
+        const auto chip_height = ImGui::GetItemRectSize().y;
+        ImGui::GetWindowDrawList()->AddCircleFilled({chip_min.x + 15.f * scale, chip_min.y + chip_height / 2.f}, 4.f * scale, preset.color);
+        ImGui::SameLine(0.f, chip_spacing);
+    }
+    if (Lite::Chip("Choisir…", !preset_selected)) ImGui::OpenPopup("##quest_color_picker");
+    if (ImGui::BeginPopup("##quest_color_picker")) {
+        auto picked = ImGui::ColorConvertU32ToFloat4(quest_color);
+        if (ImGui::ColorPicker3("##quest_color", &picked.x, ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoInputs)) {
+            apply_quest_color(ImGui::ColorConvertFloat4ToU32({picked.x, picked.y, picked.z, 1.f}));
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::TextUnformatted("Intensité");
+    struct IntensityPreset {
+        const char* label;
+        float density;
+        float life;
+    };
+    constexpr IntensityPreset intensity_presets[] = {
+        {"Discrètes", 0.5f, 3.f},
+        {"Normales", 1.f, 3.75f},
+        {"Denses", 2.f, 4.5f},
+    };
+    for (const auto& preset : intensity_presets) {
+        const auto on = quest.quest_trail_density == preset.density && quest.quest_trail_life == preset.life;
+        if (Lite::Chip(preset.label, on)) {
+            quest.quest_trail_density = preset.density;
+            quest.quest_trail_life = preset.life;
+            QuestModule::UpdateQuestTrailStyle();
+        }
+        ImGui::SameLine(0.f, chip_spacing);
+    }
+    ImGui::NewLine();
+    if (redraw_quest_paths) QuestModule::RedrawQuestPaths();
 }
 
 void Minimap::DrawSettingsInternal()

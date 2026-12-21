@@ -206,7 +206,8 @@ namespace {
             const auto color = is_guide ? GuideColor() : QuestModule::GetQuestLineColor(quest_id);
             const auto smoothed = SmoothRoute(route_map);
             const auto owns_trail = is_guide || (!IsGuideActive() && GW::QuestMgr::GetActiveQuestId() == quest_id);
-            if (settings.draw_quest_trail_on_terrain && owns_trail && smoothed.size() >= 2) {
+            const auto trail_enabled = is_guide ? settings.draw_guide_trail : settings.draw_quest_trail_on_terrain;
+            if (trail_enabled && owns_trail && smoothed.size() >= 2) {
                 GameWorldRenderer::SetQuestTrail(smoothed, color, settings.quest_trail_density, settings.quest_trail_life);
                 quest_trail_owner = quest_id;
             }
@@ -850,6 +851,7 @@ void QuestModule::UpdateQuestTrailStyle()
 
 void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id)
 {
+    if (map_id != GW::Constants::MapID::None && !settings.draw_guide_trail) return;
     GW::GameThread::Enqueue([map_id] {
         ClearCalculatedPath(guide_quest_id);
         guide_target_map = map_id;

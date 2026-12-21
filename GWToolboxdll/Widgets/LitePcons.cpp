@@ -283,7 +283,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
             DrawPconGroups(28.f * scale, true, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
             GoldDivider();
             if (Chip("Ouvrir les Réglages ›", false)) {
-                SettingsWindow::Instance().OpenLiteTab(5);
+                SettingsWindow::Instance().OpenLiteTab(6);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();

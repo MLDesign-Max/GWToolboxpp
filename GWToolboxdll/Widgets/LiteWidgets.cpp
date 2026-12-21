@@ -1238,7 +1238,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     TravelWindow::Instance().TravelNearest(quest->map_id);
                     QuestModule::SetGuideDestination(quest->map_id);
                 }
-                Tooltip("Y aller (avant-poste le plus proche), puis suivre les lucioles");
+                Tooltip(QuestModule::GetSettings().draw_guide_trail ? "Y aller (avant-poste le plus proche), puis suivre les lucioles" : "Y aller (avant-poste le plus proche)");
                 ImGui::PopID();
             }
 
