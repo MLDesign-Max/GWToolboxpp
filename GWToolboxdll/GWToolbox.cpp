@@ -889,6 +889,12 @@ bool GWToolbox::SetSettingsFolder(const std::filesystem::path& path)
     return true;
 }
 
+LRESULT GWToolbox::SendToGame(const UINT message, const WPARAM wparam, const LPARAM lparam)
+{
+    const auto hwnd = GW::MemoryMgr::GetGWWindowHandle();
+    return OldWndProc && hwnd ? CallWindowProcW(OldWndProc, hwnd, message, wparam, lparam) : 0;
+}
+
 bool GWToolbox::IsModuleEnabled(ToolboxModule* m)
 {
     std::scoped_lock<std::recursive_mutex> lock(module_management_mutex);

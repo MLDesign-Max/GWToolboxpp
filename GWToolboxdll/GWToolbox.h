@@ -44,6 +44,7 @@ public:
     static std::filesystem::path LoadSettings();
     static bool SetSettingsFolder(const std::filesystem::path& path);
 
+    static LRESULT SendToGame(UINT message, WPARAM wparam, LPARAM lparam);
     static bool IsModuleEnabled(ToolboxModule* m);
     static bool IsModuleEnabled(const char* name);
 

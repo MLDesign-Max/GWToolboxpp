@@ -8,6 +8,7 @@
 #include <GWCA/Constants/Maps.h>
 
 #include <GWCA/Utilities/MemoryPatcher.h>
+#include <GWCA/Managers/MemoryMgr.h>
 #include <GWCA/Utilities/Scanner.h>
 
 #include <GWCA/GameEntities/Agent.h>
@@ -43,6 +44,7 @@
 
 #include <Utils/GuiUtils.h>
 #include <Utils/ToolboxUtils.h>
+#include <GWToolbox.h>
 
 #include "Defines.h"
 
@@ -175,6 +177,7 @@ namespace {
     GW::Constants::MapID focus_request_map = GW::Constants::MapID::None;
     bool focus_pending_open = false;
     bool focus_seen_on_map = false;
+    bool focus_zoom_out = false;
     const EliteBossLocation* boss_clicked = nullptr;
     const EliteBossLocation* boss_to_travel = nullptr;
     constexpr const char* lite_profession_names[] = {"", "Guerrier", "Rôdeur", "Moine", "Nécromant", "Envoûteur", "Élémentaliste", "Assassin", "Ritualiste", "Parangon", "Derviche"};
@@ -1573,6 +1576,7 @@ void WorldMapWidget::FocusEliteSkill(const GW::Constants::SkillID skill_id)
     focus_request_map = GW::Map::GetMapID();
     focus_pending_open = true;
     focus_seen_on_map = false;
+    focus_zoom_out = true;
 }
 
 void WorldMapWidget::Draw(IDirect3DDevice9*)
@@ -1599,7 +1603,6 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
         }
     }
     if (!(GW::UI::GetIsWorldMapShowing() && PreCalculateFrameVars())) {
-        // ShowAllOutposts(showing_all_outposts = false);
         if (focus_seen_on_map) {
             focused_skill = GW::Constants::SkillID::No_Skill;
             focus_seen_on_map = false;
@@ -1609,6 +1612,17 @@ void WorldMapWidget::Draw(IDirect3DDevice9*)
     }
     if (focused_skill != GW::Constants::SkillID::No_Skill && !focus_pending_open) {
         focus_seen_on_map = true;
+        if (focus_zoom_out) {
+            focus_zoom_out = false;
+            if (world_map_context && world_map_context->zoom > 0.f) {
+                const auto hwnd = GW::MemoryMgr::GetGWWindowHandle();
+                RECT client{};
+                GetClientRect(hwnd, &client);
+                POINT center{client.right / 2, client.bottom / 2};
+                ClientToScreen(hwnd, &center);
+                GWToolbox::SendToGame(WM_MOUSEWHEEL, MAKEWPARAM(0, static_cast<WORD>(-WHEEL_DELTA)), MAKELPARAM(center.x, center.y));
+            }
+        }
     }
 
     ImGuiWindow* window = nullptr;
