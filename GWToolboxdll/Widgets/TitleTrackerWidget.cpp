@@ -17,6 +17,7 @@
 #include <Utils/ToolboxUtils.h>
 #include <Constants/EncStrings.h>
 #include <Widgets/LiteWidgets.h>
+#include <Timer.h>
 
 namespace {
 
@@ -24,6 +25,8 @@ namespace {
     bool pending_title_sort_order = false;
 
     std::vector<GW::Constants::TitleID> title_for_bounty;
+    std::unordered_map<GW::Constants::TitleID, std::pair<uint32_t, clock_t>> rank_ups;
+    constexpr std::array cartographer_thresholds = {600u, 700u, 800u, 900u, 950u, 1000u};
 
     struct TitleProgress {
         GW::Constants::TitleID title_id;
@@ -359,144 +362,164 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
     if (!visible) {
         return;
     }
-    std::vector<std::pair<TitleProgress*, bool>> rows;
+    const auto w = GW::GetWorldContext();
+    if (!w) {
+        return;
+    }
+    std::vector<TitleProgress*> rows;
     for (const auto p : title_progress_by_id) {
-        if (p->percent == 1.f && settings.hide_completed_titles) continue;
         if (p->overlay_label->encoded().empty()) continue;
+        const auto title_info = GW::PlayerMgr::GetTitleTrack(p->title_id);
+        if (!title_info || title_info->points_needed_next_rank == 0xFFFFFFFF || p->percent >= 1.f) continue;
         const auto in_zone = std::ranges::find(title_for_bounty, p->title_id) != title_for_bounty.end();
         if (!p->show && !in_zone) continue;
-        rows.emplace_back(p, in_zone);
+        rows.push_back(p);
     }
     if (rows.empty()) {
         return;
     }
-    std::ranges::stable_partition(rows, [](const auto& row) { return row.second; });
 
     const auto scale = ImGui::FontScale();
-    const auto line = ImGui::GetTextLineHeight();
-    const auto row_height = line * 2.f + 13.f * scale;
-    Lite::PushPanelStyle();
-    ImGui::SetNextWindowSize({320.f * scale, 0.f}, ImGuiCond_Always);
+    const auto& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos({io.DisplaySize.x / 2.f, 200.f * scale}, ImGuiCond_FirstUseEver, {0.5f, 0.f});
+    ImGui::SetNextWindowSize({280.f * scale, 0.f}, ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar))) {
-        Lite::BeginPanelFrame();
         const auto draw_list = ImGui::GetWindowDrawList();
-        const auto window_pos = ImGui::GetWindowPos();
-        const auto window_width = ImGui::GetWindowWidth();
-        const auto padding = ImGui::GetStyle().WindowPadding.x;
-        const auto left = window_pos.x + padding;
-        const auto right = window_pos.x + window_width - padding;
-
-        ImGui::AlignTextToFramePadding();
-        Lite::GoldTitle("Titres");
-        ImGui::SameLine();
-        const auto tracked = std::ranges::count_if(rows, [](const auto& row) { return !row.second; });
-        if (tracked) {
-            ImGui::TextColored(Lite::muted, "%d suivi%s", static_cast<int>(tracked), tracked > 1 ? "s" : "");
-        }
-        else {
-            ImGui::TextColored(Lite::muted, "ta zone");
-        }
-        ImGui::Dummy({0.f, 2.f * scale});
-        Lite::GoldDivider();
-        ImGui::Dummy({0.f, 2.f * scale});
-
-        constexpr auto cream = IM_COL32(255, 243, 214, 255);
-        constexpr auto text_color = IM_COL32(232, 220, 194, 255);
-        constexpr auto quiet = IM_COL32(143, 136, 124, 255);
+        const auto font = ImGui::GetFont();
+        const auto font_size = ImGui::GetFontSize();
+        const auto title_font = Lite::TitleFont() ? Lite::TitleFont() : font;
+        const auto line = ImGui::GetTextLineHeight();
+        const auto inner_width = ImGui::GetContentRegionAvail().x;
+        const auto edge = 6.f * scale;
         constexpr auto gold = IM_COL32(233, 205, 132, 255);
-        const auto bar_height = 5.f * scale;
-        for (const auto& [p, in_zone] : rows) {
+        constexpr auto light = IM_COL32(232, 220, 194, 255);
+        constexpr auto cream = IM_COL32(255, 243, 214, 255);
+        constexpr auto muted = IM_COL32(203, 191, 166, 255);
+        const auto now = TIMER_INIT();
+
+        for (size_t row_index = 0; row_index < rows.size(); row_index++) {
+            const auto p = rows[row_index];
             const auto title_info = GW::PlayerMgr::GetTitleTrack(p->title_id);
-            const auto maxed = !title_info || title_info->points_needed_next_rank == 0xFFFFFFFF || p->percent >= 1.f;
-            const auto top = ImGui::GetCursorScreenPos().y;
-            const auto row_min = ImVec2(window_pos.x + 2.f, top);
-            const auto row_max = ImVec2(window_pos.x + window_width - 2.f, top + row_height);
-            ImGui::Dummy({right - left, row_height});
-            const auto hovered = ImGui::IsItemHovered();
-            if (in_zone) {
-                Lite::GradientRect(draw_list, row_min, row_max, {{0.f, 56}, {1.f, 5}}, IM_COL32(184, 135, 62, 0), true);
-                draw_list->AddRectFilled(row_min, {row_min.x + 2.f * scale, row_max.y}, gold);
+            auto& [last_rank, ranked_up_at] = rank_ups[p->title_id];
+            if (last_rank && p->current_rank > last_rank) {
+                ranked_up_at = now;
             }
-            else if (hovered) {
-                draw_list->AddRectFilled(row_min, row_max, IM_COL32(233, 205, 132, 20));
-            }
+            last_rank = p->current_rank;
+            const auto flashing = ranked_up_at && TIMER_DIFF(ranked_up_at) < 4000;
 
-            const auto points_left = maxed ? 0u : title_info->points_needed_next_rank - std::min(title_info->current_points, title_info->points_needed_next_rank);
-            std::string left_number;
-            if (maxed) {
-                left_number = "au max";
+            auto rank = p->current_rank;
+            auto max_rank = title_info->max_title_rank;
+            auto floor_points = title_info->points_needed_current_rank;
+            auto next_points = title_info->points_needed_next_rank;
+            if (title_info->is_percentage_based()) {
+                rank = static_cast<uint32_t>(std::ranges::count_if(cartographer_thresholds, [title_info](const uint32_t threshold) { return title_info->current_points >= threshold; }));
+                max_rank = static_cast<uint32_t>(cartographer_thresholds.size());
+                if (rank >= max_rank) continue;
+                floor_points = rank > 0 ? cartographer_thresholds[rank - 1] : 0;
+                next_points = cartographer_thresholds[rank];
             }
-            else if (title_info->is_percentage_based()) {
-                left_number = std::format("{:.1f} %", static_cast<float>(points_left) / 10.f);
-                std::ranges::replace(left_number, '.', ',');
+            max_rank = std::min(std::max({max_rank, rank + 1, 2u}), 20u);
+            const auto gained = title_info->current_points > floor_points ? title_info->current_points - floor_points : 0u;
+            const auto fraction = next_points > floor_points ? std::clamp(static_cast<float>(gained) / static_cast<float>(next_points - floor_points), 0.f, 1.f) : 0.f;
+            const auto points_left = next_points > title_info->current_points ? next_points - title_info->current_points : 0u;
+
+            if (row_index) {
+                ImGui::Dummy({0.f, 8.f * scale});
             }
-            else if (title_info->has_tiers()) {
-                auto digits = std::to_string(points_left);
-                for (auto i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) {
-                    digits.insert(static_cast<size_t>(i), " ");
+            const auto origin = ImGui::GetCursorScreenPos();
+            const auto left_x = origin.x + edge;
+            const auto right_x = origin.x + inner_width - edge;
+            auto y = origin.y;
+
+            Lite::ShadowText(draw_list, {left_x, y}, gold, ICON_FA_MEDAL);
+            auto x = left_x + ImGui::CalcTextSize(ICON_FA_MEDAL).x + 5.f * scale;
+            constexpr auto label = "Titre";
+            draw_list->AddText(title_font, font_size, {x + 1.f, y + 1.f}, IM_COL32(0, 0, 0, 220), label);
+            draw_list->AddText(title_font, font_size, {x, y}, gold, label);
+            x += title_font->CalcTextSizeA(font_size, FLT_MAX, 0.f, label).x;
+            const auto rank_text = std::format("rang {} / {}", rank, max_rank);
+            const auto rank_width = ImGui::CalcTextSize(rank_text.c_str()).x;
+            Lite::ShadowText(draw_list, {right_x - rank_width, y}, muted, rank_text.c_str());
+            const auto tier_name = p->tier_label.encoded().empty() ? p->title_label.string() : p->tier_label.string();
+            const auto subtitle = Lite::FitText(std::format(" · {}", tier_name).c_str(), right_x - rank_width - 8.f * scale - x);
+            Lite::ShadowText(draw_list, {x, y}, light, subtitle.c_str());
+
+            y += line + 7.f * scale;
+            const auto track_left = left_x + 4.f * scale;
+            const auto track_right = right_x - 4.f * scale;
+            const auto step = (track_right - track_left) / static_cast<float>(max_rank - 1);
+            const auto center_y = y + 4.f * scale;
+            const auto thickness = std::max(2.f, 2.f * scale);
+            if (flashing) {
+                const auto glow = static_cast<int>(70.f * (1.f - static_cast<float>(TIMER_DIFF(ranked_up_at)) / 4000.f));
+                draw_list->AddRectFilled({track_left - 10.f * scale, center_y - 9.f * scale}, {track_right + 10.f * scale, center_y + 9.f * scale}, IM_COL32(246, 221, 152, glow), 8.f * scale);
+            }
+            draw_list->AddLine({track_left, center_y + 1.f}, {track_right, center_y + 1.f}, IM_COL32(0, 0, 0, 150), thickness + 2.f);
+            if (rank > 0) {
+                const auto lit_end = track_left + step * (static_cast<float>(rank - 1) + fraction);
+                draw_list->AddLine({track_left, center_y}, {track_left + step * static_cast<float>(rank - 1), center_y}, IM_COL32(201, 154, 74, 255), thickness);
+                draw_list->AddLine({track_left + step * static_cast<float>(rank - 1), center_y}, {lit_end, center_y}, IM_COL32(255, 240, 191, 255), thickness);
+            }
+            for (uint32_t pip = 0; pip < max_rank; pip++) {
+                const auto center = ImVec2(std::floor(track_left + step * static_cast<float>(pip)), center_y);
+                const auto earned = pip < rank;
+                const auto radius = (earned ? 5.f : 4.f) * scale;
+                const ImVec2 points[] = {{center.x, center.y - radius}, {center.x + radius, center.y}, {center.x, center.y + radius}, {center.x - radius, center.y}};
+                draw_list->AddConvexPolyFilled(points, 4, earned ? IM_COL32(214, 178, 110, 255) : IM_COL32(12, 10, 8, 230));
+                draw_list->AddPolyline(points, 4, earned ? IM_COL32(58, 44, 23, 255) : IM_COL32(168, 128, 63, 220), ImDrawFlags_Closed, 1.f);
+                if (earned) {
+                    draw_list->AddLine(points[3], points[0], IM_COL32(255, 240, 191, 255));
                 }
-                left_number = digits;
-            }
-            else {
-                left_number = p->overlay_label->string();
-            }
-            const auto prefix = maxed || (!title_info->has_tiers() && !title_info->is_percentage_based()) ? "" : "encore ";
-            const auto number_width = ImGui::CalcTextSize(left_number.c_str()).x;
-            const auto prefix_width = ImGui::CalcTextSize(prefix).x;
-            const auto name_y = top + 5.f * scale;
-            const auto number_x = right - number_width;
-            Lite::ShadowText(draw_list, {number_x - prefix_width, name_y}, quiet, prefix);
-            Lite::ShadowText(draw_list, {number_x, name_y}, maxed ? gold : text_color, left_number.c_str());
-
-            auto name_x = left;
-            if (in_zone) {
-                Lite::ShadowText(draw_list, {name_x, name_y}, gold, ICON_FA_MAP_MARKER_ALT);
-                name_x += ImGui::CalcTextSize(ICON_FA_MAP_MARKER_ALT).x + 5.f * scale;
-            }
-            const auto name = Lite::FitText(p->title_label.string().c_str(), number_x - prefix_width - 10.f * scale - name_x);
-            Lite::ShadowText(draw_list, {name_x, name_y}, cream, name.c_str());
-
-            const auto bar_line_y = name_y + line + 3.f * scale;
-            auto bar_right = right;
-            if (!maxed && p->current_rank > 0) {
-                const auto rank_text = std::format(ICON_FA_LONG_ARROW_ALT_RIGHT " rang {}", p->current_rank + 1);
-                const auto rank_width = ImGui::CalcTextSize(rank_text.c_str()).x;
-                Lite::ShadowText(draw_list, {right - rank_width, bar_line_y}, quiet, rank_text.c_str());
-                bar_right = right - rank_width - 8.f * scale;
-            }
-            const auto bar_min = ImVec2(left, bar_line_y + (line - bar_height) / 2.f);
-            const auto bar_max = ImVec2(bar_right, bar_min.y + bar_height);
-            draw_list->AddRectFilled(bar_min, bar_max, IM_COL32(0, 0, 0, 140), bar_height / 2.f);
-            const auto fill_x = bar_min.x + (bar_max.x - bar_min.x) * std::clamp(p->percent, 0.f, 1.f);
-            if (fill_x > bar_min.x + 1.f) {
-                draw_list->AddRectFilledMultiColor(bar_min, {fill_x, bar_max.y}, IM_COL32(184, 135, 62, 255), IM_COL32(246, 221, 152, 255), IM_COL32(246, 221, 152, 255), IM_COL32(184, 135, 62, 255));
             }
             if (p->secondary_percent > 0.f) {
                 const auto faction_color = p->secondary_percent >= 1.f ? IM_COL32(224, 122, 95, 255) : p->secondary_percent >= 0.7f ? IM_COL32(240, 200, 90, 255) : IM_COL32(120, 200, 110, 255);
-                draw_list->AddRectFilled({bar_min.x, bar_max.y + 1.f}, {bar_min.x + (bar_max.x - bar_min.x) * std::min(p->secondary_percent, 1.f), bar_max.y + 1.f + 2.f * scale}, faction_color);
+                const auto faction_y = center_y + 7.f * scale;
+                draw_list->AddRectFilled({track_left, faction_y}, {track_left + (track_right - track_left) * std::min(p->secondary_percent, 1.f), faction_y + 2.f * scale}, faction_color);
             }
-            draw_list->AddRect(bar_min, bar_max, IM_COL32(168, 128, 63, 90), bar_height / 2.f);
 
-            if (hovered) {
-                auto sub_title_text = p->tier_label.string();
-                if (p->current_rank > 0) {
-                    sub_title_text += std::format(" ({})", p->current_rank);
+            y += 14.f * scale;
+            if (flashing) {
+                const auto announce = Lite::FitText(std::format("Rang {} atteint · {}", rank, tier_name).c_str(), right_x - left_x);
+                Lite::ShadowText(draw_list, {left_x, y}, gold, announce.c_str());
+            }
+            else {
+                std::string left_number;
+                if (title_info->is_percentage_based()) {
+                    left_number = std::format("{:.1f} %", static_cast<float>(points_left) / 10.f);
+                    std::ranges::replace(left_number, '.', ',');
                 }
-                auto label = std::format("{}\n{}\n{}", p->title_label.string(), sub_title_text, p->overlay_label->string());
-                if (!p->next_tier_label.encoded().empty() && !maxed) {
-                    label += std::format("\nProchain : {} à {}", p->next_tier_label.string(), title_info->points_needed_next_rank);
+                else {
+                    left_number = std::to_string(points_left);
+                    for (auto i = static_cast<int>(left_number.size()) - 3; i > 0; i -= 3) {
+                        left_number.insert(static_cast<size_t>(i), " ");
+                    }
                 }
+                constexpr auto prefix = "encore ";
+                const auto number_width = ImGui::CalcTextSize(left_number.c_str()).x;
+                const auto prefix_width = ImGui::CalcTextSize(prefix).x;
+                const auto number_x = right_x - number_width;
+                Lite::ShadowText(draw_list, {number_x - prefix_width, y}, muted, prefix);
+                Lite::ShadowText(draw_list, {number_x, y}, cream, left_number.c_str());
+                if (!p->next_tier_label.encoded().empty()) {
+                    const auto next = Lite::FitText(std::format("vers {}", p->next_tier_label.string()).c_str(), number_x - prefix_width - 8.f * scale - left_x);
+                    Lite::ShadowText(draw_list, {left_x, y}, muted, next.c_str());
+                }
+            }
+            ImGui::Dummy({inner_width, y + line - origin.y});
+            if (ImGui::IsItemHovered()) {
+                auto tooltip = std::format("{}\n{}", p->title_label.string(), p->overlay_label->string());
                 if (!p->secondary_label->encoded().empty()) {
-                    label += "\n\n";
-                    label += p->secondary_label->string();
+                    tooltip += "\n\n";
+                    tooltip += p->secondary_label->string();
                 }
-                Lite::Tooltip(label.c_str());
+                Lite::Tooltip(tooltip.c_str());
             }
         }
-        Lite::EndVeilFrame({{0.f, 204}, {1.f, 204}});
     }
     ImGui::End();
-    Lite::PopPanelStyle();
+    ImGui::PopStyleColor(2);
 }
 
 void TitleTrackerWidget::DrawSettingsInternal()
