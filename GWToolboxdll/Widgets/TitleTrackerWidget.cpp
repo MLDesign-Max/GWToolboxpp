@@ -26,6 +26,7 @@ namespace {
 
     std::vector<GW::Constants::TitleID> title_for_bounty;
     std::unordered_map<GW::Constants::TitleID, std::pair<uint32_t, clock_t>> rank_ups;
+    auto hidden_in_map = static_cast<GW::Constants::MapID>(0);
     constexpr std::array cartographer_thresholds = {600u, 700u, 800u, 900u, 950u, 1000u};
 
     struct TitleProgress {
@@ -366,6 +367,11 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
     if (!w) {
         return;
     }
+    const auto map_id = GW::Map::GetMapID();
+    if (hidden_in_map == map_id) {
+        return;
+    }
+    hidden_in_map = static_cast<GW::Constants::MapID>(0);
     std::vector<TitleProgress*> rows;
     for (const auto p : title_progress_by_id) {
         if (p->overlay_label->encoded().empty()) continue;
@@ -398,6 +404,13 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
         constexpr auto cream = IM_COL32(255, 243, 214, 255);
         constexpr auto muted = IM_COL32(203, 191, 166, 255);
         const auto now = TIMER_INIT();
+        const auto hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        if (hovered) {
+            const auto window_min = ImGui::GetWindowPos();
+            const auto window_max = ImVec2(window_min.x + ImGui::GetWindowWidth(), window_min.y + ImGui::GetWindowHeight());
+            draw_list->AddRectFilled(window_min, window_max, IM_COL32(10, 8, 6, 115), 6.f * scale);
+            draw_list->AddRect(window_min, window_max, IM_COL32(233, 205, 132, 150), 6.f * scale);
+        }
 
         for (size_t row_index = 0; row_index < rows.size(); row_index++) {
             const auto p = rows[row_index];
@@ -440,8 +453,25 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
             draw_list->AddText(title_font, font_size, {x, y}, gold, label);
             x += title_font->CalcTextSizeA(font_size, FLT_MAX, 0.f, label).x;
             const auto rank_text = std::format("rang {} / {}", rank, max_rank);
-            const auto rank_width = ImGui::CalcTextSize(rank_text.c_str()).x;
-            Lite::ShadowText(draw_list, {right_x - rank_width, y}, muted, rank_text.c_str());
+            const auto show_controls = hovered && row_index == 0;
+            const auto button = line;
+            const auto rank_width = show_controls ? button * 2.f + 4.f * scale : ImGui::CalcTextSize(rank_text.c_str()).x;
+            if (show_controls) {
+                ImGui::SetCursorScreenPos({right_x - rank_width, y});
+                if (Lite::GhostSquareButton("##lock", lock_move ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, button)) {
+                    lock_move = !lock_move;
+                }
+                Lite::Tooltip(lock_move ? "Déverrouiller pour pouvoir la déplacer" : "Verrouiller à cet endroit");
+                ImGui::SetCursorScreenPos({right_x - button, y});
+                if (Lite::GhostSquareButton("##hide", ICON_FA_TIMES, button)) {
+                    hidden_in_map = map_id;
+                }
+                Lite::Tooltip("Masquer dans cette zone");
+                ImGui::SetCursorScreenPos(origin);
+            }
+            else {
+                Lite::ShadowText(draw_list, {right_x - rank_width, y}, muted, rank_text.c_str());
+            }
             const auto tier_name = p->tier_label.encoded().empty() ? p->title_label.string() : p->tier_label.string();
             const auto subtitle = Lite::FitText(std::format(" · {}", tier_name).c_str(), right_x - rank_width - 8.f * scale - x);
             Lite::ShadowText(draw_list, {x, y}, light, subtitle.c_str());

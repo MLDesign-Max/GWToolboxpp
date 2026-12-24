@@ -209,7 +209,7 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
 
         const auto square = 16.f * scale;
         const auto controls_width = square * 2.f + 4.f * scale;
-        const auto content_width = std::max(settings.collapsed ? 0.f : grid_width, switch_width + 16.f * scale + controls_width);
+        const auto content_width = std::max(settings.collapsed ? 0.f : grid_width, switch_width + 40.f * scale + controls_width);
         const auto controls_x = origin.x + content_width - controls_width;
         const auto controls_y = origin.y + (header_height - square) / 2.f;
         ImGui::SetCursorScreenPos({controls_x, controls_y});
