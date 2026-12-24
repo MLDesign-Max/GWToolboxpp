@@ -47,7 +47,9 @@ void LiteEffectTimers::Draw(IDirect3DDevice9*)
             continue;
         }
         const auto seconds = (remaining + 999) / 1000;
-        const auto text = seconds >= 3600 ? std::format("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+        const auto minutes = (seconds + 59) / 60;
+        const auto text = minutes > 60    ? std::format("{} h {:02}", minutes / 60, minutes % 60)
+                          : seconds > 600 ? std::format("{} min", minutes)
                           : seconds >= 60 ? std::format("{}:{:02}", seconds / 60, seconds % 60)
                                           : std::format("{} s", seconds);
         const auto color = seconds < 10 ? IM_COL32(255, 90, 74, 255) : seconds < 30 ? IM_COL32(240, 160, 60, 255) : IM_COL32(255, 243, 214, 255);
