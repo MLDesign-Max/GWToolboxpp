@@ -19,6 +19,7 @@
 #include <Modules/ItemTooltipModule.h>
 #include <Modules/InventoryManager.h>
 #include <Modules/LootBeaconsModule.h>
+#include <Modules/LiteEffectTimers.h>
 #include <Modules/KeyboardLanguageFix.h>
 #include <Modules/MouseFix.h>
 #include <Modules/QuestModule.h>
@@ -77,6 +78,7 @@ namespace {
         {"Intensité des lucioles", 4, "lucioles intensite densite discretes denses"},
         {"Colonnes sur les derniers ennemis", 4, "vanquish colonnes ennemis restants lumiere"},
         {"Halo sous le butin", 4, "butin halo objets dores violets nicholas sol"},
+        {"Secondes sur les effets", 4, "effets pcons temps restant secondes duree enchantements"},
         {"Cercles de portée", 3, "minicarte cercles portee aggro sorts esprits range"},
         {"Clic à travers la minicarte", 3, "minicarte clic souris"},
         {"Barre rapide", 5, "widget barre rapide afficher verrouiller"},
@@ -581,6 +583,7 @@ void SettingsWindow::DrawLite()
                 Minimap::Instance().DrawLiteFireflySettings();
                 VanquishWidget::DrawLiteBeamSettings();
                 LootBeaconsModule::DrawLiteSettings();
+                LiteEffectTimers::DrawLiteSettings();
                 break;
             case 5: {
                 Lite::SectionLabel("AFFICHER ET VERROUILLER");

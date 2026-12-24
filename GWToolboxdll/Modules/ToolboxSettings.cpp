@@ -115,6 +115,7 @@
 #include <Modules/WeatherModule.h>
 #include <Modules/DangerRingsModule.h>
 #include <Modules/LootBeaconsModule.h>
+#include <Modules/LiteEffectTimers.h>
 #include <Modules/SkillRangeRingsModule.h>
 #include <Widgets/CartographerWidget.h>
 #include <Widgets/MissionMapWidget.h>
@@ -211,6 +212,7 @@ namespace {
         {WeatherModule::Instance(), false},
         {DangerRingsModule::Instance(), false},
         LootBeaconsModule::Instance(),
+        LiteEffectTimers::Instance(),
         {SkillRangeRingsModule::Instance(), false},
 #ifdef _DEBUG
         {RiverModule::Instance(), false},
@@ -321,6 +323,7 @@ namespace {
             &WorldMapWidget::Instance(),
             &CartographerWidget::Instance(),
             &LootBeaconsModule::Instance(),
+            &LiteEffectTimers::Instance(),
         };
         return allowed.contains(m);
     }
