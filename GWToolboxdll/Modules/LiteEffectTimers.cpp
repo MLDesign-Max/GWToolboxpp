@@ -7,7 +7,6 @@
 
 #include <Modules/LiteEffectTimers.h>
 #include <Modules/ToolboxSettings.h>
-#include <Utils/FontLoader.h>
 #include <Widgets/LiteWidgets.h>
 
 void LiteEffectTimers::Draw(IDirect3DDevice9*)
@@ -40,7 +39,6 @@ void LiteEffectTimers::Draw(IDirect3DDevice9*)
     }
     const auto viewport = ImGui::GetMainViewport();
     const auto draw_list = ImGui::GetBackgroundDrawList(viewport);
-    const auto font = FontLoader::GetFont();
     for (const auto& [skill_id, remaining] : longest_by_skill) {
         const auto frame = GW::UI::GetChildFrame(effects_frame, static_cast<uint32_t>(skill_id) + 0x4);
         if (!frame) {
@@ -52,26 +50,27 @@ void LiteEffectTimers::Draw(IDirect3DDevice9*)
                           : seconds > 600 ? std::format("{} min", minutes)
                           : seconds >= 60 ? std::format("{}:{:02}", seconds / 60, seconds % 60)
                                           : std::format("{} s", seconds);
-        const auto color = seconds < 10 ? IM_COL32(255, 90, 74, 255) : seconds < 30 ? IM_COL32(240, 160, 60, 255) : IM_COL32(255, 243, 214, 255);
+        const auto color = seconds < 10 ? IM_COL32(255, 90, 74, 255) : seconds < 30 ? IM_COL32(255, 171, 122, 255) : IM_COL32(243, 230, 196, 255);
         const auto size = frame->position.GetSizeOnScreen();
         auto bottom_right = frame->position.GetBottomRightOnScreen();
         bottom_right.x += viewport->Pos.x;
         bottom_right.y += viewport->Pos.y;
-        auto font_size = std::clamp(size.y * 0.42f, 12.f, 28.f);
-        ImGui::PushFont(font, draw_list, font_size);
+        const auto edge = std::min(size.x, size.y);
+        const auto pad = std::max(2.f, edge / 20.f);
+        auto font_size = std::max(11.f, edge * 0.3f);
+        ImGui::PushFont(nullptr, draw_list, font_size);
         auto text_size = ImGui::CalcTextSize(text.c_str());
-        if (text_size.x > size.x - 2.f) {
+        const auto max_text_width = size.x - 4.f * pad;
+        if (text_size.x > max_text_width) {
             ImGui::PopFont(draw_list);
-            font_size *= (size.x - 2.f) / text_size.x;
-            ImGui::PushFont(font, draw_list, font_size);
+            font_size *= max_text_width / text_size.x;
+            ImGui::PushFont(nullptr, draw_list, font_size);
             text_size = ImGui::CalcTextSize(text.c_str());
         }
-        const ImVec2 pos = {bottom_right.x - size.x + (size.x - text_size.x) / 2.f, bottom_right.y - text_size.y - size.y * 0.12f};
-        constexpr ImVec2 outline[] = {{-1.f, -1.f}, {1.f, -1.f}, {-1.f, 1.f}, {1.f, 1.f}};
-        for (const auto& offset : outline) {
-            draw_list->AddText({pos.x + offset.x, pos.y + offset.y}, IM_COL32(0, 0, 0, 230), text.c_str());
-        }
-        draw_list->AddText(pos, color, text.c_str());
+        const auto badge_max = ImVec2(bottom_right.x - pad, bottom_right.y - pad - size.y * 0.08f);
+        const auto badge_min = ImVec2(badge_max.x - text_size.x - 2.f * pad, badge_max.y - text_size.y);
+        draw_list->AddRectFilled(badge_min, badge_max, IM_COL32(8, 6, 4, 218), 2.f);
+        draw_list->AddText({badge_min.x + pad, badge_min.y}, color, text.c_str());
         ImGui::PopFont(draw_list);
     }
 }
