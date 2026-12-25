@@ -299,6 +299,7 @@ static DllUpdateInfo FindDllUpdate(const std::vector<Release>& releases)
     const Release* release = nullptr;
     const Asset* release_dll_asset = nullptr;
     for (const auto& candidate : releases) {
+        if (candidate.prerelease) continue;
         for (const auto& asset : candidate.assets) {
             if (asset.name == "GWToolbox.dll" || asset.name == "GWToolboxdll.dll") {
                 release = &candidate;
@@ -318,8 +319,12 @@ static DllUpdateInfo FindDllUpdate(const std::vector<Release>& releases)
         }
         const auto current_version = GetDllRelease(info.dll_path);
         const auto available_version = std::regex_replace(release->tag_name, std::regex(R"([^0-9.])"), "");
-        if (current_version.starts_with(available_version)) {
-            // NB: keeps locally-built betas (8.6 Beta1, 8.6 Beta123, ...) from being overwritten by the release.
+        unsigned current_parts[3]{};
+        unsigned available_parts[3]{};
+        sscanf_s(current_version.c_str(), "%u.%u.%u", &current_parts[0], &current_parts[1], &current_parts[2]);
+        sscanf_s(available_version.c_str(), "%u.%u.%u", &available_parts[0], &available_parts[1], &available_parts[2]);
+        if (!std::ranges::lexicographical_compare(current_parts, available_parts)) {
+            // NB: also keeps a test build from the dev branch, which is newer than the official release.
             info.up_to_date = true;
             return info;
         }
@@ -342,6 +347,7 @@ static GwmodUpdateInfo FindGwmodUpdate(const std::vector<Release>& releases)
     const Release* release = nullptr;
     const Asset* release_asset = nullptr;
     for (const auto& candidate : releases) {
+        if (candidate.prerelease) continue;
         for (const auto& asset : candidate.assets) {
             if (asset.name == WASM_GWMOD_FILENAME_A) {
                 release = &candidate;
@@ -387,6 +393,7 @@ static ExeUpdateInfo FindExeUpdate(const std::vector<Release>& releases)
     const Asset* exe_asset = nullptr;
     std::string tag_name;
     for (const auto& release : releases) {
+        if (release.prerelease) continue;
         for (const auto& asset : release.assets) {
             if (asset.name == "GWToolbox.exe") {
                 exe_asset = &asset;

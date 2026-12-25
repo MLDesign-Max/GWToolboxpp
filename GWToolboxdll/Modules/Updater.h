@@ -62,4 +62,5 @@ public:
     void DrawSettingsInternal() override;
 
     static const std::string& GetServerVersion();
+    static void DrawLiteTestSwitch();
 };

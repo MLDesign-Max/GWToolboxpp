@@ -7,6 +7,7 @@
 #include <Modules/BackupModule.h>
 #include <Modules/Resources.h>
 #include <Modules/Updater.h>
+#include <Widgets/LiteWidgets.h>
 
 namespace github_api {
     struct ReleaseAsset {
@@ -516,4 +517,13 @@ void Updater::Draw(IDirect3DDevice9*)
         break;
     }
     // if step == Done do nothing
+}
+
+void Updater::DrawLiteTestSwitch()
+{
+    auto test_versions = settings.update_release_type == ReleaseType::Beta;
+    if (Lite::SwitchRow("Versions de test", &test_versions, "Reçois aussi les versions de la branche de test, avant leur sortie officielle")) {
+        settings.update_release_type = test_versions ? ReleaseType::Beta : ReleaseType::Stable;
+        CheckForUpdate(true);
+    }
 }

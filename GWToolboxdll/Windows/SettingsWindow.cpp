@@ -108,6 +108,7 @@ namespace {
         {"Débloquer les images par seconde", 8, "fps images seconde"},
         {"Optimiser le jeu", 8, "optimiser performances"},
         {"Bloquer le clavier anglais", 8, "clavier anglais langue"},
+        {"Versions de test", 8, "beta test dev branche mise a jour version"},
         {"Notifications Windows", 8, "notifications windows toast"},
         {"Améliorations du journal de quêtes", 8, "quetes journal"},
         {"Ouvrir les réglages complets", 8, "complets avance tous"},
@@ -634,8 +635,9 @@ void SettingsWindow::DrawLite()
                 ToolboxSettings::LiteModuleSwitch(QuestModule::Instance(), "Améliorations du journal de quêtes");
                 ImGui::TextColored(Lite::muted, "Certains changements demandent de relancer la Toolbox.");
                 Lite::SectionLabel("TOOLBOX");
+                Updater::DrawLiteTestSwitch();
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(Lite::muted, "Version %s", GWTOOLBOXDLL_VERSION);
+                ImGui::TextColored(Lite::muted, "Version %s %s", GWTOOLBOXDLL_VERSION, GWTOOLBOXDLL_VERSION_BETA);
                 ImGui::SameLine();
                 if (Lite::Chip("Ouvrir les réglages complets", false)) {
                     show_full_settings = true;

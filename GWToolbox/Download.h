@@ -17,6 +17,7 @@ struct Release {
     std::string tag_name{};
     std::optional<std::string> body{}; // Github sends null when a release has no description text
     std::vector<Asset> assets{};
+    bool prerelease = false;
 };
 
 // Result of comparing the installed/running exe(s) against the latest release; asset is null when up to date.
