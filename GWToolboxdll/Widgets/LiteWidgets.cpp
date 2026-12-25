@@ -231,6 +231,20 @@ namespace Lite {
         return clicked;
     }
 
+    bool PinButton(const char* id, const bool pinned, const float size)
+    {
+        const auto pos = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(pos.x + size, pos.y + size);
+        const auto clicked = ImGui::InvisibleButton(id, {size, size});
+        const auto hovered = ImGui::IsItemHovered();
+        const auto draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddRectFilled(pos, end, pinned ? IM_COL32(233, 205, 132, 46) : hovered ? IM_COL32(40, 33, 25, 200) : IM_COL32(0, 0, 0, 128), 2.f);
+        draw_list->AddRect(pos, end, pinned || hovered ? IM_COL32(233, 205, 132, 200) : IM_COL32(203, 191, 166, 115), 2.f);
+        const auto icon_size = ImGui::CalcTextSize(ICON_FA_THUMBTACK);
+        draw_list->AddText({pos.x + (size - icon_size.x) / 2.f, pos.y + (size - icon_size.y) / 2.f}, pinned ? IM_COL32(233, 205, 132, 255) : IM_COL32(203, 191, 166, hovered ? 230 : 120), ICON_FA_THUMBTACK);
+        return clicked;
+    }
+
     void FadedImage(ImDrawList* draw_list, IDirect3DTexture9* texture, const ImVec2& min, const ImVec2& max, const int alpha, const float rounding)
     {
         D3DSURFACE_DESC desc{};

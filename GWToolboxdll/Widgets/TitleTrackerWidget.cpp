@@ -458,10 +458,10 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
             const auto rank_width = show_controls ? button * 2.f + 4.f * scale : ImGui::CalcTextSize(rank_text.c_str()).x;
             if (show_controls) {
                 ImGui::SetCursorScreenPos({right_x - rank_width, y});
-                if (Lite::GhostSquareButton("##lock", lock_move ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, button)) {
+                if (Lite::PinButton("##pin", lock_move, button)) {
                     lock_move = !lock_move;
                 }
-                Lite::Tooltip(lock_move ? "Déverrouiller pour pouvoir la déplacer" : "Verrouiller à cet endroit");
+                Lite::Tooltip(lock_move ? "Épinglé : clic pour pouvoir la déplacer" : "Déplaçable : clic pour l'épingler ici");
                 ImGui::SetCursorScreenPos({right_x - button, y});
                 if (Lite::GhostSquareButton("##hide", ICON_FA_TIMES, button)) {
                     hidden_in_map = map_id;

@@ -607,10 +607,10 @@ void SettingsWindow::DrawLite()
                     const auto row_bottom = ImGui::GetCursorScreenPos().y;
                     const auto locked = element->lock_move;
                     ImGui::SetCursorScreenPos({row.x + row_width - lock_button, row.y + (row_bottom - style.ItemSpacing.y - row.y - lock_button) / 2.f});
-                    if (Lite::GhostSquareButton("##lock", locked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, lock_button)) {
+                    if (Lite::PinButton("##pin", locked, lock_button)) {
                         element->lock_move = element->lock_size = !locked;
                     }
-                    Lite::Tooltip(locked ? "Verrouillé : clic pour pouvoir le déplacer" : "Déplaçable : clic pour le verrouiller");
+                    Lite::Tooltip(locked ? "Épinglé : clic pour pouvoir le déplacer" : "Déplaçable : clic pour l'épingler");
                     ImGui::SetCursorScreenPos({row.x, row_bottom});
                     ImGui::PopID();
                 }

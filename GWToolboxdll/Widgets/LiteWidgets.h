@@ -27,6 +27,7 @@ namespace Lite {
     void EndVeilFrame(std::initializer_list<std::pair<float, int>> alpha_stops);
     bool GameSquareButton(const char* id, const char* icon, bool red, float size);
     bool GhostSquareButton(const char* id, const char* icon, float size);
+    bool PinButton(const char* id, bool pinned, float size);
     void FadedImage(ImDrawList* draw_list, IDirect3DTexture9* texture, const ImVec2& min, const ImVec2& max, int alpha, float rounding);
     void SectionLabel(const char* text);
     ImVec2 SwitchSize();
