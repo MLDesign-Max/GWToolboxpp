@@ -1140,7 +1140,7 @@ void Minimap::DrawLiteSettings()
     ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
     ImGui::TextWrapped("%s", snap_to_compass
         ? "Collée à la boussole, elle prend la taille de la boussole du jeu. Bouger ce curseur la décolle."
-        : "Tu peux aussi tirer les traits dorés en bas à droite de la minicarte, si son cadenas est ouvert (onglet Widgets).");
+        : "Tu peux aussi tirer les traits dorés en bas à droite de la minicarte, si elle n'est pas épinglée (onglet Widgets).");
     ImGui::PopStyleColor();
 
     Lite::SectionLabel("CERCLES DE PORTÉE");

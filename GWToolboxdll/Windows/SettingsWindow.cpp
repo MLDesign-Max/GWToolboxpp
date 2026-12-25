@@ -81,7 +81,7 @@ namespace {
         {"Secondes sur les effets", 4, "effets pcons temps restant secondes duree enchantements"},
         {"Cercles de portée", 3, "minicarte cercles portee aggro sorts esprits range"},
         {"Clic à travers la minicarte", 3, "minicarte clic souris"},
-        {"Barre rapide", 5, "widget barre rapide afficher verrouiller"},
+        {"Barre rapide", 5, "widget barre rapide afficher verrouiller epingler"},
         {"Aujourd'hui", 5, "widget aujourd'hui zaishen nicholas"},
         {"Dégâts du groupe", 5, "widget degats groupe damage"},
         {"Suivi de Vanquish", 5, "widget vanquish ennemis"},
@@ -586,7 +586,7 @@ void SettingsWindow::DrawLite()
                 LiteEffectTimers::DrawLiteSettings();
                 break;
             case 5: {
-                Lite::SectionLabel("AFFICHER ET VERROUILLER");
+                Lite::SectionLabel("AFFICHER ET ÉPINGLER");
                 const std::tuple<ToolboxUIElement*, const char*, const char*> widgets[] = {
                     {&QuickBarWidget::Instance(), "Barre rapide", "Coffre, Voyager, Aujourd'hui, Armurerie, personnage, réglages"},
                     {&TodayWidget::Instance(), "Aujourd'hui", "Zaishen du jour et Nicholas"},
