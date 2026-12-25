@@ -1125,6 +1125,7 @@ namespace {
         {"CHANCE ET COFFRES", "partagés par le compte", false},
         {"EXPLOITS", "survie, carrière, titres au max", false},
         {"ARÈNES ET COMBATS", "partagés par le compte", true},
+        {"CAMPAGNES", "missions, vainqueur, élites", false},
     };
 
     struct LiteTitle {
@@ -1134,6 +1135,9 @@ namespace {
         const char* icon;
         bool account;
         const char* wiki;
+        LiteSection open_section = LiteSection::Titles;
+        Campaign open_campaign = Campaign::Core;
+        bool open_hard_mode = false;
     };
 
     constexpr LiteTitle lite_titles[] = {
@@ -1166,6 +1170,21 @@ namespace {
         {GW::Constants::TitleID::Codex, 5, GW::Constants::MapID::Codex_Arena_outpost, nullptr, true, "Codex_Title"},
         {GW::Constants::TitleID::Gamer, 5, GW::Constants::MapID::Fort_Aspenwood_mission, nullptr, true, "Gamer"},
         {GW::Constants::TitleID::Zaishen, 5, GW::Constants::MapID::Zaishen_Challenge_outpost, nullptr, true, "Zaishen_rank"},
+        {GW::Constants::TitleID::ProtectorTyria, 6, GW::Constants::MapID::Lions_Arch_outpost, nullptr, false, "Protector_of_Tyria", LiteSection::Missions, Campaign::Prophecies, false},
+        {GW::Constants::TitleID::GuardianTyria, 6, GW::Constants::MapID::Lions_Arch_outpost, nullptr, false, "Guardian_of_Tyria", LiteSection::Missions, Campaign::Prophecies, true},
+        {GW::Constants::TitleID::VanquisherTyria, 6, GW::Constants::MapID::Lions_Arch_outpost, nullptr, false, "Tyrian_Vanquisher", LiteSection::Vanquish, Campaign::Prophecies, true},
+        {GW::Constants::TitleID::SkillHunterTyria, 6, GW::Constants::MapID::Lions_Arch_outpost, nullptr, false, "Tyrian_Skill_Hunter", LiteSection::Elites, Campaign::Prophecies, false},
+        {GW::Constants::TitleID::ProtectorCantha, 6, GW::Constants::MapID::Kaineng_Center_outpost, nullptr, false, "Protector_of_Cantha", LiteSection::Missions, Campaign::Factions, false},
+        {GW::Constants::TitleID::GuardianCantha, 6, GW::Constants::MapID::Kaineng_Center_outpost, nullptr, false, "Guardian_of_Cantha", LiteSection::Missions, Campaign::Factions, true},
+        {GW::Constants::TitleID::VanquisherCantha, 6, GW::Constants::MapID::Kaineng_Center_outpost, nullptr, false, "Canthan_Vanquisher", LiteSection::Vanquish, Campaign::Factions, true},
+        {GW::Constants::TitleID::SkillHunterCantha, 6, GW::Constants::MapID::Kaineng_Center_outpost, nullptr, false, "Canthan_Skill_Hunter", LiteSection::Elites, Campaign::Factions, false},
+        {GW::Constants::TitleID::ProtectorElona, 6, GW::Constants::MapID::Kamadan_Jewel_of_Istan_outpost, nullptr, false, "Protector_of_Elona", LiteSection::Missions, Campaign::Nightfall, false},
+        {GW::Constants::TitleID::GuardianElona, 6, GW::Constants::MapID::Kamadan_Jewel_of_Istan_outpost, nullptr, false, "Guardian_of_Elona", LiteSection::Missions, Campaign::Nightfall, true},
+        {GW::Constants::TitleID::VanquisherElona, 6, GW::Constants::MapID::Kamadan_Jewel_of_Istan_outpost, nullptr, false, "Elonian_Vanquisher", LiteSection::Vanquish, Campaign::Nightfall, true},
+        {GW::Constants::TitleID::SkillHunterElona, 6, GW::Constants::MapID::Kamadan_Jewel_of_Istan_outpost, nullptr, false, "Elonian_Skill_Hunter", LiteSection::Elites, Campaign::Nightfall, false},
+        {GW::Constants::TitleID::LegendaryGuardian, 6, GW::Constants::MapID::Hall_of_Monuments, nullptr, false, "Legendary_Guardian", LiteSection::Missions, Campaign::Prophecies, true},
+        {GW::Constants::TitleID::LegendaryVanquisher, 6, GW::Constants::MapID::Hall_of_Monuments, nullptr, false, "Legendary_Vanquisher", LiteSection::Vanquish, Campaign::Prophecies, true},
+        {GW::Constants::TitleID::LegendarySkillHunter, 6, GW::Constants::MapID::Hall_of_Monuments, nullptr, false, "Legendary_Skill_Hunter", LiteSection::Elites, Campaign::Prophecies, false},
     };
 
     struct LiteTitleLabels {
@@ -1445,7 +1464,15 @@ namespace {
         }
 
         if (hovered) LiteTitleTooltip(s);
-        if (clicked) {
+        if (clicked && s.def->open_section != LiteSection::Titles) {
+            lite_section = s.def->open_section;
+            lite_campaign[s.def->open_section] = s.def->open_campaign;
+            if (s.def->open_section != LiteSection::Elites && hard_mode != s.def->open_hard_mode) {
+                hard_mode = s.def->open_hard_mode;
+                CompletionWindow::Instance().CheckProgress();
+            }
+        }
+        else if (clicked) {
             const std::wstring page = TextUtils::StringToWString(s.def->wiki);
             LiteAskWiki([page] {
                 GW::GameThread::Enqueue([page] { GuiUtils::OpenWiki(page); });
