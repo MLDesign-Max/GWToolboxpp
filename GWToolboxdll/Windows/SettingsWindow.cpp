@@ -589,15 +589,15 @@ void SettingsWindow::DrawLite()
             case 5: {
                 Lite::SectionLabel("AFFICHER ET ÉPINGLER");
                 const std::tuple<ToolboxUIElement*, const char*, const char*> widgets[] = {
-                    {&QuickBarWidget::Instance(), "Barre rapide", "Coffre, Voyager, Aujourd'hui, Armurerie, personnage, réglages"},
-                    {&TodayWidget::Instance(), "Aujourd'hui", "Zaishen du jour et Nicholas"},
+                    {&QuickBarWidget::Instance(), "Barre rapide", nullptr},
+                    {&TodayWidget::Instance(), "Aujourd'hui", "Zaishen et Nicholas"},
                     {&PartyDamage::Instance(), "Dégâts du groupe", "Pourcentage et trait doré à côté du groupe"},
-                    {&VanquishWidget::Instance(), "Suivi de Vanquish", "Ennemis tués et restants"},
-                    {&TitleTrackerWidget::Instance(), "Titre de la zone", "Le titre que la zone fait monter, rang par rang"},
-                    {&TimerWidget::Instance(), "Chrono", "Temps passé en zone"},
+                    {&VanquishWidget::Instance(), "Suivi de Vanquish", nullptr},
+                    {&TitleTrackerWidget::Instance(), "Titre de la zone", nullptr},
+                    {&TimerWidget::Instance(), "Chrono", nullptr},
                     {&SkillbarWidget::Instance(), "Rechargement des compétences", "Cadran doré et temps restant sur ta barre"},
                     {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},
-                    {&LitePconsWidget::Instance(), "Barre de pcons", "Allumer, couper et suivre tes consommables"},
+                    {&LitePconsWidget::Instance(), "Barre de pcons", nullptr},
                 };
                 const auto lock_button = 22.f * scale;
                 for (const auto& [element, label, help] : widgets) {
@@ -611,7 +611,7 @@ void SettingsWindow::DrawLite()
                     if (Lite::PinButton("##pin", locked, lock_button)) {
                         element->lock_move = element->lock_size = !locked;
                     }
-                    Lite::Tooltip(locked ? "Épinglé : clic pour pouvoir le déplacer" : "Déplaçable : clic pour l'épingler");
+                    Lite::Tooltip(locked ? "Désépingler" : "Épingler");
                     ImGui::SetCursorScreenPos({row.x, row_bottom});
                     ImGui::PopID();
                 }
@@ -627,11 +627,11 @@ void SettingsWindow::DrawLite()
             case 8:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");
                 ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
-                ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Le jeu bloque à 90 images/s, même si ton écran va plus haut");
+                ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Lève la limite de 90 images/s");
                 ToolboxSettings::LiteModuleSwitch(CodeOptimiserModule::Instance(), "Optimiser le jeu", "Accélère certaines fonctions internes de Guild Wars");
                 ToolboxSettings::LiteModuleSwitch(KeyboardLanguageFix::Instance(), "Bloquer le clavier anglais", "Empêche le jeu d'ajouter le clavier en-US à Windows");
                 Lite::SectionLabel("NOTIFICATIONS ET QUÊTES");
-                ToolboxSettings::LiteModuleSwitch(ToastNotifications::Instance(), "Notifications Windows", "Quand il se passe quelque chose en jeu et que la fenêtre est en arrière-plan");
+                ToolboxSettings::LiteModuleSwitch(ToastNotifications::Instance(), "Notifications Windows", "Quand le jeu est en arrière-plan");
                 ToolboxSettings::LiteModuleSwitch(QuestModule::Instance(), "Améliorations du journal de quêtes");
                 ImGui::TextColored(Lite::muted, "Certains changements demandent de relancer la Toolbox.");
                 Lite::SectionLabel("TOOLBOX");
@@ -649,7 +649,7 @@ void SettingsWindow::DrawLite()
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.91f, 0.8f, 0.52f, 0.45f));
                 if (ImGui::BeginPopup("##quit_toolbox")) {
                     ImGui::TextUnformatted("Quitter la Toolbox ?");
-                    ImGui::TextColored(Lite::muted, "Toutes ses fenêtres se ferment jusqu'au prochain lancement.");
+                    ImGui::TextColored(Lite::muted, "Jusqu'au prochain lancement.");
                     Lite::PushActionButtonStyle();
                     if (ImGui::Button("Quitter") || ImGui::IsItemClicked()) {
                         GW::GameThread::Enqueue([] { GWToolbox::SignalTerminate(); });

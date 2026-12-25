@@ -294,8 +294,10 @@ namespace {
     {
         ImGui::BeginTooltip();
         ImGui::TextColored(Lite::gold, "%s", m->Name());
-        ImGui::SameLine();
-        ImGui::TextUnformatted(section == LiteSection::Outposts && !m->is_completed ? "· on t'envoie à l'avant-poste débloqué le plus proche" : "· clic : voyager");
+        if (section == LiteSection::Outposts && !m->is_completed) {
+            ImGui::SameLine();
+            ImGui::TextUnformatted("· au plus proche");
+        }
         switch (section) {
             case LiteSection::Missions:
                 LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutAreaComplete(m->Area(), hard_mode ? CompletionCheck::HardMode : CompletionCheck::NormalMode), "Encore à faire pour");
@@ -567,13 +569,15 @@ namespace {
                           on ? lite_gold : hovered ? lite_gold_hover : lite_bronze, on ? 1.5f : 1.f);
             const auto tally = LiteTabTally(section, campaign);
             const auto line = ImGui::GetTextLineHeight();
-            const auto top = min.y + (height - line * 2.f) / 2.f;
+            const auto top = min.y + (height - line * 2.f - 7.f * scale) / 2.f;
             const auto text_x = min.x + (first ? 14.f : 22.f) * scale;
-            Lite::ShadowText(draw_list, {text_x, top}, on ? lite_gold : lite_text, LiteCampaignLabel(campaign));
-            const auto earns_title = campaign != Campaign::EyeOfTheNorth && (section == LiteSection::Missions || section == LiteSection::Vanquish);
-            const auto title_name = section == LiteSection::Vanquish ? "Vainqueur" : hard_mode ? "Gardien" : "Protecteur";
-            const auto count = earns_title ? std::format("{} · {}/{}", title_name, tally.done, tally.total) : std::format("{}/{}", tally.done, tally.total);
-            Lite::ShadowText(draw_list, {text_x, top + line}, lite_muted, count.c_str());
+            const auto complete = tally.total && tally.done == tally.total;
+            const auto name = complete ? std::format("{} " ICON_FA_CHECK, LiteCampaignLabel(campaign)) : std::string(LiteCampaignLabel(campaign));
+            Lite::ShadowText(draw_list, {text_x, top}, on || complete ? lite_gold : lite_text, name.c_str());
+            const auto count = std::format("{}/{}", tally.done, tally.total);
+            Lite::ShadowText(draw_list, {text_x, top + line}, complete ? lite_gold : lite_muted, count.c_str());
+            const auto bar_min = ImVec2(text_x, top + line * 2.f + 4.f * scale);
+            LiteGauge(draw_list, bar_min, {bar_min.x + 64.f * scale, bar_min.y + 3.f * scale}, LiteFraction(tally), on);
         }
         ImGui::SetCursorScreenPos({origin.x, origin.y + height + 8.f * scale});
     }
@@ -657,7 +661,7 @@ namespace {
         const auto list = LiteList(section, campaign);
         const auto tally = LiteCount(section, list);
         const auto left = tally.total - tally.done;
-        const char* noun = section == LiteSection::Vanquish ? "zones à vaincre" : section == LiteSection::Outposts ? "avant-postes à débloquer" : lite_dungeons && campaign == Campaign::EyeOfTheNorth ? "donjons à finir" : "missions à finir";
+        const char* noun = section == LiteSection::Vanquish ? "zones encore à vaincre" : section == LiteSection::Outposts ? "avant-postes encore fermés" : lite_dungeons && campaign == Campaign::EyeOfTheNorth ? "donjons encore à finir" : "missions encore à finir";
         const auto start_y = ImGui::GetCursorPosY();
         if (section == LiteSection::Missions && campaign == Campaign::EyeOfTheNorth) {
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.f * scale);
@@ -672,7 +676,7 @@ namespace {
             LiteToolbar("", true);
         }
         else {
-            LiteToolbar(std::format("{} {} en {}", left, noun, LiteCampaignLabel(campaign)), true);
+            LiteToolbar(std::format("{} {}", left, noun), true);
         }
         ImGui::Dummy({0.f, 4.f * scale});
         LiteBeginList("##lite_list");
@@ -684,7 +688,7 @@ namespace {
         }
         if (!shown) {
             const auto title = std::format("{} terminé", LiteCampaignLabel(campaign));
-            LiteEmpty(Lite::Image("completion", "missions.png"), title.c_str(), "Tout est fait ici. Coupe « Masquer ce qui est fait » pour revoir la liste.");
+            LiteEmpty(Lite::Image("completion", "missions.png"), title.c_str(), "");
         }
         LiteEndList();
     }
@@ -757,13 +761,11 @@ namespace {
         const auto draw_list = ImGui::GetWindowDrawList();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.f * scale);
         ImGui::TextColored(Lite::muted, "CHASSEUR DE COMPÉTENCES ÉLITES");
-        ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· titres de %s", chosen_player_name_s.c_str());
         const auto core = counts.by_campaign.contains(Campaign::Core) ? counts.by_campaign.at(Campaign::Core) : LiteTally{};
-        constexpr std::pair<const char*, Campaign> titles[] = {
-            {"Tyrien", Campaign::Prophecies},
-            {"Canthien", Campaign::Factions},
-            {"Élonien", Campaign::Nightfall},
+        const std::pair<const char*, Campaign> titles[] = {
+            {LiteCampaignLabel(Campaign::Prophecies), Campaign::Prophecies},
+            {LiteCampaignLabel(Campaign::Factions), Campaign::Factions},
+            {LiteCampaignLabel(Campaign::Nightfall), Campaign::Nightfall},
         };
         LiteTally tallies[3];
         int maxed = 0;
@@ -818,7 +820,7 @@ namespace {
                 if (hovered) {
                     ImGui::BeginTooltip();
                     ImGui::TextColored(gold, ICON_FA_STAR " Légendaire · %d sur 3", maxed);
-                    ImGui::TextColored(muted, "Terminer les 3 titres de campagne");
+                    ImGui::TextColored(muted, "Les 3 titres de campagne");
                     for (int k = 0; k < 3; k++) {
                         const auto title_done = tallies[k].total && tallies[k].done == tallies[k].total;
                         ImGui::TextColored(title_done ? gold : ImGui::ColorConvertU32ToFloat4(lite_text), "%s", titles[k].first);
@@ -940,7 +942,7 @@ namespace {
             Lite::PopActionButtonStyle();
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                ImGui::SetTooltip(can_check ? "La Toolbox passe ta secondaire sur chaque profession débloquée pour lire tes compétences, puis remet la tienne." : "Possible seulement avec ce perso, en avant-poste.");
+                ImGui::SetTooltip(can_check ? "Change ta secondaire un instant pour lire tes compétences." : "En avant-poste, avec ce perso.");
             }
         }
         ImGui::EndPopup();
@@ -1016,7 +1018,6 @@ namespace {
         const auto per_row = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x - 28.f * scale + gap) / (tile + gap)));
         size_t shown = 0;
         for (const auto& [campaign, skills] : groups) {
-            const auto title_for = campaign == Campaign::Core ? "compte pour les 3 titres" : campaign == Campaign::Prophecies ? "titre tyrien" : campaign == Campaign::Factions ? "titre canthien" : "titre élonien";
             LiteTally group;
             for (const auto s : skills) {
                 group.total++;
@@ -1025,8 +1026,10 @@ namespace {
             if (settings.lite_hide_done && group.done == group.total) continue;
             ImGui::SetCursorPosX(14.f * scale);
             ImGui::TextColored(Lite::gold, "%s", LiteCampaignLabel(campaign));
-            ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· %s", title_for);
+            if (campaign == Campaign::Core) {
+                ImGui::SameLine();
+                ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "· compte pour les 3 titres");
+            }
             const auto right_text = settings.lite_hide_done ? std::format("{} à capturer sur {}", group.total - group.done, group.total) : std::format("{}/{} capturées", group.done, group.total);
             ImGui::SameLine();
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(right_text.c_str()).x - 14.f * scale);
@@ -1039,9 +1042,7 @@ namespace {
                 LiteGridTile(s, tile, s->is_completed, [s, campaign] {
                     ImGui::TextColored(Lite::gold, "%s", s->Name());
                     ImGui::SameLine();
-                    ImGui::Text("· %s", s->is_completed ? "capturée par ce perso" : LiteCampaignLabel(campaign));
-                    const auto on_map = !s->is_completed && !WorldMapWidget::GetEliteBosses(s->SkillId()).empty();
-                    ImGui::TextColored(Lite::muted, on_map ? "Clic : carte ou wiki" : "Clic : page wiki");
+                    ImGui::Text("· %s", s->is_completed ? "capturée" : LiteCampaignLabel(campaign));
                     LiteCharactersTooltip(CompletionWindow::GetCharactersWithoutSkillUnlocked(s->SkillId()), "Encore à capturer pour");
                 }, [s] {
                     if (!s->is_completed && !WorldMapWidget::GetEliteBosses(s->SkillId()).empty()) {
@@ -1058,7 +1059,7 @@ namespace {
             ImGui::Dummy({0.f, 6.f * scale});
         }
         if (!shown) {
-            LiteEmpty(Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(std::max(lite_profession, 0))), "Toutes capturées", "Coupe « Masquer ce qui est fait » pour revoir les élites.");
+            LiteEmpty(Resources::GetProfessionIcon(static_cast<GW::Constants::Profession>(std::max(lite_profession, 0))), "Toutes capturées", "");
         }
         LiteEndList();
     }
@@ -1086,9 +1087,6 @@ namespace {
             ImGui::SetCursorScreenPos({origin.x + (cell - tile) / 2.f, origin.y});
             LiteGridTile(m, tile, m->is_completed, [m] {
                 ImGui::TextColored(Lite::gold, "%s", m->Name());
-                ImGui::SameLine();
-                ImGui::TextUnformatted(m->is_completed ? "· débloqué" : "· pas encore débloqué");
-                ImGui::TextColored(Lite::muted, "Clic : page wiki");
             }, [m] { LiteAskWiki([m] { m->OnClick(); }); });
             if (!m->is_completed) {
                 const auto badge = ImVec2(origin.x + (cell + tile) / 2.f - 4.f * scale, origin.y + tile - 4.f * scale);
@@ -1109,7 +1107,7 @@ namespace {
             ImGui::Dummy({0.f, 0.f});
         }
         if (!shown) {
-            LiteEmpty(nullptr, "Tous débloqués", "Coupe « Masquer ce qui est fait » pour revoir les héros.");
+            LiteEmpty(nullptr, "Tous débloqués", "");
         }
         LiteEndList();
     }
@@ -1314,14 +1312,13 @@ namespace {
             const auto line = std::format("Faction : {} / {}", LiteThousands(current), LiteThousands(max));
             if (s.faction_full) {
                 ImGui::TextColored(ImColor(IM_COL32(224, 122, 95, 255)), "%s", line.c_str());
-                ImGui::TextColored(Lite::muted, "Ce que tu gagnes en plus est perdu tant que tu ne l'échanges pas.");
+                ImGui::TextColored(Lite::muted, "Surplus perdu : échange ta faction.");
             }
             else {
                 ImGui::TextUnformatted(line.c_str());
             }
         }
-        if (s.def->account) ImGui::TextColored(Lite::muted, "Titre partagé par tout le compte");
-        ImGui::TextColored(Lite::muted, "Clic : page wiki");
+        if (s.def->account) ImGui::TextColored(Lite::muted, "Titre de compte");
         ImGui::EndTooltip();
     }
 
@@ -1474,8 +1471,8 @@ namespace {
         const auto scale = ImGui::FontScale();
         if (!LiteTitlesLive()) {
             const auto player = GetPlayerName();
-            const auto text = std::format("Le jeu ne donne les titres que du perso connecté. Choisis {} pour les voir.", player ? TextUtils::WStringToString(player) : "ton perso en jeu");
-            LiteEmpty(nullptr, "Titres lus en direct", text.c_str());
+            const auto text = std::format("Choisis {} pour voir ses titres.", player ? TextUtils::WStringToString(player) : "ton perso en jeu");
+            LiteEmpty(nullptr, "Perso non connecté", text.c_str());
             return;
         }
         auto states = LiteTitleStates(lite_titles_pvp);
@@ -1707,10 +1704,6 @@ namespace {
         ImGui::SameLine(0.f, 6.f * scale);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Lite::gold, hard ? "Mode difficile" : "Mode normal");
-        if (locked) {
-            ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.64f, 0.62f, 0.57f, 1.f), "seul mode possible");
-        }
     }
 
     void LiteWikiBubble()
@@ -1723,7 +1716,6 @@ namespace {
         ImGui::SetNextWindowPos({lite_wiki_anchor.x + 12.f * scale, lite_wiki_anchor.y + 12.f * scale}, ImGuiCond_Appearing);
         if (!ImGui::BeginPopup("##lite_wiki")) return;
         Lite::GoldTitle("Ouvrir la page wiki ?");
-        ImGui::TextColored(Lite::muted, "Elle s'ouvre dans ton navigateur.");
         ImGui::Checkbox("Ne plus demander", &settings.lite_wiki_no_ask);
         Lite::PushActionButtonStyle();
         if (ImGui::Button("Ouvrir")) {
@@ -1891,7 +1883,7 @@ namespace {
         const auto chosen = LiteChosen();
         if (!LiteHasData(chosen)) {
             const auto title = std::format("Pas encore lu pour {}", chosen_player_name_s);
-            LiteEmpty(chosen ? Resources::GetProfessionIcon(chosen->profession) : nullptr, title.c_str(), "Connecte-toi une fois avec ce perso : la Toolbox lit sa complétion en entrant en jeu, puis la garde. Tu pourras ensuite la consulter depuis n'importe quel perso.");
+            LiteEmpty(chosen ? Resources::GetProfessionIcon(chosen->profession) : nullptr, title.c_str(), "Connecte-toi une fois avec ce perso.");
             return;
         }
         ImGui::Dummy({0.f, 2.f * scale});

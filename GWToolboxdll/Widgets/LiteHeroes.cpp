@@ -428,12 +428,12 @@ void LiteHeroes::DrawSettings()
         Lite::ShortcutRow(std::format("Héros {}", i + 1).c_str(), &settings.flag_hero[i], column);
     }
     ImGui::PushTextWrapPos(0.f);
-    ImGui::TextColored(Lite::muted, "Une touche passe en mode drapeau : clique ensuite sur la minicarte ou au sol. Deuxième appui : le drapeau s'enlève.");
+    ImGui::TextColored(Lite::muted, "Touche, puis clic au sol ou sur la minicarte. Rappuie pour enlever.");
     ImGui::PopTextWrapPos();
 
     Lite::SectionLabel("MES FORMATIONS");
     ImGui::PushTextWrapPos(0.f);
-    ImGui::TextColored(Lite::muted, "La touche d'une formation pose tous les drapeaux d'un coup, autour de toi. Rappuie pour les enlever.");
+    ImGui::TextColored(Lite::muted, "Rappuie pour enlever les drapeaux.");
     ImGui::PopTextWrapPos();
     selected_formation = std::clamp(selected_formation, 0, static_cast<int>(settings.formations.size()) - 1);
     DrawRadar(settings.formations[selected_formation], 176.f * scale);

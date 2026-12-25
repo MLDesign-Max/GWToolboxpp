@@ -205,7 +205,6 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         const auto switch_hovered = ImGui::IsItemHovered();
         DrawSwitch(draw_list, {origin.x, origin.y + (header_height - track.y) / 2.f}, enabled);
         draw_list->AddText({origin.x + track.x + 8.f * scale, origin.y + (header_height - line) / 2.f}, enabled ? ImGui::GetColorU32(gold) : switch_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(203, 191, 166, 255), label);
-        Tooltip(enabled ? "Clic pour couper tous les pcons" : "Clic pour rallumer les pcons cochés");
 
         const auto square = 16.f * scale;
         const auto controls_width = square * 2.f + 4.f * scale;
@@ -216,12 +215,12 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         if (GhostSquareButton("##collapse", settings.collapsed ? ICON_FA_CHEVRON_DOWN : ICON_FA_MINUS, square)) {
             settings.collapsed = !settings.collapsed;
         }
-        Tooltip(settings.collapsed ? "Déplier la barre" : "Replier : garder seulement l'interrupteur");
+        Tooltip(settings.collapsed ? "Déplier" : "Replier");
         ImGui::SetCursorScreenPos({controls_x + square + 4.f * scale, controls_y});
         if (GhostSquareButton("##close", ICON_FA_TIMES, square)) {
             visible = false;
         }
-        Tooltip("Fermer la barre (l'icône Pcons de la barre rapide la rouvre)");
+        Tooltip("Fermer");
 
         auto bottom = origin.y + header_height;
         if (!settings.collapsed) {
@@ -331,11 +330,11 @@ void LitePconsWidget::DrawLiteSettings()
     switch_row("Afficher la barre de pcons", &visible, "L'interrupteur de la barre allume ou coupe tous les pcons");
 
     SectionLabel("MA BARRE");
-    ImGui::TextColored(muted, "Coche ceux à afficher (aussi possible avec le + de la barre).");
+    ImGui::TextColored(muted, "Coche ceux à afficher.");
     DrawPconGroups(30.f * scale, false, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
 
     SectionLabel("FONCTIONNEMENT");
-    switch_row("Compléter depuis le coffre", &Pcon::refill_if_below_threshold, "En avant-poste, reprend des pcons dans le coffre quand il en manque");
+    switch_row("Compléter depuis le coffre", &Pcon::refill_if_below_threshold, "En avant-poste");
     switch_row("Couper un pcon introuvable", &Pcon::disable_when_not_found, "Arrête un pcon quand il n'y en a plus dans ton inventaire");
     auto& pcon_settings = window.settings;
     auto stop_at_end = pcon_settings.disable_cons_on_mission_completion;
@@ -344,7 +343,7 @@ void LitePconsWidget::DrawLiteSettings()
         pcon_settings.disable_cons_on_dungeon_completion = stop_at_end;
         pcon_settings.disable_cons_on_vanquish_completion = stop_at_end;
     }
-    switch_row("Couper en quittant la zone", &pcon_settings.disable_pcons_on_map_change, "Tout s'arrête quand tu quittes une zone de combat");
+    switch_row("Couper en quittant la zone", &pcon_settings.disable_pcons_on_map_change, "Zones de combat");
     switch_row("Un réglage par personnage", &Pcon::pcons_by_character, "Chaque personnage garde ses propres pcons allumés");
     auto hide_effects = Pcon::suppress_drunk_effect && Pcon::suppress_lunar_skills;
     if (switch_row("Cacher l'ivresse et les lunars", &hide_effects, "Pas d'écran flou ni de messages d'ivresse, pas de compétences lunaires")) {

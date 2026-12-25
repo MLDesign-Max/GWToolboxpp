@@ -1139,8 +1139,8 @@ void Minimap::DrawLiteSettings()
     is_movable = is_resizable = !snap_to_compass;
     ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
     ImGui::TextWrapped("%s", snap_to_compass
-        ? "Collée à la boussole, elle prend la taille de la boussole du jeu. Bouger ce curseur la décolle."
-        : "Tu peux aussi tirer les traits dorés en bas à droite de la minicarte, si elle n'est pas épinglée (onglet Widgets).");
+        ? "Bouger le curseur la décolle de la boussole."
+        : "Ou tire son coin doré, si elle n'est pas épinglée.");
     ImGui::PopStyleColor();
 
     Lite::SectionLabel("CERCLES DE PORTÉE");
@@ -1163,7 +1163,7 @@ void Minimap::DrawLiteFireflySettings()
     Lite::SectionLabel("LUCIOLES");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
-    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "En or, après « Y aller » ou « Farmer ». Au farm Nicholas, jusqu'aux ennemis qui lâchent l'objet") && !quest.draw_guide_trail) {
+    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "En or, après « Y aller » ou « Farmer »") && !quest.draw_guide_trail) {
         QuestModule::ClearGuideDestination();
     }
 

@@ -461,7 +461,7 @@ void TitleTrackerWidget::Draw(IDirect3DDevice9*)
                 if (Lite::PinButton("##pin", lock_move, button)) {
                     lock_move = !lock_move;
                 }
-                Lite::Tooltip(lock_move ? "Épinglé : clic pour pouvoir la déplacer" : "Déplaçable : clic pour l'épingler ici");
+                Lite::Tooltip(lock_move ? "Désépingler" : "Épingler");
                 ImGui::SetCursorScreenPos({right_x - button, y});
                 if (Lite::GhostSquareButton("##hide", ICON_FA_TIMES, button)) {
                     hidden_in_map = map_id;

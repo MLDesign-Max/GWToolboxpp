@@ -1191,7 +1191,7 @@ namespace {
         ImGui::SetCursorScreenPos({origin.x, origin.y + cell_height * 2.f});
         ImGui::Dummy({width, 2.f * scale});
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-        ImGui::TextColored(Lite::muted, "Ajouter ou retirer une profession · compétences restantes à capturer");
+        ImGui::TextColored(Lite::muted, "Élites restantes à capturer");
         ImGui::PopTextWrapPos();
     }
 
@@ -1420,8 +1420,6 @@ namespace {
                         ImGui::Text("Cartographe du continent");
                         ImGui::SameLine();
                         ImGui::TextColored(Lite::gold, "%.0f %%", 100.f * explored / coverable);
-                        ImGui::SameLine();
-                        ImGui::TextColored(Lite::muted, "· le Cartographe surligne ce qu'il reste");
                     }
                     else {
                         ImGui::TextUnformatted("Le Cartographe surligne ce qu'il reste à explorer");
@@ -1430,7 +1428,7 @@ namespace {
                 case LiteLayer::Zones:
                     ImGui::TextColored(ImVec4(0.95f, 0.71f, 0.66f, 1.f), "%d", lite_locked_drawn);
                     ImGui::SameLine();
-                    ImGui::TextUnformatted("avant-postes pas encore ouverts pour ce perso");
+                    ImGui::TextUnformatted("avant-postes encore fermés");
                     break;
                 case LiteLayer::Quests: {
                     const auto log = GW::QuestMgr::GetQuestLog();
@@ -1556,7 +1554,7 @@ namespace {
         if (boss->note) {
             ImGui::TextColored(Lite::muted, "%s", boss->note);
         }
-        ImGui::TextDisabled("Clic : voyager au plus près · clic droit : plus d'options");
+        ImGui::TextDisabled("Clic droit : options");
         ImGui::EndTooltip();
     }
 } // namespace

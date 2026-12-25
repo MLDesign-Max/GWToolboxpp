@@ -75,5 +75,5 @@ void LiteEffectTimers::Draw(IDirect3DDevice9*)
 void LiteEffectTimers::DrawLiteSettings()
 {
     Lite::SectionLabel("EFFETS");
-    ToolboxSettings::LiteModuleSwitch(Instance(), "Secondes sur les effets", "Le temps exact qui reste sur chaque effet au-dessus de ta barre : pcons, enchantements, sorts reçus. Orange sous 30 s, rouge sous 10 s");
+    ToolboxSettings::LiteModuleSwitch(Instance(), "Secondes sur les effets", "Orange sous 30 s, rouge sous 10 s");
 }

@@ -710,7 +710,7 @@ namespace Lite {
         draw_list->AddRect(min, max, border, 3.f * scale, 0, clashing ? 1.5f : 1.f);
         const auto text_color = clashing ? IM_COL32(240, 150, 130, 255) : shortcut->key || is_capturing ? IM_COL32(241, 226, 189, 255) : ImGui::GetColorU32(muted);
         draw_list->AddText({min.x + 8.f * scale, min.y + (height - ImGui::GetTextLineHeight()) / 2.f}, text_color, label.c_str());
-        Tooltip("Clic, puis appuie sur la combinaison. Retour arrière pour enlever, Échap pour annuler.");
+        Tooltip("Retour arrière : enlever · Échap : annuler");
     }
 
     void ShortcutConflict(Shortcut* shortcut)
@@ -1213,7 +1213,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
         if (GhostSquareButton("##close", ICON_FA_TIMES, ghost)) {
             visible = false;
         }
-        Tooltip("Fermer (le bouton Aujourd'hui de la barre rapide le rouvre)");
+        Tooltip("Fermer");
         if (!collapsed) {
             ImGui::Dummy({0.f, 2.f});
             GoldDivider();
@@ -1368,7 +1368,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                             ImGui::SetCursorPosY(row_top + std::max(tooltip_icon, ImGui::GetTextLineHeight() * 2.f + 3.f * scale) + 6.f * scale);
                             ImGui::PopID();
                         }
-                        ImGui::TextColored(muted, "Stock de ton inventaire et de ton coffre.");
+                        ImGui::TextColored(muted, "Inventaire + coffre");
                         ImGui::EndTooltip();
                     }
                 }

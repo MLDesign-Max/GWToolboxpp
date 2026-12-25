@@ -2064,7 +2064,7 @@ void CartographerWidget::Draw(IDirect3DDevice9*)
             GW::GameThread::Enqueue([on] { SetEnabled(on); });
         }
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(visible ? "Cartographe actif. Clic pour le masquer." : "Cartographe masqué. Clic pour l'afficher.");
+            ImGui::SetTooltip(visible ? "Masquer le Cartographe" : "Afficher le Cartographe");
         }
         ImGui::PopStyleColor();
     }
