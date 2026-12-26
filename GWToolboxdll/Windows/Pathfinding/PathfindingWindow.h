@@ -94,6 +94,8 @@ public:
         const GW::Vec2f& goal_world_pos,
         GW::GamePos& out_portal_pos);
 
+    static bool GetNextDungeonLevelExit(GW::GamePos& out_exit_pos);
+
 private:
 
 };
