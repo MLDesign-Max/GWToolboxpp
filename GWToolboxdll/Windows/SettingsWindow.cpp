@@ -81,7 +81,7 @@ namespace {
         {"Secondes sur les effets", 4, "effets pcons temps restant secondes duree enchantements"},
         {"Cercles de portée", 3, "minicarte cercles portee aggro sorts esprits range"},
         {"Clic à travers la minicarte", 3, "minicarte clic souris"},
-        {"Barre rapide", 5, "widget barre rapide afficher verrouiller epingler"},
+        {"Barre rapide", 5, "widget barre rapide afficher verrouiller epingler icones coffre voyager armurerie completion builds personnage"},
         {"Aujourd'hui", 5, "widget aujourd'hui zaishen nicholas"},
         {"Dégâts du groupe", 5, "widget degats groupe damage"},
         {"Suivi de Vanquish", 5, "widget vanquish ennemis"},
@@ -613,6 +613,9 @@ void SettingsWindow::DrawLite()
                     }
                     Lite::Tooltip(locked ? "Désépingler" : "Épingler");
                     ImGui::SetCursorScreenPos({row.x, row_bottom});
+                    if (element == &QuickBarWidget::Instance() && element->visible) {
+                        QuickBarWidget::Instance().DrawIconSettings();
+                    }
                     ImGui::PopID();
                 }
                 break;
