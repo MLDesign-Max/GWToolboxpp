@@ -1253,7 +1253,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     TravelWindow::Instance().TravelNearest(quest->map_id);
                     QuestModule::SetGuideDestination(quest->map_id);
                 }
-                Tooltip(QuestModule::GetSettings().draw_guide_trail ? "Y aller (avant-poste le plus proche), puis suivre les lucioles" : "Y aller (avant-poste le plus proche)");
+                Tooltip(QuestModule::GetSettings().draw_guide_trail ? "Y aller (avant-poste le plus proche), puis suivre le guide lumineux" : "Y aller (avant-poste le plus proche)");
                 ImGui::PopID();
             }
 
@@ -1382,7 +1382,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                     QuestModule::ClearGuideDestination();
                 }
                 const auto hovered = ImGui::IsItemHovered();
-                Tooltip("Rendre les lucioles à la quête");
+                Tooltip("Rendre le guide lumineux à la quête");
                 draw_list->AddRectFilled(strip_pos, strip_end, hovered ? IM_COL32(184, 135, 62, 56) : IM_COL32(0, 0, 0, 102), 3.f);
                 draw_list->AddRect(strip_pos, strip_end, IM_COL32(233, 205, 132, hovered ? 255 : 170), 3.f);
                 const auto pad = 8.f * scale;
@@ -1393,7 +1393,7 @@ void TodayWidget::Draw(IDirect3DDevice9*)
                 auto x = dot.x + 12.f * scale;
                 const auto hunt = QuestModule::GetGuideHunt();
                 static GuiUtils::EncString hunt_target_name;
-                auto lead = QuestModule::IsGuideArrived() ? "Arrivé · " : "Lucioles vers ";
+                auto lead = QuestModule::IsGuideArrived() ? "Arrivé · " : "Vers ";
                 auto name = Resources::GetMapName(guide_map)->string();
                 if (hunt.active && hunt.target_agent) {
                     lead = "Vers ";
