@@ -1151,11 +1151,11 @@ void Minimap::DrawLiteSettings()
     }
 }
 
-void Minimap::DrawLiteFireflySettings()
+void Minimap::DrawLiteTrailSettings()
 {
     const auto font_scale = ImGui::FontScale();
     const auto chip_spacing = 6.f * font_scale;
-    Lite::SectionLabel("LUCIOLES");
+    Lite::SectionLabel("GUIDE LUMINEUX");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
     if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail) && !quest.draw_guide_trail) {
@@ -1198,27 +1198,49 @@ void Minimap::DrawLiteFireflySettings()
         ImGui::EndPopup();
     }
 
-    ImGui::TextUnformatted("Intensité");
-    struct IntensityPreset {
+    const auto preset_chip = [&](const char* label, const bool on) {
+        const auto clicked = Lite::Chip(label, on);
+        ImGui::SameLine(0.f, chip_spacing);
+        return clicked;
+    };
+    auto restyle = false;
+
+    ImGui::TextUnformatted("Quantité");
+    struct QuantityPreset {
         const char* label;
         float density;
         float life;
     };
-    constexpr IntensityPreset intensity_presets[] = {
-        {"Discrètes", 0.5f, 3.f},
-        {"Normales", 1.f, 3.75f},
-        {"Denses", 2.f, 4.5f},
+    constexpr QuantityPreset quantity_presets[] = {
+        {"Peu", 0.5f, 3.f},
+        {"Normale", 1.f, 3.75f},
+        {"Beaucoup", 2.f, 4.5f},
     };
-    for (const auto& preset : intensity_presets) {
-        const auto on = quest.quest_trail_density == preset.density && quest.quest_trail_life == preset.life;
-        if (Lite::Chip(preset.label, on)) {
-            quest.quest_trail_density = preset.density;
-            quest.quest_trail_life = preset.life;
-            QuestModule::UpdateQuestTrailStyle();
-        }
-        ImGui::SameLine(0.f, chip_spacing);
+    for (const auto& preset : quantity_presets) {
+        if (!preset_chip(preset.label, quest.quest_trail_density == preset.density && quest.quest_trail_life == preset.life)) continue;
+        quest.quest_trail_density = preset.density;
+        quest.quest_trail_life = preset.life;
+        restyle = true;
     }
     ImGui::NewLine();
+
+    struct ScalePreset {
+        const char* label;
+        float scale;
+    };
+    const auto scale_row = [&](const char* title, const std::initializer_list<ScalePreset> presets, float& value) {
+        ImGui::TextUnformatted(title);
+        for (const auto& preset : presets) {
+            if (!preset_chip(preset.label, value == preset.scale)) continue;
+            value = preset.scale;
+            restyle = true;
+        }
+        ImGui::NewLine();
+    };
+    scale_row("Taille", {{"Fine", 0.5f}, {"Moyenne", 0.75f}, {"Grande", 1.f}}, quest.quest_trail_size);
+    scale_row("Hauteur", {{"Au ras du sol", 0.35f}, {"Basse", 0.6f}, {"Haute", 1.f}}, quest.quest_trail_height);
+
+    if (restyle) QuestModule::UpdateQuestTrailStyle();
     if (redraw_quest_paths) QuestModule::RedrawQuestPaths();
 }
 

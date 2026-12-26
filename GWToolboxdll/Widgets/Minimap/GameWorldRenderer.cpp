@@ -255,9 +255,7 @@ namespace {
         std::vector<TrailSample> samples;
         size_t draped = 0;
         size_t head = 0;
-        unsigned int color = 0;
-        float density = 1.f;
-        float life = 3.75f;
+        GameWorldRenderer::QuestTrailStyle style;
         float goal_x = 0.f, goal_y = 0.f;
         std::vector<Firefly> fireflies;
         float spawn_budget = 0.f;
@@ -367,8 +365,8 @@ namespace {
         std::erase_if(trail.fireflies, [clock_s](const Firefly& f) { return clock_s - f.born >= f.life; });
 
         constexpr float drift_speed = 30.f;
-        const auto spacing = 70.f / std::clamp(trail.density, 0.25f, 3.f);
-        const auto life = std::clamp(trail.life, 1.f, 8.f);
+        const auto spacing = 70.f / std::clamp(trail.style.density, 0.25f, 3.f);
+        const auto life = std::clamp(trail.style.life, 1.f, 8.f);
 
         DrapeQuestTrail(trail, player->z);
         if (trail.samples.size() >= 2 && trail.draped >= 2) {
@@ -417,6 +415,9 @@ namespace {
 
         const auto now = static_cast<float>(std::fmod(clock_s, 3600.0));
         const auto axes = CameraFacingAxes();
+        const auto color = trail.style.color;
+        const auto size = std::clamp(trail.style.size, 0.25f, 2.f);
+        const auto height = std::clamp(trail.style.height, 0.1f, 2.f);
         static std::vector<D3DVertex> tris;
         tris.clear();
         for (const auto& f : trail.fireflies) {
@@ -432,12 +433,12 @@ namespace {
             const auto envelope = std::sin(DirectX::XM_PI * age / f.life);
             const auto twinkle = 0.75f + 0.25f * std::sin(now * 5.f + k * 1.7f);
             const auto alpha = envelope * fade * twinkle;
-            const auto lift = 55.f + 25.f * Hash01(f.seed + 31337) + 20.f * std::sin(now * 1.6f + k * 0.9f);
+            const auto lift = height * (55.f + 25.f * Hash01(f.seed + 31337) + 20.f * std::sin(now * 1.6f + k * 0.9f));
             const auto z = f.z - z_lift - lift;
-            const auto core = 6.f + 6.f * envelope;
-            AddGlowDisc(tris, axes, x, y, z, core * 7.f, WithAlpha(trail.color, 0.16f * alpha), WithAlpha(trail.color, 0.f));
-            AddGlowDisc(tris, axes, x, y, z, core * 2.6f, WithAlpha(trail.color, 0.45f * alpha), WithAlpha(trail.color, 0.f));
-            AddGlowDisc(tris, axes, x, y, z, core, WithAlpha(Brighten(trail.color), alpha), WithAlpha(Brighten(trail.color), 0.f));
+            const auto core = size * (6.f + 6.f * envelope);
+            AddGlowDisc(tris, axes, x, y, z, core * 7.f, WithAlpha(color, 0.16f * alpha), WithAlpha(color, 0.f));
+            AddGlowDisc(tris, axes, x, y, z, core * 2.6f, WithAlpha(color, 0.45f * alpha), WithAlpha(color, 0.f));
+            AddGlowDisc(tris, axes, x, y, z, core, WithAlpha(Brighten(color), alpha), WithAlpha(Brighten(color), 0.f));
         }
         if (tris.size() < 3) return;
 
@@ -1083,7 +1084,7 @@ void GameWorldRenderer::DrawSettingsInternal()
     DrawSettings();
 }
 
-void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, const unsigned int color, const float density, const float life)
+void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, const QuestTrailStyle& style)
 {
     std::lock_guard lock(quest_trail_mutex);
     auto& trail = quest_trail;
@@ -1092,9 +1093,7 @@ void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, co
     trail.head = 0;
     if (trail.map_id != GW::Map::GetMapID()) trail.fireflies.clear();
     trail.map_id = GW::Map::GetMapID();
-    trail.color = color;
-    trail.density = density;
-    trail.life = life;
+    trail.style = style;
     constexpr float sample_spacing = 40.f;
     for (size_t i = 0; i + 1 < points.size(); i++) {
         const auto& a = points[i];
@@ -1120,12 +1119,10 @@ void GameWorldRenderer::SetQuestTrail(const std::vector<GW::GamePos>& points, co
     quest_trail_active = trail.samples.size() >= 2 || !trail.fireflies.empty();
 }
 
-void GameWorldRenderer::SetQuestTrailStyle(const unsigned int color, const float density, const float life)
+void GameWorldRenderer::SetQuestTrailStyle(const QuestTrailStyle& style)
 {
     std::lock_guard lock(quest_trail_mutex);
-    quest_trail.color = color;
-    quest_trail.density = density;
-    quest_trail.life = life;
+    quest_trail.style = style;
 }
 
 void GameWorldRenderer::ClearQuestTrail()
