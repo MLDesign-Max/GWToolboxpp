@@ -279,7 +279,8 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
     const auto ring_radius = radius + 8.f * scale + bubble / 2.f;
     const auto count = heroes.size() + 3;
     const auto step = std::max(ToRadians(12.67f), (bubble + 5.f * scale) / ring_radius);
-    const auto first_angle = ToRadians(274.f);
+    const auto bottom_left = ToRadians(135.f);
+    const auto first_angle = bottom_left + step * static_cast<float>(count - 1) / 2.f;
     const auto flagging = Minimap::FlaggingIndex();
     constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     for (size_t i = 0; i < count; i++) {
