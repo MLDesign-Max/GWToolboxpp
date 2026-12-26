@@ -785,7 +785,7 @@ void LootBeaconsModule::DrawSettingsInternal()
 void LootBeaconsModule::DrawLiteSettings()
 {
     Lite::SectionLabel("BUTIN");
-    ToolboxSettings::LiteModuleSwitch(Instance(), "Halo sous le butin", "Une lueur au sol sous les objets qui méritent d'être ramassés");
+    ToolboxSettings::LiteModuleSwitch(Instance(), "Halo sous le butin");
     ImGui::TextUnformatted("Objets concernés");
     const auto gap = 6.f * ImGui::FontScale();
     if (Lite::Chip("Dorés", rarity_gold.enabled)) {
