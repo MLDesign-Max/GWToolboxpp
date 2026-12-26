@@ -1159,7 +1159,6 @@ void QuickBarWidget::DrawQuitRow(const float content_width)
     ImGui::SetCursorScreenPos({pos.x + 10.f * scale, box_top + 8.f * scale});
     ImGui::BeginGroup();
     ImGui::TextColored(ImVec4(0.95f, 0.91f, 0.82f, 1.f), "Quitter la Toolbox ?");
-    ImGui::TextColored(muted, "Elle se ferme jusqu'au prochain lancement.");
     ImGui::Dummy({0.f, 2.f * scale});
     PushActionButtonStyle();
     if (ImGui::Button("Quitter") || ImGui::IsItemClicked()) {

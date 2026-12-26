@@ -1203,7 +1203,7 @@ namespace {
             case LiteLayer::Exploration: {
                 Lite::GoldTitle("Exploration");
                 auto carto = CartographerWidget::GetEnabled();
-                if (Lite::SwitchRow("Cartographe", &carto, "Montre ce qu'il reste à explorer", width)) {
+                if (Lite::SwitchRow("Cartographe", &carto, nullptr, width)) {
                     GW::GameThread::Enqueue([carto] { CartographerWidget::SetEnabled(carto); });
                 }
                 if (carto) {
@@ -1212,11 +1212,11 @@ namespace {
             } break;
             case LiteLayer::Zones:
                 Lite::GoldTitle("Zones");
-                Lite::SwitchRow("Zones verrouillées en rouge", &settings.highlight_locked_areas, "Avant-postes pas encore ouverts", width);
-                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Même fermées, la carte se recharge", width)) {
+                Lite::SwitchRow("Zones verrouillées en rouge", &settings.highlight_locked_areas, nullptr, width);
+                if (Lite::SwitchRow("Toutes les zones", &settings.showing_all_outposts, "Recharge la carte", width)) {
                     GW::GameThread::Enqueue([] { WorldMapWidget::ShowAllOutposts(settings.showing_all_outposts); });
                 }
-                Lite::SwitchRow("Lignes de la minicarte", &settings.show_lines_on_world_map, "Les tracés de la minicarte", width);
+                Lite::SwitchRow("Lignes de la minicarte", &settings.show_lines_on_world_map, nullptr, width);
                 break;
             case LiteLayer::Quests:
                 Lite::GoldTitle("Quêtes");
@@ -1229,14 +1229,13 @@ namespace {
                     settings.showing_all_quests = true;
                     QuestModule::FetchMissingQuestInfo();
                 }
-                Lite::SwitchRow("Couleur par quête", &settings.apply_quest_colors, "Une teinte par quête sur la carte", width);
+                Lite::SwitchRow("Couleur par quête", &settings.apply_quest_colors, nullptr, width);
                 break;
             case LiteLayer::Elites:
                 Lite::GoldTitle("Élites");
                 LiteEliteProfessionPicker(width);
                 Lite::SwitchRow("Masquer les capturées", &settings.hide_captured_elites, nullptr, width);
                 Lite::SwitchRow("Couleur par profession", &settings.color_elite_icons_by_profession, nullptr, width);
-                ImGui::TextColored(Lite::muted, "Campagne : suit le continent affiché");
                 break;
         }
         Lite::GoldDivider();
@@ -1422,7 +1421,7 @@ namespace {
                         ImGui::TextColored(Lite::gold, "%.0f %%", 100.f * explored / coverable);
                     }
                     else {
-                        ImGui::TextUnformatted("Le Cartographe surligne ce qu'il reste à explorer");
+                        ImGui::TextUnformatted("Cartographe");
                     }
                 } break;
                 case LiteLayer::Zones:
