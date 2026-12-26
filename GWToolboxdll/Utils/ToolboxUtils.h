@@ -156,6 +156,10 @@ namespace GW {
         void PingCompass(const GW::GamePos& position);
 
         bool IsPreSearing(const GW::Constants::MapID map_id = (GW::Constants::MapID)0);
+
+        bool IsEnclosedMap(GW::Constants::MapID map_id = (GW::Constants::MapID)0);
+
+        bool IsInMissionInstance();
     } // namespace Map
 
     namespace SkillbarMgr {

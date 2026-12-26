@@ -2136,22 +2136,22 @@ namespace {
         return false;
     }
 
-    bool BuildCrossMapRouteResolvingDst(GW::Constants::MapID from_map, const GW::GamePos& start, const GW::Vec2f& start_wm, const GW::Vec2f& to_world, std::vector<GW::Vec2f>& out_points, std::vector<HiddenPathSegment>& out_hidden, GW::Constants::MapID* out_to_map = nullptr)
+    bool BuildCrossMapRouteResolvingDst(GW::Constants::MapID from_map, const GW::GamePos& start, const GW::Vec2f& start_wm, const GW::Vec2f& to_world, std::vector<GW::Vec2f>& out_points, std::vector<HiddenPathSegment>& out_hidden, GW::Constants::MapID* out_to_map = nullptr, const bool goal_may_be_on_from_map = true)
     {
         std::vector<GW::Constants::MapID> candidates;
         // Same-map preference: if the goal falls inside from_map's own bounds, route there first (avoids an overlap detour).
-        if (PathfindingWindow::IsWorldPosOnMap(to_world, from_map)) candidates.push_back(from_map);
+        if (goal_may_be_on_from_map && PathfindingWindow::IsWorldPosOnMap(to_world, from_map)) candidates.push_back(from_map);
         for (auto m : RankCandidateMapsForWorldPos(to_world, from_map)) {
             if (std::find(candidates.begin(), candidates.end(), m) == candidates.end()) candidates.push_back(m);
         }
         // Legacy single resolve as a last resort so behaviour never regresses when ranking finds nothing.
         if (candidates.empty()) {
-            const auto m = WorldMapWidget::GetMapIdForLocation(to_world);
+            const auto m = WorldMapWidget::GetMapIdForLocation(to_world, goal_may_be_on_from_map ? GW::Constants::MapID::None : from_map);
             if (m != GW::Constants::MapID::None) candidates.push_back(m);
         }
 
         for (const auto to_map : candidates) {
-            if (to_map == GW::Constants::MapID::None) continue;
+            if (to_map == GW::Constants::MapID::None || (to_map == from_map && !goal_may_be_on_from_map)) continue;
             if (!GetCachedMapInfo(to_map)) LoadMapFromDAT(to_map);
             GW::GamePos goal;
             if (!WorldMapWidget::WorldMapToGamePos(to_world, goal, to_map)) continue;
@@ -2821,7 +2821,7 @@ bool PathfindingWindow::GetNextPortalToward(GW::Constants::MapID from_map, const
 
 namespace {
     // Blocking. Full cross-map route between two world-map positions into `out` (world coords, PATH_BREAK between maps). False on failure.
-    bool ComputeRoute(const GW::Vec2f& from_world, const GW::Vec2f& to_world, std::vector<GW::Vec2f>& out)
+    bool ComputeRoute(const GW::Vec2f& from_world, const GW::Vec2f& to_world, std::vector<GW::Vec2f>& out, const bool goal_may_be_on_current_map)
     {
         out.clear();
         const auto from_map = GW::Map::GetMapID();
@@ -2833,7 +2833,7 @@ namespace {
         // Resolve the (possibly ambiguous) destination by trying ranked candidate maps until one connects. The same-map
         // preference lives inside the resolver, so a goal within the current bounds is still tried first.
         std::vector<HiddenPathSegment> hidden;
-        return BuildCrossMapRouteResolvingDst(from_map, start, from_world, to_world, out, hidden);
+        return BuildCrossMapRouteResolvingDst(from_map, start, from_world, to_world, out, hidden, nullptr, goal_may_be_on_current_map);
     }
 
     // Blocking. A* across `map_id` (its game coords), leg out in world coords. No shared state, so callers keep their route. False if no path.
@@ -3005,13 +3005,13 @@ void PathfindingWindow::ClearWorldMapRoute()
     ClearPortalPairLines();
 }
 
-bool PathfindingWindow::CalculateRoute(const GW::Vec2f& from_world, const GW::Vec2f& to_world, std::vector<GW::Vec2f>* out)
+bool PathfindingWindow::CalculateRoute(const GW::Vec2f& from_world, const GW::Vec2f& to_world, std::vector<GW::Vec2f>* out, const bool goal_may_be_on_current_map)
 {
     if (!out) return false;
     std::scoped_lock route_lock(route_mutex); // one build at a time; see route_mutex
     RouteJobScope job_scope;                 // defer eviction while we hold MilePath*
     PathCalcScope calc_scope;                // flag the calc so the window's progress bar shows for this flow too
-    return ComputeRoute(from_world, to_world, *out);
+    return ComputeRoute(from_world, to_world, *out, goal_may_be_on_current_map);
 }
 
 bool PathfindingWindow::RecalculateSegment(GW::Constants::MapID map_id, const GW::GamePos& from, const GW::GamePos& to, std::vector<GW::Vec2f>* out, std::vector<GW::GamePos>* out_game)
