@@ -124,8 +124,15 @@ public:
     // against the scene depth buffer identically and occlusion is controlled from one place (these settings).
     static bool GetOccludeBehindTerrain();
 
-    static void SetQuestTrail(const std::vector<GW::GamePos>& points, unsigned int color, float density, float life);
-    static void SetQuestTrailStyle(unsigned int color, float density, float life);
+    struct QuestTrailStyle {
+        unsigned int color = 0;
+        float density = 1.f;
+        float life = 3.75f;
+        float size = 0.75f;
+        float height = 0.6f;
+    };
+    static void SetQuestTrail(const std::vector<GW::GamePos>& points, const QuestTrailStyle& style);
+    static void SetQuestTrailStyle(const QuestTrailStyle& style);
     static void ClearQuestTrail();
 
 private:
