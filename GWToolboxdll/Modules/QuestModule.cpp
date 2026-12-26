@@ -571,12 +571,7 @@ namespace {
                     have_goal = WorldMapWidget::GamePosToWorldMap(quest->marker, goal);
             }
             if (!have_goal) {
-                cqp->CancelCalculation();
-                cqp->route_world.clear();
-                cqp->route_map.clear();
-                cqp->calculated_at = 0;
-                cqp->route_failed_at = 0;
-                cqp->UpdateUI();
+                ClearCalculatedPath(quest_id);
                 return;
             }
             if (GetSquareDistance(goal, cqp->goal_world) > 10.f * 10.f) {
