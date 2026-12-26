@@ -518,7 +518,7 @@ void Updater::Draw(IDirect3DDevice9*)
 void Updater::DrawLiteTestSwitch()
 {
     auto test_versions = settings.update_release_type == ReleaseType::Beta;
-    if (Lite::SwitchRow("Versions de test", &test_versions, "Reçois aussi les versions de la branche de test, avant leur sortie officielle")) {
+    if (Lite::SwitchRow("Versions de test", &test_versions)) {
         settings.update_release_type = test_versions ? ReleaseType::Beta : ReleaseType::Stable;
         CheckForUpdate(true);
     }

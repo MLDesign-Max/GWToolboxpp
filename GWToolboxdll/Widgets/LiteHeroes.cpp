@@ -315,7 +315,7 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
                 for (const auto& dot : formation_dots) {
                     draw_list->AddCircleFilled({middle.x + dot.x * scale, middle.y + dot.y * scale}, 1.75f * scale, glyph_color);
                 }
-                Lite::Tooltip("Formations : poser tous les drapeaux d'un coup");
+                Lite::Tooltip("Formations");
                 if (clicked) {
                     ImGui::OpenPopup("##lite_formations");
                 }
@@ -418,7 +418,7 @@ void LiteHeroes::DrawSettings()
     EnsureDefaults();
     const auto scale = ImGui::FontScale();
     Lite::SectionLabel("ANNEAU AUTOUR DE LA MINICARTE");
-    Lite::SwitchRow("Anneau de bulles autour de la minicarte", &settings.show_ring, "Seulement en zone de combat, une bulle par héros présent");
+    Lite::SwitchRow("Anneau de bulles autour de la minicarte", &settings.show_ring, "En zone de combat");
     Lite::SectionLabel("UNE TOUCHE PAR HÉROS");
     const auto gap = 16.f * scale;
     const auto column = (ImGui::GetContentRegionAvail().x - gap) / 2.f;
@@ -436,9 +436,6 @@ void LiteHeroes::DrawSettings()
     ImGui::PopTextWrapPos();
 
     Lite::SectionLabel("MES FORMATIONS");
-    ImGui::PushTextWrapPos(0.f);
-    ImGui::TextColored(Lite::muted, "Rappuie pour enlever les drapeaux.");
-    ImGui::PopTextWrapPos();
     selected_formation = std::clamp(selected_formation, 0, static_cast<int>(settings.formations.size()) - 1);
     DrawRadar(settings.formations[selected_formation], 176.f * scale);
     ImGui::SameLine(0.f, gap);
@@ -521,7 +518,6 @@ void LiteHeroes::DrawSettings()
         renaming_formation = selected_formation;
         snprintf(rename_buffer, sizeof(rename_buffer), "%s", "Ma formation");
     }
-    Lite::Tooltip("Part de la formation choisie : glisse les héros sur le schéma, puis choisis une touche");
     ImGui::SameLine();
     const auto can_copy = ToolboxUtils::IsExplorable();
     ImGui::BeginDisabled(!can_copy);
@@ -529,6 +525,8 @@ void LiteHeroes::DrawSettings()
         CopyFlags(settings.formations[selected_formation]);
     }
     ImGui::EndDisabled();
-    Lite::Tooltip(can_copy ? "Reprend les drapeaux posés en jeu dans la formation choisie" : "Pose tes drapeaux en zone de combat, puis copie-les ici");
-    Lite::SwitchRow("Orienter vers la cible", &settings.face_target, "Sinon, la formation suit la direction où tu regardes");
+    if (!can_copy && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("En zone de combat");
+    }
+    Lite::SwitchRow("Orienter vers la cible", &settings.face_target);
 }
