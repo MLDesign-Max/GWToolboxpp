@@ -220,17 +220,61 @@ namespace {
         draw_list->AddImageRounded(texture, min, max, uv0, uv1, tint, rounding);
     }
 
-    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size, float zoom)
+    std::unordered_map<IDirect3DTexture9*, ImVec4> lite_opaque_bounds;
+
+    std::optional<ImVec4> LiteOpaqueBounds(IDirect3DTexture9* texture)
+    {
+        if (const auto found = lite_opaque_bounds.find(texture); found != lite_opaque_bounds.end()) return found->second;
+        D3DSURFACE_DESC desc;
+        if (FAILED(texture->GetLevelDesc(0, &desc)) || desc.Format != D3DFMT_A8R8G8B8 || !desc.Width || !desc.Height) return std::nullopt;
+        D3DLOCKED_RECT locked;
+        if (FAILED(texture->LockRect(0, &locked, nullptr, D3DLOCK_READONLY))) return std::nullopt;
+        auto min_x = desc.Width, min_y = desc.Height, max_x = 0u, max_y = 0u;
+        for (auto y = 0u; y < desc.Height; y++) {
+            const auto row = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(locked.pBits) + y * locked.Pitch);
+            for (auto x = 0u; x < desc.Width; x++) {
+                if ((row[x] >> 24) < 24) continue;
+                min_x = std::min(min_x, x);
+                min_y = std::min(min_y, y);
+                max_x = std::max(max_x, x + 1);
+                max_y = std::max(max_y, y + 1);
+            }
+        }
+        texture->UnlockRect(0);
+        if (max_x <= min_x || max_y <= min_y) return std::nullopt;
+        const auto w = static_cast<float>(desc.Width);
+        const auto h = static_cast<float>(desc.Height);
+        const ImVec4 bounds = {static_cast<float>(min_x) / w, static_cast<float>(min_y) / h, static_cast<float>(max_x) / w, static_cast<float>(max_y) / h};
+        lite_opaque_bounds.emplace(texture, bounds);
+        return bounds;
+    }
+
+    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size)
     {
         IDirect3DTexture9* icons_out[4] = {nullptr};
         const auto count = m->GetLoadedIcons(icons_out);
+        if (!count) return;
+        if (m->IconUv0().x != m->IconUv1().x || m->IconUv0().y != m->IconUv1().y) {
+            for (size_t i = 0; i < count; i++) {
+                draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), m->IconUv1());
+            }
+            return;
+        }
+        ImVec4 bounds = {1.f, 1.f, 0.f, 0.f};
         for (size_t i = 0; i < count; i++) {
-            const auto sprite_set = m->IconUv0().x != m->IconUv1().x || m->IconUv0().y != m->IconUv1().y;
-            const auto uv0 = m->IconUv0();
-            const auto uv1 = sprite_set ? m->IconUv1() : ImGui::CalculateUvCrop(icons_out[i], {size, size});
-            const auto center = ImVec2((uv0.x + uv1.x) / 2.f, (uv0.y + uv1.y) / 2.f);
-            const auto half = ImVec2((uv1.x - uv0.x) / (2.f * zoom), (uv1.y - uv0.y) / (2.f * zoom));
-            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, {center.x - half.x, center.y - half.y}, {center.x + half.x, center.y + half.y});
+            const auto layer = LiteOpaqueBounds(icons_out[i]).value_or(ImVec4{0.f, 0.f, 1.f, 1.f});
+            bounds = {std::min(bounds.x, layer.x), std::min(bounds.y, layer.y), std::max(bounds.z, layer.z), std::max(bounds.w, layer.w)};
+        }
+        D3DSURFACE_DESC desc;
+        const auto aspect_known = SUCCEEDED(icons_out[0]->GetLevelDesc(0, &desc)) && desc.Height;
+        const auto texture_aspect = aspect_known ? static_cast<float>(desc.Width) / static_cast<float>(desc.Height) : 1.f;
+        const auto content_aspect = (bounds.z - bounds.x) * texture_aspect / (bounds.w - bounds.y);
+        const auto fit = size * 0.84f;
+        const auto draw_w = content_aspect >= 1.f ? fit : fit * content_aspect;
+        const auto draw_h = content_aspect >= 1.f ? fit / content_aspect : fit;
+        const ImVec2 draw_min = {min.x + (size - draw_w) / 2.f, min.y + (size - draw_h) / 2.f};
+        for (size_t i = 0; i < count; i++) {
+            draw_list->AddImage(icons_out[i], draw_min, {draw_min.x + draw_w, draw_min.y + draw_h}, {bounds.x, bounds.y}, {bounds.z, bounds.w});
         }
     }
 
@@ -406,9 +450,7 @@ namespace {
                     }
                 }
                 else {
-                    const auto info = GW::Map::GetMapInfo(m->Area());
-                    const auto mission_place = section == LiteSection::Outposts && info && info->type == GW::RegionType::MissionOutpost;
-                    LiteIcons(draw_list, m, icon_min, icon_size, section == LiteSection::Vanquish || mission_place ? 1.7f : 1.f);
+                    LiteIcons(draw_list, m, icon_min, icon_size);
                 }
             }
             if (m->IsDaily()) {
@@ -1895,7 +1937,8 @@ namespace {
         Lite::ShadowText(draw_list, {chip_pos.x + 13.f * scale + icon_size, chip_pos.y + (chip_size.y - text_size.y) / 2.f}, lite_text, chip_text.c_str());
         LiteCharacterMenu();
 
-        const auto mode_width = lite_section == LiteSection::Vanquish ? 300.f * scale : lite_section == LiteSection::Missions ? 190.f * scale : 0.f;
+        const auto has_mode = lite_section == LiteSection::Vanquish || lite_section == LiteSection::Missions;
+        const auto mode_width = has_mode ? 2.f * 26.f * scale + 12.f * scale + ImGui::CalcTextSize("Mode difficile").x + 8.f * scale : 0.f;
         if (mode_width > 0.f) {
             ImGui::SameLine(style.WindowPadding.x + content_width - ghost - mode_width - 10.f * scale);
             LiteModeToggle(lite_section);

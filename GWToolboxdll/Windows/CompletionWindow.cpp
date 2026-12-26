@@ -1,5 +1,7 @@
 #include "stdafx.h"
 
+#include <optional>
+
 #include <GWCA/Context/PreGameContext.h>
 #include <GWCA/Context/CharContext.h>
 #include <GWCA/Context/WorldContext.h>
