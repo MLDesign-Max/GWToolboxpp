@@ -2023,18 +2023,17 @@ void CartographerWidget::DrawLiteWorldMapOptions(const float width)
     struct LiteOption {
         const char* setting;
         const char* label;
-        const char* help;
     };
     constexpr LiteOption lite_options[] = {
-        {"show_fog", "Brouillard restant", "En vert, ce qu'il reste à explorer"},
-        {"show_stand_cells", "Cases où se placer", "Où dévoiler le plus de brouillard"},
-        {"show_whole_continent", "Tout le continent", "Sinon, seulement la carte où tu es"},
-        {"set_quest_marker", "Marqueur de quête", "Tes points deviennent un marqueur"},
+        {"show_fog", "Brouillard restant"},
+        {"show_stand_cells", "Cases où se placer"},
+        {"show_whole_continent", "Tout le continent"},
+        {"set_quest_marker", "Marqueur de quête"},
     };
     for (const auto& lite : lite_options) {
         const auto opt = std::ranges::find_if(kOptions, [&lite](const Option& o) { return strcmp(o.setting, lite.setting) == 0; });
         if (opt == std::end(kOptions)) continue;
-        if (Lite::SwitchRow(lite.label, opt->flag, lite.help, width) && opt->on_change) {
+        if (Lite::SwitchRow(lite.label, opt->flag, nullptr, width) && opt->on_change) {
             GW::GameThread::Enqueue([on_change = opt->on_change] { on_change(); });
         }
     }

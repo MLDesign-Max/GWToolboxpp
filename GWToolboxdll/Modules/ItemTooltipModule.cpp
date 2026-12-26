@@ -600,10 +600,10 @@ void ItemTooltipModule::DrawLiteSettings()
 {
     const auto scale = ImGui::FontScale();
     Lite::SectionLabel("DANS LA BULLE DES OBJETS");
-    Lite::SwitchRow("Prix chez les marchands", &settings.show_trader_prices, "Runes, insignes, teintures, inscriptions, matériaux. Prix lus sur Kamadan.");
-    Lite::SwitchRow("Recyclage", &settings.show_salvage_info, "Les matériaux que l'objet peut donner");
-    Lite::SwitchRow("Prix des matériaux de recyclage", &settings.show_trader_value_for_mats, "Ajoute le prix marchand à côté de chaque matériau");
-    Lite::SwitchRow("Nicholas le Voyageur", &settings.show_nicholas_info, "Combien il en prend, et quand");
+    Lite::SwitchRow("Prix chez les marchands", &settings.show_trader_prices, "Prix lus sur Kamadan");
+    Lite::SwitchRow("Recyclage", &settings.show_salvage_info, "Matériaux obtenus");
+    Lite::SwitchRow("Prix des matériaux de recyclage", &settings.show_trader_value_for_mats);
+    Lite::SwitchRow("Nicholas le Voyageur", &settings.show_nicholas_info);
 
     Lite::SectionLabel("NICHOLAS : PRÉVENIR JUSQU'À");
     constexpr std::pair<const char*, uint32_t> horizons[] = {{"1 mois", 31}, {"2 mois", 61}, {"6 mois", 183}, {"Toujours", 0}};
