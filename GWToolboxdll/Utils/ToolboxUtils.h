@@ -159,6 +159,8 @@ namespace GW {
 
         bool IsEnclosedMap(GW::Constants::MapID map_id = (GW::Constants::MapID)0);
 
+        GW::Constants::MapID GetNextDungeonLevel(GW::Constants::MapID map_id = (GW::Constants::MapID)0);
+
         bool IsInMissionInstance();
     } // namespace Map
 

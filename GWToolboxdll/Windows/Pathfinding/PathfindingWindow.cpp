@@ -2819,6 +2819,30 @@ bool PathfindingWindow::GetNextPortalToward(GW::Constants::MapID from_map, const
     return true;
 }
 
+bool PathfindingWindow::GetNextDungeonLevelExit(GW::GamePos& out_exit_pos)
+{
+    const auto current_level = GW::Map::GetMapID();
+    const auto next_level = GW::Map::GetNextDungeonLevel(current_level);
+    if (next_level == GW::Constants::MapID::None) return false;
+
+    for (const auto& conn : portal_connections.GetAll()) {
+        if (conn.from_type == Pathing::ConnectionType::Disabled || conn.to_type == Pathing::ConnectionType::Disabled) continue;
+        const auto leads_down = conn.from_map == current_level && conn.to_map == next_level;
+        const auto leads_up = !conn.IsOneWay() && conn.from_map == next_level && conn.to_map == current_level;
+        if (!leads_down && !leads_up) continue;
+        const auto& exit_pos = leads_down ? conn.from_pos : conn.to_pos;
+        out_exit_pos = {exit_pos.x, exit_pos.y, 0};
+        return true;
+    }
+
+    std::vector<Pathing::PortalProp> portals;
+    Pathing::ParsePortalPropsFromMapContext(GW::GetMapContext(), portals);
+    std::erase_if(portals, [current_level](const Pathing::PortalProp& portal) { return IsPortalConnected(current_level, portal.pos); });
+    if (portals.size() != 1) return false;
+    out_exit_pos = {portals.front().pos.x, portals.front().pos.y, 0};
+    return true;
+}
+
 namespace {
     // Blocking. Full cross-map route between two world-map positions into `out` (world coords, PATH_BREAK between maps). False on failure.
     bool ComputeRoute(const GW::Vec2f& from_world, const GW::Vec2f& to_world, std::vector<GW::Vec2f>& out, const bool goal_may_be_on_current_map)
