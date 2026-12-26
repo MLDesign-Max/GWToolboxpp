@@ -2188,7 +2188,7 @@ bool InventoryManager::IsSameItem(const GW::Item* item1, const GW::Item* item2)
 void InventoryManager::DrawLiteTraderSettings()
 {
     Lite::SectionLabel("NÉGOCIANTS");
-    Lite::SwitchRow("Quantité dans la fenêtre des négociants", &settings.trader_quantity_control, "Achète ou vends plusieurs lots d'un coup, à gauche du bouton Acheter");
+    Lite::SwitchRow("Quantité dans la fenêtre des négociants", &settings.trader_quantity_control, "Plusieurs lots d'un coup");
     Lite::SwitchRow("Message dans le chat à la fin d'un lot", &settings.trader_chat_summary);
     ImGui::TextUnformatted("Quantité proposée à la vente");
     if (Lite::Chip("1 lot", !settings.trader_sell_all_by_default)) settings.trader_sell_all_by_default = false;

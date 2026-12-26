@@ -165,7 +165,7 @@ namespace {
                 const auto pencil_hovered = ImGui::IsMouseHoveringRect(pencil_min, {pencil_min.x + pencil_size.x, pencil_min.y + pencil_size.y});
                 draw_list->AddText(pencil_min, pencil_hovered ? gold : ImGui::GetColorU32(Lite::muted), ICON_FA_PEN);
                 if (pencil_hovered) {
-                    ImGui::SetTooltip("Modifier le dossier : renommer, supprimer, changer les builds");
+                    ImGui::SetTooltip("Modifier le dossier");
                 }
                 *edit_clicked = clicked && pencil_hovered;
             }
@@ -958,7 +958,7 @@ namespace {
                 pcons_draft = build.pcons;
             }
             Lite::Tooltip("Modifier les pcons de ce build");
-            Lite::SwitchRow("Charger aussi ses pcons", &settings.auto_load_pcons, "Ta barre de pcons prend la liste de ce build");
+            Lite::SwitchRow("Charger aussi ses pcons", &settings.auto_load_pcons);
         }
 
         void BeginList(const char* id)
@@ -1039,7 +1039,7 @@ namespace {
                 ImGui::PopID();
             }
             if (!any_shown) {
-                MutedWrapped(searching ? "Aucun build ne correspond." : "Aucun build pour l'instant. Ajoute ta barre actuelle ou colle un code.");
+                MutedWrapped(searching ? "Aucun build ne correspond." : "Aucun build");
             }
             ImGui::EndChild();
 
@@ -1088,12 +1088,12 @@ namespace {
                         Load(teambuilds[footer_folder], static_cast<size_t>(footer_build));
                     }
                     Lite::PopActionButtonStyle();
-                    Lite::Tooltip("Charge ce build sur ton personnage (en avant-poste)");
+                    Lite::Tooltip("En avant-poste");
                     ImGui::SameLine();
                     if (ImGui::Button(ICON_FA_COMMENT " Envoyer", {half_width, 0.f})) {
                         Send(teambuilds[footer_folder], static_cast<size_t>(footer_build));
                     }
-                    Lite::Tooltip("Envoie le code du build dans le chat d'équipe");
+                    Lite::Tooltip("Dans le chat d'équipe");
                 }
             }
             else {
@@ -1232,7 +1232,7 @@ namespace {
                 ImGui::PopID();
             }
             if (!team_count) {
-                MutedWrapped("Aucune équipe de héros. Compose ton groupe en jeu puis enregistre-le.");
+                MutedWrapped("Aucune équipe de héros");
             }
             ImGui::EndChild();
 
@@ -1249,7 +1249,7 @@ namespace {
                     team.Load();
                 }
                 Lite::PopActionButtonStyle();
-                Lite::Tooltip("Ajoute les héros et charge toutes leurs barres (en avant-poste)");
+                Lite::Tooltip("En avant-poste");
                 ImGui::SameLine();
                 if (Lite::GhostSquareButton("##save_team", ICON_FA_USERS, folder_button)) {
                     HeroBuildsWindow::Instance().AddFromCurrentTeam();
