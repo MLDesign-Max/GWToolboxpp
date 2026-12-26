@@ -279,7 +279,8 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
     const auto ring_radius = radius + 8.f * scale + bubble / 2.f;
     const auto count = heroes.size() + 3;
     const auto step = std::max(ToRadians(12.67f), (bubble + 5.f * scale) / ring_radius);
-    const auto first_angle = ToRadians(274.f);
+    const auto bottom_left = ToRadians(135.f);
+    const auto first_angle = bottom_left + step * static_cast<float>(count - 1) / 2.f;
     const auto flagging = Minimap::FlaggingIndex();
     constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     for (size_t i = 0; i < count; i++) {
@@ -310,7 +311,10 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
             draw_list->AddCircle(middle, bubble / 2.f - 0.5f, active || hovered ? IM_COL32(241, 213, 142, 255) : IM_COL32(184, 135, 62, 220), 0, active ? 2.f : 1.f);
             const auto glyph_color = active ? IM_COL32(26, 18, 8, 255) : ImGui::GetColorU32(Lite::gold);
             if (is_formations) {
-                SmallText(draw_list, middle, glyph_color, "F");
+                constexpr std::array<ImVec2, 5> formation_dots = {{{0.f, -5.2f}, {-5.4f, -0.6f}, {5.4f, -0.6f}, {-3.f, 4.8f}, {3.f, 4.8f}}};
+                for (const auto& dot : formation_dots) {
+                    draw_list->AddCircleFilled({middle.x + dot.x * scale, middle.y + dot.y * scale}, 1.75f * scale, glyph_color);
+                }
                 Lite::Tooltip("Formations");
                 if (clicked) {
                     ImGui::OpenPopup("##lite_formations");
@@ -318,7 +322,7 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
                 DrawFormationMenu();
             }
             else if (is_all) {
-                SmallText(draw_list, middle, glyph_color, "T");
+                SmallText(draw_list, middle, glyph_color, ICON_FA_FLAG);
                 Lite::Tooltip("Tout le groupe : clic, puis clique sur la minicarte\nClic droit : enlever le drapeau");
                 if (clicked) {
                     Minimap::FlagHero(active ? 8 : 0);
