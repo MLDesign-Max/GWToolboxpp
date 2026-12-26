@@ -55,6 +55,8 @@ public:
         std::map<std::string, std::vector<uint16_t>> nicholas_drop_models;
         float quest_trail_density = 1.f;
         float quest_trail_life = 3.75f;
+        float quest_trail_size = 0.75f;
+        float quest_trail_height = 0.6f;
     };
 
     static Settings& GetSettings();

@@ -85,6 +85,11 @@ namespace {
         return (quest_color & 0x00FFFFFF) == (lite_gold & 0x00FFFFFF) ? Colors::RGB(240, 240, 240) : lite_gold;
     }
 
+    GameWorldRenderer::QuestTrailStyle TrailStyle(const ImU32 color)
+    {
+        return {color, settings.quest_trail_density, settings.quest_trail_life, settings.quest_trail_size, settings.quest_trail_height};
+    }
+
     std::vector<GW::GamePos> SmoothRoute(const std::vector<GW::GamePos>& points)
     {
         if (points.size() < 3) return points;
@@ -234,7 +239,7 @@ namespace {
             const auto owns_trail = is_guide || (!IsGuideActive() && GW::QuestMgr::GetActiveQuestId() == quest_id);
             const auto trail_enabled = is_guide ? settings.draw_guide_trail : settings.draw_quest_trail_on_terrain;
             if (trail_enabled && owns_trail && smoothed.size() >= 2) {
-                GameWorldRenderer::SetQuestTrail(smoothed, color, settings.quest_trail_density, settings.quest_trail_life);
+                GameWorldRenderer::SetQuestTrail(smoothed, TrailStyle(color));
                 quest_trail_owner = quest_id;
             }
             if (is_guide) return;
@@ -1016,7 +1021,7 @@ void QuestModule::RedrawQuestPaths()
 void QuestModule::UpdateQuestTrailStyle()
 {
     const auto color = IsGuideActive() ? GuideColor() : GetQuestLineColor(GW::QuestMgr::GetActiveQuestId());
-    GameWorldRenderer::SetQuestTrailStyle(color, settings.quest_trail_density, settings.quest_trail_life);
+    GameWorldRenderer::SetQuestTrailStyle(TrailStyle(color));
 }
 
 void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id, const bool hunt_nicholas)
