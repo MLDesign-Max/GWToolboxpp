@@ -28,7 +28,33 @@ namespace {
         MH_EnableHook(GetUserDefaultLCID_Func);
     }
 
-    // Do all your startup things here instead.
+    // Queues only kernel32 functions, because this dll is unmapped before the thread gets to LoadLibraryW.
+    void ReloadDllAfterUnload()
+    {
+        wchar_t dll_path[MAX_PATH];
+        const auto path_length = GetModuleFileNameW(dllmodule, dll_path, _countof(dll_path));
+        const auto path_bytes = (path_length + 1) * sizeof(wchar_t);
+        const auto path = path_length && path_length < _countof(dll_path) ? LocalAlloc(LMEM_FIXED, path_bytes) : nullptr;
+        if (!path) return;
+        memcpy(path, dll_path, path_bytes);
+
+        const auto kernel32 = GetModuleHandleW(L"kernel32.dll");
+        const auto thread = CreateThread(nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(GetProcAddress(kernel32, "ExitThread")), nullptr, CREATE_SUSPENDED, nullptr);
+        if (!thread) {
+            LocalFree(path);
+            return;
+        }
+        constexpr ULONG_PTR unload_delay_ms = 1000;
+        const auto queue = [&](const char* function, const ULONG_PTR argument) {
+            QueueUserAPC(reinterpret_cast<PAPCFUNC>(GetProcAddress(kernel32, function)), thread, argument);
+        };
+        queue("Sleep", unload_delay_ms);
+        queue("LoadLibraryW", reinterpret_cast<ULONG_PTR>(path));
+        queue("LocalFree", reinterpret_cast<ULONG_PTR>(path));
+        ResumeThread(thread);
+        CloseHandle(thread);
+    }
+
     DWORD WINAPI MainLoopThread() noexcept
     {
         ASSERT(!thread_running);
@@ -37,6 +63,7 @@ namespace {
         if(GetUserDefaultLCID_Func) MH_DisableHook(GetUserDefaultLCID_Func);
         thread_running = false;
         if (!is_detaching) {
+            if (GWToolbox::IsRestarting()) ReloadDllAfterUnload();
             FreeLibraryAndExitThread(dllmodule, EXIT_SUCCESS);
         }
         return 0;

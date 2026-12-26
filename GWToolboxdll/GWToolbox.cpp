@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include <atomic>
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
 
@@ -249,6 +250,7 @@ namespace {
     bool gwtoolbox_disabled = false;
 
     bool pending_detach_dll = false;
+    std::atomic<bool> restarting = false;
 
     bool greeted = false;
 
@@ -1012,6 +1014,24 @@ void GWToolbox::SignalTerminate(bool detach_dll)
             AttachRenderCallback();
             pending_detach_dll = detach_dll;
     }
+}
+
+void GWToolbox::SignalRestart()
+{
+    wchar_t dll_path[MAX_PATH];
+    if (!GetModuleFileNameW(dllmodule, dll_path, _countof(dll_path)) || !std::filesystem::exists(dll_path)) {
+        Log::ErrorW(L"GWToolboxdll.dll est introuvable, redémarrage annulé.");
+        return;
+    }
+    GW::GameThread::Enqueue([] {
+        restarting = true;
+        SignalTerminate();
+    });
+}
+
+bool GWToolbox::IsRestarting()
+{
+    return restarting;
 }
 
 void GWToolbox::Enable()
