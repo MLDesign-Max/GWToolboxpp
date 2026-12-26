@@ -145,6 +145,7 @@ namespace {
         if (auto ec = glz::read<json_opts>(releases, response); ec) {
             return nullptr;
         }
+        std::optional<GWToolboxRelease> latest;
         for (const auto& js : releases) {
             if (js.tag_name.empty() || js.assets.empty()) {
                 continue;
@@ -158,22 +159,26 @@ namespace {
             }
             for (const auto& asset : js.assets) {
                 if (asset.name != "GWToolbox.dll" && asset.name != "GWToolboxdll.dll") {
-                    continue; // This release doesn't have a dll download.
+                    continue;
                 }
-                release->download_url = asset.browser_download_url;
-                release->version = js.tag_name.substr(0, version_number_len);
+                GWToolboxRelease candidate;
+                candidate.download_url = asset.browser_download_url;
+                candidate.version = js.tag_name.substr(0, version_number_len);
                 if (js.prerelease) {
-                    release->version += js.tag_name.substr(version_number_len + 1);
+                    candidate.version += js.tag_name.substr(version_number_len + 1);
                 }
-                release->prerelease = js.prerelease;
-                std::ranges::transform(release->version, release->version.begin(), [](const auto chr) { return static_cast<char>(std::tolower(chr)); });
-                release->body = js.body.value_or("");
-                const auto size_bytes = static_cast<uintmax_t>(asset.size); // Slight rounding, GitHub isn't always correct down to the byte.
-                release->size = static_cast<uintmax_t>(std::ceil(size_bytes / 16.0) * 16);
-                return release;
+                candidate.prerelease = js.prerelease;
+                std::ranges::transform(candidate.version, candidate.version.begin(), [](const auto chr) { return static_cast<char>(std::tolower(chr)); });
+                candidate.body = js.body.value_or("");
+                const auto size_bytes = static_cast<uintmax_t>(asset.size);
+                candidate.size = static_cast<uintmax_t>(std::ceil(size_bytes / 16.0) * 16);
+                if (!latest || CompareReleases(candidate, *latest) > 0) latest = std::move(candidate);
+                break;
             }
         }
-        return nullptr;
+        if (!latest) return nullptr;
+        *release = std::move(*latest);
+        return release;
     }
 
     std::string UpdateAvailableText()
