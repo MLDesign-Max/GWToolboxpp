@@ -311,7 +311,10 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
             draw_list->AddCircle(middle, bubble / 2.f - 0.5f, active || hovered ? IM_COL32(241, 213, 142, 255) : IM_COL32(184, 135, 62, 220), 0, active ? 2.f : 1.f);
             const auto glyph_color = active ? IM_COL32(26, 18, 8, 255) : ImGui::GetColorU32(Lite::gold);
             if (is_formations) {
-                SmallText(draw_list, middle, glyph_color, "F");
+                constexpr std::array<ImVec2, 5> formation_dots = {{{0.f, -5.2f}, {-5.4f, -0.6f}, {5.4f, -0.6f}, {-3.f, 4.8f}, {3.f, 4.8f}}};
+                for (const auto& dot : formation_dots) {
+                    draw_list->AddCircleFilled({middle.x + dot.x * scale, middle.y + dot.y * scale}, 1.75f * scale, glyph_color);
+                }
                 Lite::Tooltip("Formations : poser tous les drapeaux d'un coup");
                 if (clicked) {
                     ImGui::OpenPopup("##lite_formations");
@@ -319,7 +322,7 @@ void LiteHeroes::DrawRing(const ImVec2& center, const float radius)
                 DrawFormationMenu();
             }
             else if (is_all) {
-                SmallText(draw_list, middle, glyph_color, "T");
+                SmallText(draw_list, middle, glyph_color, ICON_FA_FLAG);
                 Lite::Tooltip("Tout le groupe : clic, puis clique sur la minicarte\nClic droit : enlever le drapeau");
                 if (clicked) {
                     Minimap::FlagHero(active ? 8 : 0);
