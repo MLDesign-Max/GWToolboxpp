@@ -158,3 +158,4 @@ Ensuite : **La semaine** (calendrier des Zaishen et du bonus hebdomadaire, optio
 ## 7. Message pour démarrer une nouvelle conversation
 
 > On continue mon projet GWToolbox Lite. Attache le dépôt `MLDesign-Max/GWToolboxpp` et lis `LITE.md` à la racine : il contient les décisions, l'état, le fonctionnement technique et le plan. On attaque l'étape N du plan. Commence par la maquette (canevas https://claude.ai/artifact/K4EQQspCFQGnf6JBPCsi8w, ligne « Fidèle à Guild Wars ») et attends ma validation avant de coder.
+- Anneau des héros (26 décembre, demande de Max) : les bulles sont centrées sur le bas à gauche de la minicarte, quel que soit le nombre de héros, au lieu de partir du haut. Symboles pour remplacer T et F : propositions en attente du choix de Max.
