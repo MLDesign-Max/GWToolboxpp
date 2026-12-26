@@ -81,7 +81,7 @@ public:
     void SaveSettings(SettingsDoc& doc) override;
     void DrawSettingsInternal() override;
     void DrawLiteSettings();
-    void DrawLiteFireflySettings();
+    void DrawLiteTrailSettings();
 
     [[nodiscard]] float GetMapRotation() const;
     [[nodiscard]] GW::Vec2f ShadowstepLocation() const;
