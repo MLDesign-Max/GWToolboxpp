@@ -1217,7 +1217,6 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                 }
                 if (result_count) {
                     region_map = search_results[selected_result]->map_id;
-                    ImGui::TextColored(Lite::muted, "Entrée pour partir · flèches pour choisir");
                 }
             }
         }
@@ -1286,9 +1285,7 @@ void TravelWindow::Draw(IDirect3DDevice9*)
                 }
                 if (!region_count) {
                     ImGui::SetCursorPosX(inset);
-                    ImGui::PushTextWrapPos(menu_width - inset);
-                    ImGui::TextColored(Lite::muted, "Les numéros apparaissent une fois le lieu visité.");
-                    ImGui::PopTextWrapPos();
+                    ImGui::TextColored(Lite::muted, "Lieu pas encore visité");
                 }
                 ImGui::Dummy({menu_width, 2.f});
                 ImGui::EndPopup();

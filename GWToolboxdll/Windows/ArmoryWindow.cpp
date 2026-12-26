@@ -1597,16 +1597,10 @@ namespace GWArmory {
         if (lite_armory_tab == 1) {
             DrawLitePieceRow(RightHand, content_width);
             DrawLitePieceRow(LeftHand, content_width);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + content_width);
-            ImGui::TextColored(Lite::muted, "Une arme à deux mains libère la main secondaire.");
-            ImGui::PopTextWrapPos();
         }
         else if (lite_armory_tab == 2) {
             DrawLitePieceRow(CostumeBody, content_width);
             DrawLitePieceRow(CostumeHead, content_width);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + content_width);
-            ImGui::TextColored(Lite::muted, "Un costume masque l'armure, comme en jeu.");
-            ImGui::PopTextWrapPos();
         }
         else {
             ImGui::TextColored(Lite::muted, "ARMURE");
@@ -1625,8 +1619,7 @@ namespace GWArmory {
             const auto row_draw_list = ImGui::GetWindowDrawList();
             Lite::DrawSwitch(row_draw_list, {row_top.x, row_top.y + (row_height - switch_size.y) / 2.f}, use_global_color);
             const auto text_x = row_top.x + switch_size.x + 10.f * scale;
-            row_draw_list->AddText({text_x, row_top.y}, toggle_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), "Même teinture partout");
-            row_draw_list->AddText({text_x, row_top.y + line + 2.f * scale}, ImGui::GetColorU32(Lite::muted), "Sur les 5 pièces");
+            row_draw_list->AddText({text_x, row_top.y + (row_height - line) / 2.f}, toggle_hovered ? IM_COL32(255, 244, 220, 255) : IM_COL32(241, 233, 216, 255), "Même teinture partout");
             ImGui::SetCursorScreenPos({slots_x, row_top.y + (row_height - 18.f * scale) / 2.f});
             auto dyes = global_dyes;
             if (LiteDyeSlots("global", dyes, "Toutes les pièces")) {

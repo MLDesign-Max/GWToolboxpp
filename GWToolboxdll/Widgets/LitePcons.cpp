@@ -319,29 +319,28 @@ void LitePconsWidget::DrawLiteSettings()
     auto& window = PconsWindow::Instance();
     const auto switch_row = [](const char* label, bool* value, const char* help) {
         const auto clicked = SwitchRow(label, value);
-        Tooltip(help);
+        if (help) Tooltip(help);
         return clicked;
     };
-    switch_row("Afficher la barre de pcons", &visible, "L'interrupteur de la barre allume ou coupe tous les pcons");
+    switch_row("Afficher la barre de pcons", &visible, nullptr);
 
     SectionLabel("MA BARRE");
-    ImGui::TextColored(muted, "Coche ceux à afficher.");
     DrawPconGroups(30.f * scale, false, [](const Pcon* pcon) { return pcon->visible; }, [](Pcon* pcon) { pcon->visible = !pcon->visible; });
 
     SectionLabel("FONCTIONNEMENT");
     switch_row("Compléter depuis le coffre", &Pcon::refill_if_below_threshold, "En avant-poste");
-    switch_row("Couper un pcon introuvable", &Pcon::disable_when_not_found, "Arrête un pcon quand il n'y en a plus dans ton inventaire");
+    switch_row("Couper un pcon introuvable", &Pcon::disable_when_not_found, nullptr);
     auto& pcon_settings = window.settings;
     auto stop_at_end = pcon_settings.disable_cons_on_mission_completion;
-    if (switch_row("Couper en fin de mission", &stop_at_end, "Mission, donjon ou vanquish terminé")) {
+    if (switch_row("Couper en fin de mission", &stop_at_end, "Mission, donjon, vanquish")) {
         pcon_settings.disable_cons_on_mission_completion = stop_at_end;
         pcon_settings.disable_cons_on_dungeon_completion = stop_at_end;
         pcon_settings.disable_cons_on_vanquish_completion = stop_at_end;
     }
     switch_row("Couper en quittant la zone", &pcon_settings.disable_pcons_on_map_change, "Zones de combat");
-    switch_row("Un réglage par personnage", &Pcon::pcons_by_character, "Chaque personnage garde ses propres pcons allumés");
+    switch_row("Un réglage par personnage", &Pcon::pcons_by_character, nullptr);
     auto hide_effects = Pcon::suppress_drunk_effect && Pcon::suppress_lunar_skills;
-    if (switch_row("Cacher l'ivresse et les lunars", &hide_effects, "Pas d'écran flou ni de messages d'ivresse, pas de compétences lunaires")) {
+    if (switch_row("Cacher l'ivresse et les lunars", &hide_effects, nullptr)) {
         Pcon::suppress_drunk_effect = hide_effects;
         Pcon::suppress_drunk_text = hide_effects;
         Pcon::suppress_drunk_emotes = hide_effects;

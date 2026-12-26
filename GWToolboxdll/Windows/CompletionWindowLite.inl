@@ -379,8 +379,9 @@ namespace {
         else {
             const auto icon_size = 34.f * scale;
             if (section == LiteSection::Outposts && !m->is_completed) {
-                const auto lock = ImGui::CalcTextSize(ICON_FA_LOCK);
-                draw_list->AddText({right.x - lock.x - 8.f * scale, right.y - lock.y / 2.f}, IM_COL32(203, 191, 166, 200), ICON_FA_LOCK);
+                const auto lock_font = ImGui::GetFontSize() * 1.4f;
+                const auto lock = ImGui::GetFont()->CalcTextSizeA(lock_font, FLT_MAX, 0.f, ICON_FA_LOCK);
+                draw_list->AddText(ImGui::GetFont(), lock_font, {right.x - (icon_size + lock.x) / 2.f, right.y - lock.y / 2.f}, IM_COL32(203, 191, 166, 200), ICON_FA_LOCK);
             }
             else {
                 const auto campaign = lite_campaign[section];
@@ -405,7 +406,9 @@ namespace {
                     }
                 }
                 else {
-                    LiteIcons(draw_list, m, icon_min, icon_size, section == LiteSection::Vanquish ? 1.7f : 1.f);
+                    const auto info = GW::Map::GetMapInfo(m->Area());
+                    const auto mission_place = section == LiteSection::Outposts && info && info->type == GW::RegionType::MissionOutpost;
+                    LiteIcons(draw_list, m, icon_min, icon_size, section == LiteSection::Vanquish || mission_place ? 1.7f : 1.f);
                 }
             }
             if (m->IsDaily()) {
@@ -929,7 +932,7 @@ namespace {
         }
         if (unread_count) {
             ImGui::Separator();
-            ImGui::TextColored(Lite::muted, "%d professions pas encore lues.\nÀ faire en avant-poste.", unread_count);
+            ImGui::TextColored(Lite::muted, "%d professions pas encore lues", unread_count);
             const auto current = GetPlayerName();
             const auto can_check = current && chosen_player_name == current && GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost;
             const auto check_label = "Vérifier";
@@ -944,7 +947,7 @@ namespace {
             Lite::PopActionButtonStyle();
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                ImGui::SetTooltip(can_check ? "Change ta secondaire un instant pour lire tes compétences." : "En avant-poste, avec ce perso.");
+                ImGui::SetTooltip(can_check ? "Change ta secondaire un instant" : "En avant-poste, avec ce perso.");
             }
         }
         ImGui::EndPopup();
@@ -1121,13 +1124,13 @@ namespace {
     };
 
     constexpr LiteTitleGroup lite_title_groups[] = {
-        {"RÉPUTATION", "gagnée dans les zones", false},
-        {"EXPLORATION", "la carte dévoilée", false},
-        {"CONSOMMABLES", "boissons, sucreries, fêtes", false},
+        {"RÉPUTATION", "", false},
+        {"EXPLORATION", "", false},
+        {"CONSOMMABLES", "", false},
         {"CHANCE ET COFFRES", "partagés par le compte", false},
-        {"EXPLOITS", "survie, carrière, titres au max", false},
+        {"EXPLOITS", "", false},
         {"ARÈNES ET COMBATS", "partagés par le compte", true},
-        {"CAMPAGNES", "missions, vainqueur, élites", false},
+        {"CAMPAGNES", "", false},
     };
 
     struct LiteTitle {
@@ -1565,7 +1568,7 @@ namespace {
             }
         }
         if (!shown && states.empty()) {
-            LiteEmpty(nullptr, "Aucun titre commencé", "Le jeu n'affiche un titre qu'après tes premiers points.");
+            LiteEmpty(nullptr, "Aucun titre commencé", "");
         }
         LiteEndList();
     }

@@ -590,13 +590,13 @@ void SettingsWindow::DrawLite()
                 Lite::SectionLabel("AFFICHER ET ÉPINGLER");
                 const std::tuple<ToolboxUIElement*, const char*, const char*> widgets[] = {
                     {&QuickBarWidget::Instance(), "Barre rapide", nullptr},
-                    {&TodayWidget::Instance(), "Aujourd'hui", "Zaishen et Nicholas"},
-                    {&PartyDamage::Instance(), "Dégâts du groupe", "Pourcentage et trait doré à côté du groupe"},
+                    {&TodayWidget::Instance(), "Aujourd'hui", nullptr},
+                    {&PartyDamage::Instance(), "Dégâts du groupe", nullptr},
                     {&VanquishWidget::Instance(), "Suivi de Vanquish", nullptr},
                     {&TitleTrackerWidget::Instance(), "Titre de la zone", nullptr},
                     {&TimerWidget::Instance(), "Chrono", nullptr},
-                    {&SkillbarWidget::Instance(), "Rechargement des compétences", "Cadran doré et temps restant sur ta barre"},
-                    {&Minimap::Instance(), "Minicarte", "Remplace la boussole du jeu"},
+                    {&SkillbarWidget::Instance(), "Rechargement des compétences", nullptr},
+                    {&Minimap::Instance(), "Minicarte", nullptr},
                     {&LitePconsWidget::Instance(), "Barre de pcons", nullptr},
                 };
                 const auto lock_button = 22.f * scale;
@@ -626,14 +626,13 @@ void SettingsWindow::DrawLite()
                 break;
             case 8:
                 Lite::SectionLabel("CONFORT ET PERFORMANCES");
-                ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris", "Corrige un bug de caméra quand tu regardes autour de toi");
-                ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Lève la limite de 90 images/s");
-                ToolboxSettings::LiteModuleSwitch(CodeOptimiserModule::Instance(), "Optimiser le jeu", "Accélère certaines fonctions internes de Guild Wars");
-                ToolboxSettings::LiteModuleSwitch(KeyboardLanguageFix::Instance(), "Bloquer le clavier anglais", "Empêche le jeu d'ajouter le clavier en-US à Windows");
+                ToolboxSettings::LiteModuleSwitch(MouseFix::Instance(), "Corriger la caméra et la souris");
+                ToolboxSettings::LiteModuleSwitch(FpsFix::Instance(), "Débloquer les images par seconde", "Au-delà de 90");
+                ToolboxSettings::LiteModuleSwitch(CodeOptimiserModule::Instance(), "Optimiser le jeu");
+                ToolboxSettings::LiteModuleSwitch(KeyboardLanguageFix::Instance(), "Bloquer le clavier anglais");
                 Lite::SectionLabel("NOTIFICATIONS ET QUÊTES");
                 ToolboxSettings::LiteModuleSwitch(ToastNotifications::Instance(), "Notifications Windows", "Quand le jeu est en arrière-plan");
                 ToolboxSettings::LiteModuleSwitch(QuestModule::Instance(), "Améliorations du journal de quêtes");
-                ImGui::TextColored(Lite::muted, "Certains changements demandent de relancer la Toolbox.");
                 Lite::SectionLabel("TOOLBOX");
                 Updater::DrawLiteTestSwitch();
                 ImGui::AlignTextToFramePadding();
@@ -653,7 +652,6 @@ void SettingsWindow::DrawLite()
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.91f, 0.8f, 0.52f, 0.45f));
                 if (ImGui::BeginPopup("##quit_toolbox")) {
                     ImGui::TextUnformatted("Quitter la Toolbox ?");
-                    ImGui::TextColored(Lite::muted, "Jusqu'au prochain lancement.");
                     Lite::PushActionButtonStyle();
                     if (ImGui::Button("Quitter") || ImGui::IsItemClicked()) {
                         GW::GameThread::Enqueue([] { GWToolbox::SignalTerminate(); });
