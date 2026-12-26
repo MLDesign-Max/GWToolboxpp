@@ -72,10 +72,10 @@ namespace {
         {"Masquer la boussole du jeu", 3, "minicarte boussole compass"},
         {"Toutes les quêtes sur la carte", 3, "minicarte quetes"},
         {"Chemin de la quête", 3, "minicarte carte mission chemin trace quete"},
-        {"Lucioles vers la quête active", 4, "lucioles quete chemin sol en jeu"},
-        {"Lucioles vers une destination", 4, "lucioles destination aujourd'hui farmer y aller nicholas or"},
-        {"Couleur de la quête", 4, "lucioles couleur quete vert bleu blanc etoile"},
-        {"Intensité des lucioles", 4, "lucioles intensite densite discretes denses"},
+        {"Guide lumineux vers la quête active", 4, "guide lumineux lucioles quete chemin sol en jeu"},
+        {"Guide lumineux vers une destination", 4, "guide lumineux lucioles destination aujourd'hui farmer y aller nicholas or"},
+        {"Couleur de la quête", 4, "guide lumineux lucioles couleur quete vert bleu blanc etoile"},
+        {"Quantité, taille et hauteur du guide lumineux", 4, "guide lumineux lucioles intensite densite quantite taille grosseur hauteur sol fines"},
         {"Colonnes sur les derniers ennemis", 4, "vanquish colonnes ennemis restants lumiere"},
         {"Halo sous le butin", 4, "butin halo objets dores violets nicholas sol"},
         {"Secondes sur les effets", 4, "effets pcons temps restant secondes duree enchantements"},
@@ -581,7 +581,7 @@ void SettingsWindow::DrawLite()
                 break;
             case 4:
                 lite_ingame_tab_seen = true;
-                Minimap::Instance().DrawLiteFireflySettings();
+                Minimap::Instance().DrawLiteTrailSettings();
                 VanquishWidget::DrawLiteBeamSettings();
                 LootBeaconsModule::DrawLiteSettings();
                 LiteEffectTimers::DrawLiteSettings();
