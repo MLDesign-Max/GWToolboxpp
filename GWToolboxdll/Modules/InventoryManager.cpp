@@ -1592,9 +1592,9 @@ namespace {
         const auto root = GW::UI::GetRootFrame();
         const auto button_min = action_button->position.GetTopLeftOnScreen(root);
         const auto button_max = action_button->position.GetBottomRightOnScreen(root);
-        const auto quote_min = quote_button->position.GetTopLeftOnScreen(root);
         const auto scale = ImGui::FontScale();
-        const auto height = std::max(button_max.y - button_min.y, 16.f);
+        const auto height = std::max(button_max.y - button_min.y, ImGui::GetFontSize() + 6.f * scale);
+        const auto row_top = (button_min.y + button_max.y - height) / 2.f;
         const auto parent = action_button->relation.GetParent();
         auto left = button_min.x - 280.f * scale;
         if (parent) left = std::max(left, parent->position.GetTopLeftOnScreen(root).x + 8.f * scale);
@@ -1618,8 +1618,9 @@ namespace {
         constexpr auto rust_fill = IM_COL32(150, 52, 30, 255);
         constexpr auto rust_edge = IM_COL32(212, 113, 79, 255);
         const auto rounding = 3.f * scale;
+        std::string folded_total;
 
-        ImGui::SetNextWindowPos({left, button_min.y});
+        ImGui::SetNextWindowPos({left, row_top});
         ImGui::SetNextWindowSize({right - left, height});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
@@ -1665,7 +1666,7 @@ namespace {
                 auto x = origin.x;
                 if (boxed_button("##trader_less", "-", x, height, ImDrawFlags_RoundCornersLeft, false)) trader_quantity -= step;
                 x += height;
-                const auto value_width = 2.6f * height;
+                const auto value_width = ImGui::CalcTextSize("9999").x + 14.f * scale;
                 ImGui::SetCursorScreenPos({x, origin.y});
                 ImGui::SetNextItemWidth(value_width);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {6.f * scale, std::max(0.f, (height - ImGui::GetFontSize()) / 2.f)});
@@ -1699,7 +1700,13 @@ namespace {
                 x += ImGui::CalcTextSize(unit).x + 6.f * scale;
                 if (total) {
                     const auto total_text = std::format("~ {} or", TraderGold(static_cast<uint32_t>(std::min<uint64_t>(total, UINT32_MAX))));
-                    draw_list->AddText({x, text_y}, short_of_gold ? warning : cream, total_text.c_str());
+                    const auto total_x = origin.x + ImGui::GetWindowWidth() - ImGui::CalcTextSize(total_text.c_str()).x - 2.f * scale;
+                    if (total_x >= x) {
+                        draw_list->AddText({total_x, text_y}, short_of_gold ? warning : cream, total_text.c_str());
+                    }
+                    else {
+                        folded_total = total_text;
+                    }
                 }
             }
         }
@@ -1734,11 +1741,15 @@ namespace {
             status_color = IM_COL32(240, 185, 166, 255);
         }
         else if (quote_matches && trader_quantity > 1) {
-            status = std::format("Estimation : {} or {}. Le prix {} un peu à chaque {}.", TraderGold(quoted_price), lots ? "le lot" : "l'unité", selling ? "baisse" : "monte", lots ? "lot" : "unité");
+            status = std::format("{} or {}, le prix {} un peu à chaque {}.", TraderGold(quoted_price), lots ? "le lot" : "l'unité", selling ? "baisse" : "monte", lots ? "lot" : "achat");
+        }
+        if (!folded_total.empty()) {
+            status = status.empty() ? std::format("Total {}", folded_total) : std::format("Total {} · {}", folded_total, status);
         }
         if (!status.empty()) {
-            const auto line_height = ImGui::GetTextLineHeight();
-            Lite::ShadowText(ImGui::GetForegroundDrawList(), {left, quote_min.y - line_height - 4.f * scale}, status_color, status.c_str());
+            const auto vendor = GW::UI::GetFrameByLabel(L"Vendor");
+            const auto below = vendor ? std::max(vendor->position.GetBottomRightOnScreen(root).y, button_max.y) : button_max.y + 20.f * scale;
+            Lite::ShadowText(ImGui::GetForegroundDrawList(), {left, below + 6.f * scale}, status_color, status.c_str());
         }
     }
 

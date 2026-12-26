@@ -38,9 +38,6 @@ private:
     Settings settings;
     std::string toast_text;
     clock_t toast_started = 0;
-    size_t last_rows = 0;
-    int regrow_frames = 0;
-    ImVec2 last_bottom_left = {-1.f, -1.f};
 
     void DrawToast() const;
 };

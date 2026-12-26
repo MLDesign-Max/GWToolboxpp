@@ -220,15 +220,17 @@ namespace {
         draw_list->AddImageRounded(texture, min, max, uv0, uv1, tint, rounding);
     }
 
-    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size)
+    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size, float zoom)
     {
         IDirect3DTexture9* icons_out[4] = {nullptr};
         const auto count = m->GetLoadedIcons(icons_out);
         for (size_t i = 0; i < count; i++) {
+            const auto sprite_set = m->IconUv0().x != m->IconUv1().x || m->IconUv0().y != m->IconUv1().y;
             const auto uv0 = m->IconUv0();
-            const auto uv1 = m->IconUv1();
-            const auto sprite_set = uv0.x != uv1.x || uv0.y != uv1.y;
-            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, uv0, sprite_set ? uv1 : ImGui::CalculateUvCrop(icons_out[i], {size, size}));
+            const auto uv1 = sprite_set ? m->IconUv1() : ImGui::CalculateUvCrop(icons_out[i], {size, size});
+            const auto center = ImVec2((uv0.x + uv1.x) / 2.f, (uv0.y + uv1.y) / 2.f);
+            const auto half = ImVec2((uv1.x - uv0.x) / (2.f * zoom), (uv1.y - uv0.y) / (2.f * zoom));
+            draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, {center.x - half.x, center.y - half.y}, {center.x + half.x, center.y + half.y});
         }
     }
 
@@ -403,7 +405,7 @@ namespace {
                     }
                 }
                 else {
-                    LiteIcons(draw_list, m, icon_min, icon_size);
+                    LiteIcons(draw_list, m, icon_min, icon_size, section == LiteSection::Vanquish ? 1.7f : 1.f);
                 }
             }
             if (m->IsDaily()) {

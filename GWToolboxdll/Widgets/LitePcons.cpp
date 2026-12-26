@@ -89,6 +89,7 @@ void LitePconsWidget::DrawPconGroups(const float icon_size, const bool labels, c
             const auto on = is_on(pcon);
             const ImVec2 max = {min.x + icon_size, min.y + icon_size};
             draw_list->AddRectFilled(min, max, IM_COL32(0, 0, 0, 110), 3.f * scale);
+            if (on) draw_list->AddRectFilled(min, max, IM_COL32(233, 205, 132, 46), 3.f * scale);
             DrawPconIcon(draw_list, pcon, min, icon_size, on || hovered ? 255 : 110);
             draw_list->AddRect(min, max, on ? IM_COL32(233, 205, 132, 230) : hovered ? IM_COL32(203, 191, 166, 160) : IM_COL32(110, 83, 40, 160), 3.f * scale, 0, on ? 1.5f : 1.f);
             if (on) {
@@ -173,16 +174,8 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
     const auto row_pitch = icon + 10.f * scale;
     const auto columns = static_cast<size_t>(std::max(1, settings.columns));
     const auto cells = shown.size() + 1;
-    const auto grid_rows = settings.collapsed ? size_t{0} : (cells + columns - 1) / columns;
-    if (grid_rows != last_rows) {
-        last_rows = grid_rows;
-        regrow_frames = 2;
-    }
+    const auto grid_rows = (cells + columns - 1) / columns;
     ImGui::SetNextWindowPos({60.f * scale, 260.f * scale}, ImGuiCond_FirstUseEver);
-    if (regrow_frames > 0 && last_bottom_left.x >= 0.f) {
-        ImGui::SetNextWindowPos(last_bottom_left, ImGuiCond_Always, {0.f, 1.f});
-        regrow_frames--;
-    }
     PushPanelStyle();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f * scale, 8.f * scale});
     if (ImGui::Begin(Name(), nullptr, GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize) & ~ImGuiWindowFlags_NoMove)) {
@@ -244,6 +237,9 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
                 ImGui::PopID();
                 const auto maintained = pcon->IsEnabled();
                 draw_list->AddRectFilled(min, max, IM_COL32(0, 0, 0, 120), 3.f * scale);
+                if (maintained) {
+                    draw_list->AddRectFilled(min, max, enabled ? IM_COL32(233, 205, 132, 46) : IM_COL32(168, 128, 63, 34), 3.f * scale);
+                }
                 DrawPconIcon(draw_list, pcon, min, icon, maintained ? (enabled ? 255 : 200) : hovered ? 230 : 150);
                 if (maintained) {
                     draw_list->AddRect({min.x - 1.f, min.y - 1.f}, {max.x + 1.f, max.y + 1.f}, enabled ? IM_COL32(233, 205, 132, 230) : IM_COL32(168, 128, 63, 200), 3.f * scale, 0, 1.5f);
@@ -294,7 +290,6 @@ void LitePconsWidget::Draw(IDirect3DDevice9*)
         ImGui::Dummy({content_width, bottom - origin.y});
 
         const auto window_pos = ImGui::GetWindowPos();
-        last_bottom_left = {window_pos.x, window_pos.y + ImGui::GetWindowHeight()};
         draw_list->ChannelsSetCurrent(0);
         draw_list->PushClipRectFullScreen();
         RoundedVeil(draw_list, window_pos, {window_pos.x + ImGui::GetWindowWidth(), window_pos.y + ImGui::GetWindowHeight()}, {{0.f, 204}, {1.f, 204}}, IM_COL32(10, 8, 6, 0), true, veil_rounding, ImDrawFlags_RoundCornersAll);
