@@ -170,6 +170,9 @@ namespace {
         return false;
     }
 
+    // World-map positions are ambiguous underground: dungeon levels overlap each other and the surface above them.
+    enum class GoalScope { AnyMap, CurrentMapOnly, OtherMapOnly };
+
     struct CalculatedQuestPath {
         CalculatedQuestPath(const GW::Constants::QuestID _quest_id) : quest_id(_quest_id) {}
 
@@ -190,6 +193,7 @@ namespace {
         clock_t calculating = 0;
         uint64_t calculation_id = 0;
         GW::Vec2f goal_world{};
+        GoalScope goal_scope = GoalScope::AnyMap;
         bool goal_cross_map = false;
         std::vector<GW::Vec2f> route_world{}; // world-map coords (PATH_BREAK between maps)
         std::vector<GW::GamePos> route_map{};
@@ -256,10 +260,9 @@ namespace {
                 l = Minimap::Instance().custom_renderer.AddCustomLine({route_world[i].x, route_world[i].y, 0}, {route_world[i + 1].x, route_world[i + 1].y, 0}, label.c_str(), true);
                 l->world_coords = true;
                 l->draw_on_terrain = false;
-                // World coords render on the world map, mission map, and compass (each projects them
-                // into its own space); in-world terrain can't place other maps' positions.
-                l->draw_on_minimap = settings.draw_quest_path_on_minimap;
-                l->draw_on_mission_map = settings.draw_quest_path_on_mission_map;
+                const auto shares_surface_with_route = goal_scope != GoalScope::OtherMapOnly;
+                l->draw_on_minimap = shares_surface_with_route && settings.draw_quest_path_on_minimap;
+                l->draw_on_mission_map = shares_surface_with_route && settings.draw_quest_path_on_mission_map;
                 l->created_by_toolbox = true;
                 l->color = color;
                 minimap_lines.push_back(l);
@@ -280,9 +283,9 @@ namespace {
         {
             calculated_to = goal_world;
             const auto request_id = BeginCalculation();
-            Resources::EnqueueWorkerTask([qid = quest_id, from_world, gw = calculated_to, request_id] {
+            Resources::EnqueueWorkerTask([qid = quest_id, from_world, gw = calculated_to, request_id, leaves_enclosed_map = goal_scope == GoalScope::OtherMapOnly] {
                 auto pts = new std::vector<GW::Vec2f>(); // world-map coords
-                const bool ok = PathfindingWindow::CalculateRoute(from_world, gw, pts);
+                const bool ok = PathfindingWindow::CalculateRoute(from_world, gw, pts, !leaves_enclosed_map);
                 auto route_map = new std::vector<GW::GamePos>(); // game coords
                 if (ok) {
                     size_t route_map_end_idx;
@@ -291,6 +294,7 @@ namespace {
                     const auto data = pts->data();
                     for (route_map_end_idx = 0; route_map_end_idx < pts->size(); route_map_end_idx++) {
                         if (PathfindingWindow::IsRouteBreak(data[route_map_end_idx])) {
+                            if (leaves_enclosed_map) break;
                             // route break (e.g. portal): still plot the next point so the player traverses through.
                             passed_route_break = true;
                             continue;
@@ -371,6 +375,11 @@ namespace {
                         cqp->calculating = 0;
                         cqp->UpdateUI();
                     }
+                    else if (cqp->goal_scope == GoalScope::CurrentMapOnly) {
+                        cqp->calculating = 0;
+                        cqp->calculated_at = TIMER_INIT();
+                        cqp->route_failed_at = TIMER_INIT();
+                    }
                     else {
                         cqp->goal_cross_map = true;
                         GW::Vec2f from_world{};
@@ -401,7 +410,7 @@ namespace {
             if (goal_changed) goal_cross_map = false;
             calculated_from = from_game; // anchor for Update's move threshold
             calculated_to = goal_world;
-            const bool same_map = PathfindingWindow::IsWorldPosOnMap(goal_world) && !goal_cross_map;
+            const bool same_map = goal_scope == GoalScope::CurrentMapOnly || (goal_scope == GoalScope::AnyMap && PathfindingWindow::IsWorldPosOnMap(goal_world) && !goal_cross_map);
             if (!same_map) {
                 RecalculateWorld(from_world);
             }
@@ -529,11 +538,20 @@ namespace {
             // Resolve world-map goal: custom marker owns its world pos; regular quests use the in-map marker, but fall back to the destination map's world marker when cross-map and the in-map marker is invalid or far off (>5000 gwinches).
             GW::Vec2f goal{};
             bool have_goal = false;
+            auto goal_scope = GoalScope::AnyMap;
+            const bool in_mission = ToolboxUtils::Map::IsInMissionInstance();
+            const bool enclosed = in_mission || ToolboxUtils::Map::IsEnclosedMap();
+            const auto resolve_other_map = [&](const GW::Constants::MapID map_id) {
+                if (enclosed) goal_scope = GoalScope::OtherMapOnly;
+                const bool walkable_from_here = !in_mission && !(enclosed && ToolboxUtils::Map::IsEnclosedMap(map_id));
+                return walkable_from_here && WorldMapWidget::GetMapMarkerWorldPos(map_id, goal);
+            };
             if (is_guide && guide_arrived) {
+                if (enclosed) goal_scope = GoalScope::CurrentMapOnly;
                 have_goal = hunt.target_agent && WorldMapWidget::GamePosToWorldMap(hunt_goal, goal);
             }
             else if (is_guide) {
-                have_goal = WorldMapWidget::GetMapMarkerWorldPos(guide_target_map, goal);
+                have_goal = resolve_other_map(guide_target_map);
             }
             else if (quest_id == custom_quest_id) {
                 goal = custom_quest_marker_world_pos;
@@ -543,8 +561,12 @@ namespace {
                 const bool marker_valid = quest->marker.x != INFINITY;
                 const bool cross_map = quest->map_to != GW::Map::GetMapID() && quest->map_to != GW::Constants::MapID::None;
                 const bool marker_far = marker_valid && GetSquareDistance(*pos, quest->marker) > 5000.f * 5000.f;
-                if (cross_map && (!marker_valid || marker_far))
-                    have_goal = WorldMapWidget::GetMapMarkerWorldPos(quest->map_to, goal);
+                if (enclosed && marker_valid) {
+                    goal_scope = GoalScope::CurrentMapOnly;
+                    have_goal = WorldMapWidget::GamePosToWorldMap(quest->marker, goal);
+                }
+                else if (cross_map && (!marker_valid || marker_far))
+                    have_goal = resolve_other_map(quest->map_to);
                 else if (marker_valid)
                     have_goal = WorldMapWidget::GamePosToWorldMap(quest->marker, goal);
             }
@@ -562,6 +584,7 @@ namespace {
                 cqp->route_failed_at = 0;
             }
             cqp->goal_world = goal;
+            cqp->goal_scope = goal_scope;
             cqp->Recalculate(*pos);
         });
     }

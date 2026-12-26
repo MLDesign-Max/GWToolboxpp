@@ -213,6 +213,42 @@ namespace GW {
             return map_info->region == GW::Region::Region_Presearing || std::find(presearing_dungeon_ids.begin(), presearing_dungeon_ids.end(), map_id) != presearing_dungeon_ids.end();
         }
 
+        bool IsEnclosedMap(const GW::Constants::MapID map_id)
+        {
+            using namespace GW::Constants;
+            const auto map_info = GW::Map::GetMapInfo(map_id);
+            if (!map_info) return false;
+            if (map_info->type == GW::RegionType::Dungeon || map_info->type == GW::RegionType::EliteMission || !map_info->GetIsOnWorldMap()) return true;
+            constexpr std::array underground_ids = {
+                MapID::Forsaken_Tunnels_Presearing_Level1,
+                MapID::Forsaken_Tunnels_Presearing_Level2,
+                MapID::Forsaken_Tunnels_Presearing_Level3,
+                MapID::Forsaken_Tunnels_Level1,
+                MapID::Forsaken_Tunnels_Level2,
+                MapID::Forsaken_Tunnels_Level3,
+                MapID::The_Catacombs,
+                MapID::Ashford_Catacombs_1070_AE,
+                MapID::Sorrows_Furnace,
+                MapID::The_Undercity,
+                MapID::Beneath_Lions_Arch,
+                MapID::Tunnels_Below_Cantha,
+                MapID::Caverns_Below_Kamadan,
+                MapID::The_Underworld,
+                MapID::The_Fissure_of_Woe,
+                MapID::Urgozs_Warren,
+                MapID::The_Deep,
+                MapID::Domain_of_Anguish,
+            };
+            return std::ranges::contains(underground_ids, map_id == MapID::None ? GW::Map::GetMapID() : map_id);
+        }
+
+        bool IsInMissionInstance()
+        {
+            const auto map_info = GW::Map::GetMapInfo();
+            if (!map_info || GW::Map::GetInstanceType() != GW::Constants::InstanceType::Explorable) return false;
+            return map_info->type == GW::RegionType::CooperativeMission || map_info->type == GW::RegionType::MissionOutpost || map_info->type == GW::RegionType::EotnMission;
+        }
+
         GW::Array<GW::MapProp*>* GetMapProps()
         {
             const auto m = GetMapContext();
