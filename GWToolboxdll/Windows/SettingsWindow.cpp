@@ -641,6 +641,10 @@ void SettingsWindow::DrawLite()
                 if (Lite::Chip("Ouvrir les réglages complets", false)) {
                     show_full_settings = true;
                 }
+                if (Lite::Chip(ICON_FA_SYNC_ALT "  Redémarrer la Toolbox", false)) {
+                    GWToolbox::SignalRestart();
+                }
+                ImGui::SameLine();
                 if (Lite::Chip(ICON_FA_POWER_OFF "  Quitter la Toolbox", false)) {
                     ImGui::OpenPopup("##quit_toolbox");
                 }
