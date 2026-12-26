@@ -85,17 +85,31 @@ public:
         Shortcut pcons = {'P', false, false, true};
         Shortcut completion = {};
     };
+    struct Bar {
+        bool bar_folded = false;
+        bool show_chest = true;
+        bool show_travel = true;
+        bool show_today = true;
+        bool show_armory = true;
+        bool show_pcons = true;
+        bool show_completion = true;
+        bool show_builds = false;
+        bool show_character = true;
+        bool show_settings = true;
+    };
 
     void Draw(IDirect3DDevice9* pDevice) override;
     bool WndProc(UINT Message, WPARAM wParam, LPARAM lParam) override;
     void LoadSettings(SettingsDoc& doc, ToolboxIni* legacy) override;
     void SaveSettings(SettingsDoc& doc) override;
     void DrawShortcutSettings();
+    void DrawIconSettings();
     void DrawToolboxMenu(bool* open);
     std::vector<Lite::ShortcutEntry> ShortcutEntries();
 
 private:
     Shortcuts shortcuts;
+    Bar bar;
     bool confirming_quit = false;
     void DrawQuitRow(float content_width);
 };
