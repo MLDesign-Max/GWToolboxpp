@@ -242,6 +242,47 @@ namespace GW {
             return std::ranges::contains(underground_ids, map_id == MapID::None ? GW::Map::GetMapID() : map_id);
         }
 
+        GW::Constants::MapID GetNextDungeonLevel(const GW::Constants::MapID map_id)
+        {
+            using namespace GW::Constants;
+            constexpr std::array next_levels = {
+                std::pair{MapID::Sepulchre_of_Dragrimmar_Level_1, MapID::Sepulchre_of_Dragrimmar_Level_2},
+                std::pair{MapID::Bogroot_Growths_Level_1, MapID::Bogroot_Growths_Level_2},
+                std::pair{MapID::Arachnis_Haunt_Level_1, MapID::Arachnis_Haunt_Level_2},
+                std::pair{MapID::Catacombs_of_Kathandrax_Level_1, MapID::Catacombs_of_Kathandrax_Level_2},
+                std::pair{MapID::Catacombs_of_Kathandrax_Level_2, MapID::Catacombs_of_Kathandrax_Level_3},
+                std::pair{MapID::Rragars_Menagerie_Level_1, MapID::Rragars_Menagerie_Level_2},
+                std::pair{MapID::Rragars_Menagerie_Level_2, MapID::Rragars_Menagerie_Level_3},
+                std::pair{MapID::Cathedral_of_Flames_Level_1, MapID::Cathedral_of_Flames_Level_2},
+                std::pair{MapID::Cathedral_of_Flames_Level_2, MapID::Cathedral_of_Flames_Level_3},
+                std::pair{MapID::Darkrime_Delves_Level_1, MapID::Darkrime_Delves_Level_2},
+                std::pair{MapID::Darkrime_Delves_Level_2, MapID::Darkrime_Delves_Level_3},
+                std::pair{MapID::Ravens_Point_Level_1, MapID::Ravens_Point_Level_2},
+                std::pair{MapID::Ravens_Point_Level_2, MapID::Ravens_Point_Level_3},
+                std::pair{MapID::Vloxen_Excavations_Level_1, MapID::Vloxen_Excavations_Level_2},
+                std::pair{MapID::Vloxen_Excavations_Level_2, MapID::Vloxen_Excavations_Level_3},
+                std::pair{MapID::Bloodstone_Caves_Level_1, MapID::Bloodstone_Caves_Level_2},
+                std::pair{MapID::Bloodstone_Caves_Level_2, MapID::Bloodstone_Caves_Level_3},
+                std::pair{MapID::Shards_of_Orr_Level_1, MapID::Shards_of_Orr_Level_2},
+                std::pair{MapID::Shards_of_Orr_Level_2, MapID::Shards_of_Orr_Level_3},
+                std::pair{MapID::Oolas_Lab_Level_1, MapID::Oolas_Lab_Level_2},
+                std::pair{MapID::Oolas_Lab_Level_2, MapID::Oolas_Lab_Level_3},
+                std::pair{MapID::Heart_of_the_Shiverpeaks_Level_1, MapID::Heart_of_the_Shiverpeaks_Level_2},
+                std::pair{MapID::Heart_of_the_Shiverpeaks_Level_2, MapID::Heart_of_the_Shiverpeaks_Level_3},
+                std::pair{MapID::Frostmaws_Burrows_Level_1, MapID::Frostmaws_Burrows_Level_2},
+                std::pair{MapID::Frostmaws_Burrows_Level_2, MapID::Frostmaws_Burrows_Level_3},
+                std::pair{MapID::Frostmaws_Burrows_Level_3, MapID::Frostmaws_Burrows_Level_4},
+                std::pair{MapID::Frostmaws_Burrows_Level_4, MapID::Frostmaws_Burrows_Level_5},
+                std::pair{MapID::Forsaken_Tunnels_Presearing_Level1, MapID::Forsaken_Tunnels_Presearing_Level2},
+                std::pair{MapID::Forsaken_Tunnels_Presearing_Level2, MapID::Forsaken_Tunnels_Presearing_Level3},
+                std::pair{MapID::Forsaken_Tunnels_Level1, MapID::Forsaken_Tunnels_Level2},
+                std::pair{MapID::Forsaken_Tunnels_Level2, MapID::Forsaken_Tunnels_Level3},
+            };
+            const auto level = map_id == MapID::None ? GW::Map::GetMapID() : map_id;
+            const auto found = std::ranges::find(next_levels, level, &std::pair<MapID, MapID>::first);
+            return found == next_levels.end() ? MapID::None : found->second;
+        }
+
         bool IsInMissionInstance()
         {
             const auto map_info = GW::Map::GetMapInfo();

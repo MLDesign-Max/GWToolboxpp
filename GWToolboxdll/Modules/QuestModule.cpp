@@ -85,6 +85,11 @@ namespace {
         return (quest_color & 0x00FFFFFF) == (lite_gold & 0x00FFFFFF) ? Colors::RGB(240, 240, 240) : lite_gold;
     }
 
+    GameWorldRenderer::QuestTrailStyle TrailStyle(const ImU32 color)
+    {
+        return {color, settings.quest_trail_density, settings.quest_trail_life, settings.quest_trail_size, settings.quest_trail_height};
+    }
+
     std::vector<GW::GamePos> SmoothRoute(const std::vector<GW::GamePos>& points)
     {
         if (points.size() < 3) return points;
@@ -173,6 +178,11 @@ namespace {
     // World-map positions are ambiguous underground: dungeon levels overlap each other and the surface above them.
     enum class GoalScope { AnyMap, CurrentMapOnly, OtherMapOnly };
 
+    // The game gives these quests no marker on the upper levels, although their goal is at the bottom of the dungeon.
+    constexpr auto dreamer_and_zealot_first_time = static_cast<GW::Constants::QuestID>(1460);
+    constexpr auto dreamer_and_zealot_repeated = static_cast<GW::Constants::QuestID>(1461);
+    constexpr std::array dungeon_descent_quests = {dreamer_and_zealot_first_time, dreamer_and_zealot_repeated};
+
     struct CalculatedQuestPath {
         CalculatedQuestPath(const GW::Constants::QuestID _quest_id) : quest_id(_quest_id) {}
 
@@ -234,7 +244,7 @@ namespace {
             const auto owns_trail = is_guide || (!IsGuideActive() && GW::QuestMgr::GetActiveQuestId() == quest_id);
             const auto trail_enabled = is_guide ? settings.draw_guide_trail : settings.draw_quest_trail_on_terrain;
             if (trail_enabled && owns_trail && smoothed.size() >= 2) {
-                GameWorldRenderer::SetQuestTrail(smoothed, color, settings.quest_trail_density, settings.quest_trail_life);
+                GameWorldRenderer::SetQuestTrail(smoothed, TrailStyle(color));
                 quest_trail_owner = quest_id;
             }
             if (is_guide) return;
@@ -546,6 +556,17 @@ namespace {
                 const bool walkable_from_here = !in_mission && !(enclosed && GW::Map::IsEnclosedMap(map_id));
                 return walkable_from_here && WorldMapWidget::GetMapMarkerWorldPos(map_id, goal);
             };
+            const auto resolve_deeper_level = [&] {
+                if (in_mission || quest->IsCompleted()) return false;
+                auto goal_is_deeper = std::ranges::contains(dungeon_descent_quests, quest_id);
+                for (auto level = GW::Map::GetNextDungeonLevel(); level != GW::Constants::MapID::None; level = GW::Map::GetNextDungeonLevel(level)) {
+                    goal_is_deeper |= level == quest->map_to;
+                }
+                GW::GamePos exit{};
+                if (!goal_is_deeper || !PathfindingWindow::GetNextDungeonLevelExit(exit)) return false;
+                goal_scope = GoalScope::CurrentMapOnly;
+                return WorldMapWidget::GamePosToWorldMap(exit, goal);
+            };
             if (is_guide && guide_arrived) {
                 if (enclosed) goal_scope = GoalScope::CurrentMapOnly;
                 have_goal = hunt.target_agent && WorldMapWidget::GamePosToWorldMap(hunt_goal, goal);
@@ -565,6 +586,8 @@ namespace {
                     goal_scope = GoalScope::CurrentMapOnly;
                     have_goal = WorldMapWidget::GamePosToWorldMap(quest->marker, goal);
                 }
+                else if (enclosed && resolve_deeper_level())
+                    have_goal = true;
                 else if (cross_map && (!marker_valid || marker_far))
                     have_goal = resolve_other_map(quest->map_to);
                 else if (marker_valid)
@@ -1016,7 +1039,7 @@ void QuestModule::RedrawQuestPaths()
 void QuestModule::UpdateQuestTrailStyle()
 {
     const auto color = IsGuideActive() ? GuideColor() : GetQuestLineColor(GW::QuestMgr::GetActiveQuestId());
-    GameWorldRenderer::SetQuestTrailStyle(color, settings.quest_trail_density, settings.quest_trail_life);
+    GameWorldRenderer::SetQuestTrailStyle(TrailStyle(color));
 }
 
 void QuestModule::SetGuideDestination(const GW::Constants::MapID map_id, const bool hunt_nicholas)
