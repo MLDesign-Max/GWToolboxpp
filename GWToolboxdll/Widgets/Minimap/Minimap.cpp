@@ -1160,7 +1160,7 @@ void Minimap::DrawLiteTrailSettings()
 {
     const auto font_scale = ImGui::FontScale();
     const auto chip_spacing = 6.f * font_scale;
-    Lite::SectionLabel("FIL DE LUMIÈRE");
+    Lite::SectionLabel("GUIDE LUMINEUX");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
     if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "En or, après « Y aller » ou « Farmer »") && !quest.draw_guide_trail) {
