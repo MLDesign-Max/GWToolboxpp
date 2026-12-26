@@ -1117,7 +1117,7 @@ void Minimap::DrawLiteSettings()
     }
     Lite::SwitchRow("Rotation de la carte", &rotate_minimap);
     Lite::SwitchRow("Toutes les quêtes sur la carte", &render_all_quests);
-    Lite::SwitchRow("Style Lite", &lite_theme, "Ronde, anneau doré, terrain brun");
+    Lite::SwitchRow("Style Lite", &lite_theme);
 
     Lite::SectionLabel("CHEMIN DE LA QUÊTE");
     auto& quest = QuestModule::GetSettings();
@@ -1137,11 +1137,6 @@ void Minimap::DrawLiteSettings()
         }
     }
     is_movable = is_resizable = !snap_to_compass;
-    ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
-    ImGui::TextWrapped("%s", snap_to_compass
-        ? "Bouger le curseur la décolle de la boussole."
-        : "Ou tire son coin doré, si elle n'est pas épinglée.");
-    ImGui::PopStyleColor();
 
     Lite::SectionLabel("CERCLES DE PORTÉE");
     range_renderer.DrawLiteSettings();
@@ -1163,14 +1158,11 @@ void Minimap::DrawLiteTrailSettings()
     Lite::SectionLabel("GUIDE LUMINEUX");
     auto& quest = QuestModule::GetSettings();
     auto redraw_quest_paths = Lite::SwitchRow("Vers la quête active", &quest.draw_quest_trail_on_terrain);
-    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail, "En or, après « Y aller » ou « Farmer »") && !quest.draw_guide_trail) {
+    if (Lite::SwitchRow("Vers une destination d'Aujourd'hui", &quest.draw_guide_trail) && !quest.draw_guide_trail) {
         QuestModule::ClearGuideDestination();
     }
 
     ImGui::TextUnformatted("Couleur de la quête");
-    ImGui::PushStyleColor(ImGuiCol_Text, Lite::muted);
-    ImGui::TextWrapped("Aussi l'étoile et le chemin sur la minicarte. L'or est réservé aux destinations.");
-    ImGui::PopStyleColor();
     struct QuestColorPreset {
         const char* label;
         Color color;

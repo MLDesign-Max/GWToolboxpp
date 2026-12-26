@@ -350,7 +350,7 @@ void VanquishWidget::Draw(IDirect3DDevice9*)
 
 void VanquishWidget::DrawSettingsInternal()
 {
-    ImGui::Text("Visible uniquement en zone explorable, en mode difficile.");
+    ImGui::Text("Zone explorable, mode difficile.");
 }
 
 void VanquishWidget::Initialize()
@@ -374,7 +374,7 @@ void VanquishWidget::SignalTerminate()
 void VanquishWidget::DrawLiteBeamSettings()
 {
     Lite::SectionLabel("VANQUISH");
-    Lite::SwitchRow("Colonnes sur les derniers ennemis", &foe_beams_enabled, "Une colonne de lumière au-dessus de chaque groupe d'ennemis restant");
+    Lite::SwitchRow("Colonnes sur les derniers ennemis", &foe_beams_enabled);
     ImGui::TextUnformatted("Apparaissent quand il en reste");
     const auto gap = 6.f * ImGui::FontScale();
     if (Lite::Chip("10 ou moins", foe_beams_threshold == 10)) foe_beams_threshold = 10;
