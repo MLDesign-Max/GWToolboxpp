@@ -28,7 +28,7 @@ jobs:
             if (VER == 2) { SetEvent(OpenEventW(EVENT_MODIFY_STATE, FALSE, L"reload_v2")); return 0; }
             wchar_t p[MAX_PATH], o[MAX_PATH]; GetModuleFileNameW(dllmodule, p, MAX_PATH);
             wcscpy_s(o, p); wcscat_s(o, L".old");
-            printf("rename %d copy %d\n", MoveFileW(p, o), CopyFileW(L"v2.dll", p, TRUE)); fflush(stdout);
+            const auto moved = MoveFileW(p, o); const auto copied = CopyFileW(L"v2.dll", p, TRUE); printf("rename %d copy %d\n", moved, copied); fflush(stdout);
             ReloadDllAfterUnload();
             FreeLibraryAndExitThread(dllmodule, 0);
         } }
