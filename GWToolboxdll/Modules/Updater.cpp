@@ -7,6 +7,7 @@
 #include <Modules/BackupModule.h>
 #include <Modules/Resources.h>
 #include <Modules/Updater.h>
+#include <Utils/TextUtils.h>
 #include <Widgets/LiteWidgets.h>
 
 namespace github_api {
@@ -175,30 +176,31 @@ namespace {
         return nullptr;
     }
 
-    char update_available_text[128];
-
-    const char* UpdateAvailableText()
+    std::string UpdateAvailableText()
     {
-        int written = 0;
-        if (latest_release.version == current_release.version && latest_release.size != current_release.size) {
-            written = snprintf(update_available_text, sizeof(update_available_text) - 1, "GWToolbox++ version %s (%.2f kb) is available! You have %s (%.2f kb)",
-                               latest_release.version.c_str(), latest_release.size > 0 ? latest_release.size / 1024.f : 0.f,
-                               current_release.version.c_str(), current_release.size > 0 ? current_release.size / 1024.f : 0.f);
-        }
-        else {
-            written = snprintf(update_available_text, sizeof(update_available_text) - 1, "GWToolbox++ version %s is available! You have %s", latest_release.version.c_str(), current_release.version.c_str());
-        }
-        ASSERT(written > 0);
-        return update_available_text;
+        return std::format("Version {} disponible (tu as la {}).", latest_release.version, current_release.version);
+    }
+
+    bool BeginUpdateWindow()
+    {
+        auto& visible = Updater::Instance().visible;
+        ImGui::SetNextWindowSize(ImVec2(-1, -1), ImGuiCond_Appearing);
+        ImGui::SetNextWindowCenter(ImGuiCond_Appearing);
+        return ImGui::Begin("Mise à jour###toolbox_update", &visible, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
+    }
+
+    bool ActionButton(const char* label)
+    {
+        Lite::PushActionButtonStyle();
+        const auto clicked = ImGui::Button(label);
+        Lite::PopActionButtonStyle();
+        return clicked;
     }
 
     void DoUpdate()
     {
-        Log::Warning("Creating settings backup before update...");
         if (!BackupModule::CreateAutoBackup())
-            Log::Warning("Failed to create pre-update backup; continuing with update anyway.");
-
-        Log::Warning("Downloading update...");
+            Log::WarningW(L"Sauvegarde des réglages impossible, la mise à jour continue.");
 
         step = Downloading;
 
@@ -231,9 +233,12 @@ namespace {
         }
 
         // 1. rename toolbox dll
-        const auto dllold = std::wstring(dllfile) + L".old";
-        Log::Log("moving to %s\n", dllold.c_str());
-        DeleteFileW(dllold.c_str());
+        // Another Guild Wars client may still be running the previous .old file, which then can't be deleted.
+        auto dllold = std::wstring(dllfile) + L".old";
+        for (auto suffix = 2; !DeleteFileW(dllold.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND && suffix < 10; suffix++) {
+            dllold = std::format(L"{}.old{}", dllfile, suffix);
+        }
+        Log::Log("moving to %ls\n", dllold.c_str());
         MoveFileW(dllfile, dllold.c_str());
 
         // 2. download new dll
@@ -242,10 +247,12 @@ namespace {
             [wdll = std::wstring(dllfile), dllold](const bool success, const std::wstring& error) -> void {
                 if (success) {
                     step = Success;
-                    Log::WarningW(L"Update successful, please restart toolbox.");
+                    if (!Updater::Instance().visible) {
+                        Log::WarningW(L"Mise à jour prête. Réglages > Avancé > Redémarrer la Toolbox.");
+                    }
                 }
                 else {
-                    Log::ErrorW(L"Updated error - cannot download GWToolbox.dll\n%s", error.c_str());
+                    Log::ErrorW(L"Le téléchargement de la mise à jour a échoué.\n%s", error.c_str());
                     MoveFileW(dllold.c_str(), wdll.c_str());
                     step = Done;
                 }
@@ -448,29 +455,25 @@ void Updater::Draw(IDirect3DDevice9*)
     DrawStarRequest();
     switch (step) {
         case CheckAndWarn:
-            Log::Warning(UpdateAvailableText());
+            Log::WarningW(L"%s", TextUtils::StringToWString(UpdateAvailableText()).c_str());
             step = Done;
             break;
         case CheckAndAsk: {
             if (!visible) {
                 visible = true;
             }
-            ImGui::SetNextWindowSize(ImVec2(-1, -1), ImGuiCond_Appearing);
-            ImGui::SetNextWindowCenter(ImGuiCond_Appearing);
-            ImGui::Begin("Toolbox Update!", &visible);
-            ImGui::TextUnformatted(UpdateAvailableText());
-            ImGui::TextUnformatted("Changes:");
-            ImGui::TextUnformatted(latest_release.body.c_str());
-            ImGui::TextUnformatted("\nDo you want to update?");
-            if (ImGui::Button("Later###gwtoolbox_dont_update", ImVec2(100, 0))) {
-                step = Done;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("OK###gwtoolbox_do_update", ImVec2(100, 0))) {
-                DoUpdate();
+            if (BeginUpdateWindow()) {
+                ImGui::TextUnformatted(UpdateAvailableText().c_str());
+                if (ActionButton("Mettre à jour")) {
+                    DoUpdate();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Plus tard")) {
+                    step = Done;
+                }
             }
             ImGui::End();
-            if (!visible) {
+            if (!visible && step == CheckAndAsk) {
                 step = Done;
             }
         }
@@ -482,15 +485,8 @@ void Updater::Draw(IDirect3DDevice9*)
             if (!visible) {
                 break;
             }
-            ImGui::SetNextWindowSize(ImVec2(-1, -1), ImGuiCond_Appearing);
-            ImGui::SetNextWindowCenter(ImGuiCond_Appearing);
-            ImGui::Begin("Toolbox Update!", &visible);
-            ImGui::TextUnformatted(UpdateAvailableText());
-            ImGui::TextUnformatted("Changes:");
-            ImGui::TextUnformatted(latest_release.body.c_str());
-            ImGui::Text("\nDownloading update...");
-            if (ImGui::Button("Hide", ImVec2(100, 0))) {
-                visible = false;
+            if (BeginUpdateWindow()) {
+                ImGui::Text("Téléchargement de la version %s...", latest_release.version.c_str());
             }
             ImGui::End();
         }
@@ -499,24 +495,24 @@ void Updater::Draw(IDirect3DDevice9*)
             if (!visible) {
                 break;
             }
-            ImGui::SetNextWindowSize(ImVec2(-1, -1), ImGuiCond_Appearing);
-            ImGui::SetNextWindowCenter(ImGuiCond_Appearing);
-            ImGui::Begin("Toolbox Update!", &visible);
-            ImGui::TextUnformatted(UpdateAvailableText());
-            ImGui::TextUnformatted("Changes:");
-            ImGui::TextUnformatted(latest_release.body.c_str());
-            ImGui::Text("\nUpdate successful, please restart toolbox.");
-            if (ImGui::Button("OK", ImVec2(100, 0))) {
-                visible = false;
+            if (BeginUpdateWindow()) {
+                ImGui::Text("Version %s prête.", latest_release.version.c_str());
+                if (ActionButton("Redémarrer la Toolbox")) {
+                    step = Done;
+                    GWToolbox::SignalRestart();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Plus tard")) {
+                    visible = false;
+                }
             }
+            ImGui::End();
             if (!visible) {
                 step = Done;
             }
-            ImGui::End();
         }
         break;
     }
-    // if step == Done do nothing
 }
 
 void Updater::DrawLiteTestSwitch()
