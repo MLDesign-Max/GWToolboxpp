@@ -520,7 +520,7 @@ void RerollWindow::Draw(IDirect3DDevice9*)
 {
     if (reroll_stage == PromptPendingLogout) {
         if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Explorable) {
-            ImGui::ConfirmDialog("Tu es dans une zone explorable.\nChanger de personnage maintenant ? La progression sera perdue.", OnRerollPromptReply);
+            ImGui::ConfirmDialog("Changer de personnage ?\nLa progression de la zone sera perdue.", OnRerollPromptReply);
             reroll_stage = PromptPendingReply;
             return;
         }
@@ -532,9 +532,8 @@ void RerollWindow::Draw(IDirect3DDevice9*)
         const auto reroll_to_player_current_map = char_select_info->map_id();
         if (GWToolbox::ShouldDisableToolbox(reroll_to_player_current_map)) {
             const auto charname_str = TextUtils::WStringToString(char_select_info->player_name);
-            const auto msg = std::format("{} est actuellement à {}.\n"
-                "Toolbox ne fonctionne pas dans cet avant-poste.\n"
-                "Tu peux quand même jouer ce personnage, mais sans voyage automatique.\n\n"
+            const auto msg = std::format("{} est à {}.\n"
+                "La Toolbox n'y fonctionne pas.\n\n"
                 "Continuer ?",
                 charname_str, Resources::GetMapName(reroll_to_player_current_map)->string());
             ImGui::ConfirmDialog(msg.c_str(), OnRerollPromptReply);
@@ -582,7 +581,7 @@ void RerollWindow::Draw(IDirect3DDevice9*)
 
         if (!has_chars) {
             ImGui::PushTextWrapPos(right_edge);
-            ImGui::TextColored(Lite::muted, "Passe une fois par l'écran de sélection des personnages pour que la liste se remplisse.");
+            ImGui::TextColored(Lite::muted, "Passe une fois par l'écran de sélection.");
             ImGui::PopTextWrapPos();
         }
         else {

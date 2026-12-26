@@ -932,7 +932,7 @@ namespace {
         }
         if (unread_count) {
             ImGui::Separator();
-            ImGui::TextColored(Lite::muted, "%d professions pas encore lues.\nÀ faire en avant-poste.", unread_count);
+            ImGui::TextColored(Lite::muted, "%d professions pas encore lues", unread_count);
             const auto current = GetPlayerName();
             const auto can_check = current && chosen_player_name == current && GW::Map::GetInstanceType() == GW::Constants::InstanceType::Outpost;
             const auto check_label = "Vérifier";
@@ -947,7 +947,7 @@ namespace {
             Lite::PopActionButtonStyle();
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                ImGui::SetTooltip(can_check ? "Change ta secondaire un instant pour lire tes compétences." : "En avant-poste, avec ce perso.");
+                ImGui::SetTooltip(can_check ? "Change ta secondaire un instant" : "En avant-poste, avec ce perso.");
             }
         }
         ImGui::EndPopup();
@@ -1124,13 +1124,13 @@ namespace {
     };
 
     constexpr LiteTitleGroup lite_title_groups[] = {
-        {"RÉPUTATION", "gagnée dans les zones", false},
-        {"EXPLORATION", "la carte dévoilée", false},
-        {"CONSOMMABLES", "boissons, sucreries, fêtes", false},
+        {"RÉPUTATION", "", false},
+        {"EXPLORATION", "", false},
+        {"CONSOMMABLES", "", false},
         {"CHANCE ET COFFRES", "partagés par le compte", false},
-        {"EXPLOITS", "survie, carrière, titres au max", false},
+        {"EXPLOITS", "", false},
         {"ARÈNES ET COMBATS", "partagés par le compte", true},
-        {"CAMPAGNES", "missions, vainqueur, élites", false},
+        {"CAMPAGNES", "", false},
     };
 
     struct LiteTitle {
@@ -1568,7 +1568,7 @@ namespace {
             }
         }
         if (!shown && states.empty()) {
-            LiteEmpty(nullptr, "Aucun titre commencé", "Le jeu n'affiche un titre qu'après tes premiers points.");
+            LiteEmpty(nullptr, "Aucun titre commencé", "");
         }
         LiteEndList();
     }
