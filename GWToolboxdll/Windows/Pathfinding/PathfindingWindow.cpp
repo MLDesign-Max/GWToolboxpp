@@ -2837,7 +2837,7 @@ bool PathfindingWindow::GetNextDungeonLevelExit(GW::GamePos& out_exit_pos)
 
     std::vector<Pathing::PortalProp> portals;
     Pathing::ParsePortalPropsFromMapContext(GW::GetMapContext(), portals);
-    std::erase_if(portals, [current_level](const Pathing::PortalProp& portal) { return IsPortalConnected(current_level, portal.pos); });
+    std::erase_if(portals, [current_level](const Pathing::PortalProp& portal) { return IsPortalConnected(current_level, {portal.pos.x, portal.pos.y}); });
     if (portals.size() != 1) return false;
     out_exit_pos = {portals.front().pos.x, portals.front().pos.y, 0};
     return true;
