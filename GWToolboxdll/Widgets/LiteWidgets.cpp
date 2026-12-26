@@ -767,6 +767,13 @@ namespace Lite {
     }
 }
 
+static IDirect3DTexture9** CurrentProfessionIcon()
+{
+    const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
+    const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
+    return current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
+}
+
 void QuickBarWidget::Draw(IDirect3DDevice9*)
 {
     if (!visible) {
@@ -789,15 +796,14 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
             GradientRect(draw_list, {pos.x, top}, {pos.x + 1.f, top + 20.f * scale}, {{0.f, 0}, {0.5f, 180}, {1.f, 0}}, IM_COL32(217, 179, 106, 0), false);
             ImGui::Dummy({1.f, slot});
         };
-        const auto image_button = [&](const char* id, const char* file, const bool is_open, const char* tooltip) {
+        const auto icon_button = [&](const char* id, IDirect3DTexture9** texture, const float size, const bool is_open, const char* tooltip) {
             const auto pos = ImGui::GetCursorScreenPos();
             const auto clicked = ImGui::InvisibleButton(id, {slot, slot});
             const auto lit = is_open || ImGui::IsItemHovered();
-            const auto texture = Image("quickbar", file);
-            const auto inset = (slot - icon_size) / 2.f;
+            const auto inset = (slot - size) / 2.f;
             if (texture && *texture) {
                 const auto tint = lit ? IM_COL32_WHITE : IM_COL32(213, 213, 213, 255);
-                draw_list->AddImage(*texture, {pos.x + inset, pos.y + inset}, {pos.x + inset + icon_size, pos.y + inset + icon_size}, {0.f, 0.f}, {1.f, 1.f}, tint);
+                draw_list->AddImage(*texture, {pos.x + inset, pos.y + inset}, {pos.x + inset + size, pos.y + inset + size}, {0.f, 0.f}, {1.f, 1.f}, tint);
             }
             if (is_open) {
                 GradientRect(draw_list, {pos.x + 3.f * scale, pos.y + slot}, {pos.x + slot - 3.f * scale, pos.y + slot + 2.f}, {{0.f, 0}, {0.25f, 255}, {0.75f, 255}, {1.f, 0}}, IM_COL32(233, 205, 132, 0), true);
@@ -805,80 +811,139 @@ void QuickBarWidget::Draw(IDirect3DDevice9*)
             Tooltip(tooltip);
             return clicked;
         };
-
-        if (image_button("##chest", "chest.png", false, "Ouvrir / fermer le coffre Xunlai")) {
-            ToggleChest();
-        }
-        const std::tuple<ToolboxUIElement*, const char*, const char*> windows[] = {
-            {&TravelWindow::Instance(), "portal.png", "Voyager"},
-            {&TodayWidget::Instance(), "coin.png", "Afficher / masquer Aujourd'hui"},
-            {&ArmoryWindow::Instance(), "armory.png", "Armurerie"},
+        const auto image_button = [&](const char* id, const char* file, const bool is_open, const char* tooltip) {
+            return icon_button(id, Image("quickbar", file), icon_size, is_open, tooltip);
         };
-        for (const auto& [window, file, tooltip] : windows) {
+        const auto pcons_dot = [&] {
+            if (!PconsWindow::Instance().GetEnabled()) {
+                return;
+            }
+            const auto corner = ImVec2(ImGui::GetItemRectMax().x - 4.f * scale, ImGui::GetItemRectMin().y + 4.f * scale);
+            const auto dot_color = LitePconsWidget::Instance().LowStock() ? IM_COL32(240, 160, 60, 255) : IM_COL32(233, 205, 132, 255);
+            draw_list->AddCircleFilled(corner, 3.5f * scale, IM_COL32(10, 8, 6, 200));
+            draw_list->AddCircleFilled(corner, 2.5f * scale, dot_color);
+        };
+
+        const auto folded = bar.bar_folded;
+        const auto arrow_width = 16.f * scale;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() - 4.f * scale);
+        const auto arrow_pos = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##fold", {arrow_width, slot})) {
+            bar.bar_folded = !folded;
+        }
+        const auto arrow = folded ? ICON_FA_CHEVRON_RIGHT : ICON_FA_CHEVRON_LEFT;
+        const auto arrow_font_size = ImGui::GetFontSize() * 0.75f;
+        const auto arrow_size = ImGui::GetFont()->CalcTextSizeA(arrow_font_size, FLT_MAX, 0.f, arrow);
+        const auto arrow_color = ImGui::IsItemHovered() ? IM_COL32(255, 250, 240, 255) : IM_COL32(203, 191, 166, 255);
+        draw_list->AddText(ImGui::GetFont(), arrow_font_size, {arrow_pos.x + (arrow_width - arrow_size.x) / 2.f, arrow_pos.y + (slot - arrow_size.y) / 2.f}, arrow_color, arrow);
+        Tooltip(folded ? "Déplier" : "Replier");
+
+        const auto show_character = bar.show_character && !folded;
+        const auto show_pcons = bar.show_pcons && !folded;
+        const auto show_tools = !folded && (bar.show_chest || bar.show_travel || bar.show_today || bar.show_armory || bar.show_pcons || bar.show_completion || bar.show_builds);
+
+        if (bar.show_chest && !folded) {
+            ImGui::SameLine(0.f, gap);
+            if (image_button("##chest", "chest.png", false, "Ouvrir / fermer le coffre Xunlai")) {
+                ToggleChest();
+            }
+        }
+        const std::tuple<bool, ToolboxUIElement*, const char*, const char*> windows[] = {
+            {bar.show_travel, &TravelWindow::Instance(), "portal.png", "Voyager"},
+            {bar.show_today, &TodayWidget::Instance(), "coin.png", "Afficher / masquer Aujourd'hui"},
+            {bar.show_armory, &ArmoryWindow::Instance(), "armory.png", "Armurerie"},
+        };
+        for (const auto& [shown, window, file, tooltip] : windows) {
+            if (!shown || folded) {
+                continue;
+            }
             ImGui::SameLine(0.f, gap);
             if (image_button(file, file, window->visible, tooltip)) {
                 window->ToggleVisible();
             }
         }
-        ImGui::SameLine(0.f, gap);
-        auto& pcons_bar = LitePconsWidget::Instance();
-        if (image_button("##pcons", "pcons_pie.png", pcons_bar.visible, "Barre de pcons\nClic : afficher / masquer · Clic droit : allumer / couper")) {
-            pcons_bar.ToggleVisible();
-        }
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-            PconsWindow::Instance().ToggleEnable();
-        }
-        if (PconsWindow::Instance().GetEnabled()) {
-            const auto corner = ImVec2(ImGui::GetItemRectMax().x - 4.f * scale, ImGui::GetItemRectMin().y + 4.f * scale);
-            const auto dot_color = pcons_bar.LowStock() ? IM_COL32(240, 160, 60, 255) : IM_COL32(233, 205, 132, 255);
-            draw_list->AddCircleFilled(corner, 3.5f * scale, IM_COL32(10, 8, 6, 200));
-            draw_list->AddCircleFilled(corner, 2.5f * scale, dot_color);
-        }
-        ImGui::SameLine(0.f, gap);
-        if (image_button("##completion", "completion.png", CompletionWindow::Instance().visible, "Complétion")) {
-            CompletionWindow::Instance().ToggleVisible();
-        }
-        separator();
-
-        ImGui::SameLine(0.f, gap);
-        auto& reroll = RerollWindow::Instance();
-        const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
-        const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
-        const auto chip_name = current_name ? TextUtils::WStringToString(current_name) : std::string("Personnages");
-        const auto profession_icon = current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
-        const auto profession_size = 18.f * scale;
-        const auto inner_gap = 5.f * scale;
-        const auto caret = reroll.visible ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
-        const auto name_size = ImGui::CalcTextSize(chip_name.c_str());
-        const auto caret_size = ImGui::CalcTextSize(caret);
-        const auto chip_width = (profession_icon ? profession_size + inner_gap : 0.f) + name_size.x + inner_gap + caret_size.x;
-        const auto chip_pos = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton("##character", {chip_width, slot})) {
-            reroll.ToggleVisible();
-        }
-        const auto chip_lit = reroll.visible || ImGui::IsItemHovered();
-        auto x = chip_pos.x;
-        if (profession_icon) {
-            const auto icon_y = chip_pos.y + (slot - profession_size) / 2.f;
-            if (*profession_icon) {
-                draw_list->AddImage(*profession_icon, {x, icon_y}, {x + profession_size, icon_y + profession_size});
+        if (show_pcons) {
+            ImGui::SameLine(0.f, gap);
+            auto& pcons_bar = LitePconsWidget::Instance();
+            if (image_button("##pcons", "pcons_pie.png", pcons_bar.visible, "Barre de pcons\nClic : afficher / masquer · Clic droit : allumer / couper")) {
+                pcons_bar.ToggleVisible();
             }
-            x += profession_size + inner_gap;
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                PconsWindow::Instance().ToggleEnable();
+            }
+            pcons_dot();
         }
-        ShadowText(draw_list, {x, chip_pos.y + (slot - name_size.y) / 2.f}, chip_lit ? IM_COL32(255, 250, 240, 255) : IM_COL32(232, 220, 194, 255), chip_name.c_str());
-        x += name_size.x + inner_gap;
-        ShadowText(draw_list, {x, chip_pos.y + (slot - caret_size.y) / 2.f}, reroll.visible ? ImGui::GetColorU32(gold) : IM_COL32(203, 191, 166, 255), caret);
-        Tooltip("Changer de personnage");
-        character_menu_anchor = {chip_pos.x, chip_pos.y + slot + ImGui::GetStyle().WindowPadding.y + 6.f * scale};
-        separator();
+        if (bar.show_completion && !folded) {
+            ImGui::SameLine(0.f, gap);
+            if (image_button("##completion", "completion.png", CompletionWindow::Instance().visible, "Complétion")) {
+                CompletionWindow::Instance().ToggleVisible();
+            }
+        }
+        if (bar.show_builds && !folded) {
+            ImGui::SameLine(0.f, gap);
+            const auto elite_size = 20.f * scale;
+            if (icon_button("##builds", BuildsWindow::ProfessionEliteIcon(), elite_size, BuildsWindow::Instance().visible, "Builds")) {
+                BuildsWindow::Instance().ToggleVisible();
+            }
+            const auto frame_inset = (slot - elite_size) / 2.f - 1.f;
+            const auto frame_min = ImGui::GetItemRectMin();
+            const auto frame_max = ImGui::GetItemRectMax();
+            draw_list->AddRect({frame_min.x + frame_inset, frame_min.y + frame_inset}, {frame_max.x - frame_inset, frame_max.y - frame_inset}, IM_COL32(233, 205, 132, 204), 2.f * scale);
+        }
+        if (show_character) {
+            if (show_tools) {
+                separator();
+            }
+            ImGui::SameLine(0.f, gap);
+            auto& reroll = RerollWindow::Instance();
+            const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
+            const auto chip_name = current_name ? TextUtils::WStringToString(current_name) : std::string("Personnages");
+            const auto profession_icon = CurrentProfessionIcon();
+            const auto profession_size = 18.f * scale;
+            const auto inner_gap = 5.f * scale;
+            const auto caret = reroll.visible ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
+            const auto name_size = ImGui::CalcTextSize(chip_name.c_str());
+            const auto caret_size = ImGui::CalcTextSize(caret);
+            const auto chip_width = (profession_icon ? profession_size + inner_gap : 0.f) + name_size.x + inner_gap + caret_size.x;
+            const auto chip_pos = ImGui::GetCursorScreenPos();
+            if (ImGui::InvisibleButton("##character", {chip_width, slot})) {
+                reroll.ToggleVisible();
+            }
+            const auto chip_lit = reroll.visible || ImGui::IsItemHovered();
+            auto x = chip_pos.x;
+            if (profession_icon) {
+                const auto icon_y = chip_pos.y + (slot - profession_size) / 2.f;
+                if (*profession_icon) {
+                    draw_list->AddImage(*profession_icon, {x, icon_y}, {x + profession_size, icon_y + profession_size});
+                }
+                x += profession_size + inner_gap;
+            }
+            ShadowText(draw_list, {x, chip_pos.y + (slot - name_size.y) / 2.f}, chip_lit ? IM_COL32(255, 250, 240, 255) : IM_COL32(232, 220, 194, 255), chip_name.c_str());
+            x += name_size.x + inner_gap;
+            ShadowText(draw_list, {x, chip_pos.y + (slot - caret_size.y) / 2.f}, reroll.visible ? ImGui::GetColorU32(gold) : IM_COL32(203, 191, 166, 255), caret);
+            Tooltip("Changer de personnage");
+            character_menu_anchor = {chip_pos.x, chip_pos.y + slot + ImGui::GetStyle().WindowPadding.y + 6.f * scale};
+        }
+        else {
+            const auto window_pos = ImGui::GetWindowPos();
+            character_menu_anchor = {window_pos.x, window_pos.y + slot + 2.f * ImGui::GetStyle().WindowPadding.y + 6.f * scale};
+        }
+        if (show_tools || show_character) {
+            separator();
+        }
 
-        ImGui::SameLine(0.f, gap);
-        if (image_button("##settings", "settings.png", SettingsWindow::Instance().visible, "Réglages")) {
-            SettingsWindow::Instance().ToggleVisible();
+        if (bar.show_settings && !folded) {
+            ImGui::SameLine(0.f, gap);
+            if (image_button("##settings", "settings.png", SettingsWindow::Instance().visible, "Réglages")) {
+                SettingsWindow::Instance().ToggleVisible();
+            }
         }
         ImGui::SameLine(0.f, gap);
         if (image_button("##toolbox", "toolbox_logo.png", MainWindow::Instance().visible, "Toolbox : tous les outils")) {
             MainWindow::Instance().ToggleVisible();
+        }
+        if (!show_pcons) {
+            pcons_dot();
         }
 
         draw_list->ChannelsSetCurrent(0);
@@ -960,12 +1025,14 @@ void QuickBarWidget::LoadSettings(SettingsDoc& doc, ToolboxIni* legacy)
 {
     ToolboxWidget::LoadSettings(doc, legacy);
     doc.GetStruct(Name(), shortcuts);
+    doc.GetStruct(Name(), bar);
 }
 
 void QuickBarWidget::SaveSettings(SettingsDoc& doc)
 {
     ToolboxWidget::SaveSettings(doc);
     doc.SetStruct(Name(), shortcuts);
+    doc.SetStruct(Name(), bar);
 }
 
 void QuickBarWidget::DrawToolboxMenu(bool* open)
@@ -992,9 +1059,7 @@ void QuickBarWidget::DrawToolboxMenu(bool* open)
     Tooltip("Fermer");
     GoldDivider();
 
-    const auto current_name = GW::AccountMgr::GetCurrentPlayerName();
-    const auto current_char = current_name ? GW::AccountMgr::GetAvailableCharacter(current_name) : nullptr;
-    const auto profession_icon = current_char ? Resources::GetProfessionIcon(current_char->primary()) : nullptr;
+    const auto profession_icon = CurrentProfessionIcon();
     struct Entry {
         const char* label;
         IDirect3DTexture9** icon;
@@ -1116,6 +1181,63 @@ void QuickBarWidget::DrawQuitRow(const float content_width)
     if (ImGui::IsKeyPressed(ImGuiKey_Escape) || clicked_elsewhere) {
         confirming_quit = false;
     }
+}
+
+void QuickBarWidget::DrawIconSettings()
+{
+    const auto scale = ImGui::FontScale();
+    struct Choice {
+        const char* label;
+        IDirect3DTexture9** icon;
+        bool* shown;
+    };
+    const Choice choices[] = {
+        {"Coffre", Image("quickbar", "chest.png"), &bar.show_chest},
+        {"Voyager", Image("quickbar", "portal.png"), &bar.show_travel},
+        {"Aujourd'hui", Image("quickbar", "coin.png"), &bar.show_today},
+        {"Armurerie", Image("quickbar", "armory.png"), &bar.show_armory},
+        {"Pcons", Image("quickbar", "pcons_pie.png"), &bar.show_pcons},
+        {"Complétion", Image("quickbar", "completion.png"), &bar.show_completion},
+        {"Builds", BuildsWindow::ProfessionEliteIcon(), &bar.show_builds},
+        {"Personnage", CurrentProfessionIcon(), &bar.show_character},
+        {"Réglages", Image("quickbar", "settings.png"), &bar.show_settings},
+    };
+    constexpr auto choice_count = std::size(choices);
+    const auto cell = 40.f * scale;
+    const auto icon_size = 24.f * scale;
+    const auto spacing = (ImGui::GetContentRegionAvail().x - cell * choice_count) / (choice_count - 1);
+    const auto draw_list = ImGui::GetWindowDrawList();
+    std::string hint = "Clique une icône pour la montrer ou la cacher";
+    for (size_t i = 0; i < choice_count; i++) {
+        const auto& [label, icon, shown] = choices[i];
+        if (i) {
+            ImGui::SameLine(0.f, spacing);
+        }
+        const auto min = ImGui::GetCursorScreenPos();
+        const auto max = ImVec2(min.x + cell, min.y + cell);
+        ImGui::PushID(label);
+        if (ImGui::InvisibleButton("##icon", {cell, cell})) {
+            *shown = !*shown;
+        }
+        ImGui::PopID();
+        const auto hovered = ImGui::IsItemHovered();
+        if (hovered) {
+            hint = std::format("{} · {}", label, *shown ? "affiché" : "masqué");
+        }
+        const auto rounding = 4.f * scale;
+        draw_list->AddRectFilled(min, max, *shown ? IM_COL32(184, 135, 62, 71) : IM_COL32(0, 0, 0, 90), rounding);
+        draw_list->AddRect(min, max, *shown || hovered ? IM_COL32(233, 205, 132, *shown ? 255 : 128) : IM_COL32(203, 191, 166, 56), rounding);
+        const auto alpha = *shown ? 255 : 82;
+        if (icon && *icon) {
+            const auto inset = (cell - icon_size) / 2.f;
+            draw_list->AddImage(*icon, {min.x + inset, min.y + inset}, {max.x - inset, max.y - inset}, {0.f, 0.f}, {1.f, 1.f}, IM_COL32(255, 255, 255, alpha));
+        }
+        else {
+            const auto text_size = ImGui::CalcTextSize(ICON_FA_USER);
+            draw_list->AddText({min.x + (cell - text_size.x) / 2.f, min.y + (cell - text_size.y) / 2.f}, IM_COL32(203, 191, 166, alpha), ICON_FA_USER);
+        }
+    }
+    ImGui::TextColored(muted, "%s", hint.c_str());
 }
 
 void QuickBarWidget::DrawShortcutSettings()
