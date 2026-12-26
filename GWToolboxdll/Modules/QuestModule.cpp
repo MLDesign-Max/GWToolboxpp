@@ -539,11 +539,11 @@ namespace {
             GW::Vec2f goal{};
             bool have_goal = false;
             auto goal_scope = GoalScope::AnyMap;
-            const bool in_mission = ToolboxUtils::Map::IsInMissionInstance();
-            const bool enclosed = in_mission || ToolboxUtils::Map::IsEnclosedMap();
+            const bool in_mission = GW::Map::IsInMissionInstance();
+            const bool enclosed = in_mission || GW::Map::IsEnclosedMap();
             const auto resolve_other_map = [&](const GW::Constants::MapID map_id) {
                 if (enclosed) goal_scope = GoalScope::OtherMapOnly;
-                const bool walkable_from_here = !in_mission && !(enclosed && ToolboxUtils::Map::IsEnclosedMap(map_id));
+                const bool walkable_from_here = !in_mission && !(enclosed && GW::Map::IsEnclosedMap(map_id));
                 return walkable_from_here && WorldMapWidget::GetMapMarkerWorldPos(map_id, goal);
             };
             if (is_guide && guide_arrived) {
