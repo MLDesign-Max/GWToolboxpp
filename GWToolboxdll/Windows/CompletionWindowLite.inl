@@ -229,10 +229,13 @@ namespace {
         if (FAILED(texture->GetLevelDesc(0, &desc)) || desc.Format != D3DFMT_A8R8G8B8 || !desc.Width || !desc.Height) return std::nullopt;
         D3DLOCKED_RECT locked;
         if (FAILED(texture->LockRect(0, &locked, nullptr, D3DLOCK_READONLY))) return std::nullopt;
-        auto min_x = desc.Width, min_y = desc.Height, max_x = 0u, max_y = 0u;
-        for (auto y = 0u; y < desc.Height; y++) {
+        const auto frame = ImGui::CalculateUvCrop(texture, {1.f, 1.f});
+        const auto frame_w = std::clamp(static_cast<UINT>(frame.x * static_cast<float>(desc.Width) + 0.5f), 1u, desc.Width);
+        const auto frame_h = std::clamp(static_cast<UINT>(frame.y * static_cast<float>(desc.Height) + 0.5f), 1u, desc.Height);
+        auto min_x = frame_w, min_y = frame_h, max_x = 0u, max_y = 0u;
+        for (auto y = 0u; y < frame_h; y++) {
             const auto row = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(locked.pBits) + y * locked.Pitch);
-            for (auto x = 0u; x < desc.Width; x++) {
+            for (auto x = 0u; x < frame_w; x++) {
                 if ((row[x] >> 24) < 24) continue;
                 min_x = std::min(min_x, x);
                 min_y = std::min(min_y, y);
@@ -262,7 +265,8 @@ namespace {
         }
         ImVec4 bounds = {1.f, 1.f, 0.f, 0.f};
         for (size_t i = 0; i < count; i++) {
-            const auto layer = LiteOpaqueBounds(icons_out[i]).value_or(ImVec4{0.f, 0.f, 1.f, 1.f});
+            const auto frame = ImGui::CalculateUvCrop(icons_out[i], {1.f, 1.f});
+            const auto layer = LiteOpaqueBounds(icons_out[i]).value_or(ImVec4{0.f, 0.f, frame.x, frame.y});
             bounds = {std::min(bounds.x, layer.x), std::min(bounds.y, layer.y), std::max(bounds.z, layer.z), std::max(bounds.w, layer.w)};
         }
         D3DSURFACE_DESC desc;
@@ -423,7 +427,7 @@ namespace {
         else {
             const auto icon_size = 34.f * scale;
             if (section == LiteSection::Outposts && !m->is_completed) {
-                const auto lock_font = ImGui::GetFontSize() * 1.4f;
+                const auto lock_font = icon_size * 0.75f;
                 const auto lock = ImGui::GetFont()->CalcTextSizeA(lock_font, FLT_MAX, 0.f, ICON_FA_LOCK);
                 draw_list->AddText(ImGui::GetFont(), lock_font, {right.x - (icon_size + lock.x) / 2.f, right.y - lock.y / 2.f}, IM_COL32(203, 191, 166, 200), ICON_FA_LOCK);
             }

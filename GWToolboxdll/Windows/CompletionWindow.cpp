@@ -167,6 +167,9 @@ namespace {
                         case GW::RegionType::EotnMission:
                             icon_file_ids[0] = is_hard_mode ? WorldMapIcon::EyeOfTheNorth_HardMode_Mission : WorldMapIcon::EyeOfTheNorth_Mission;
                             break;
+                        default:
+                            icon_file_ids[0] = WorldMapIcon::Kryta_Outpost;
+                            break;
                     }
                 }
                 break;
@@ -193,6 +196,9 @@ namespace {
                             break;
                         case GW::RegionType::Outpost:
                         case GW::RegionType::Challenge:
+                            icon_file_ids[0] = WorldMapIcon::Cantha_Outpost;
+                            break;
+                        default:
                             icon_file_ids[0] = WorldMapIcon::Cantha_Outpost;
                             break;
                     }
@@ -222,6 +228,9 @@ namespace {
                         case GW::RegionType::Challenge:
                             icon_file_ids[0] = WorldMapIcon::Elona_Outpost;
                             break;
+                        default:
+                            icon_file_ids[0] = WorldMapIcon::Elona_Outpost;
+                            break;
                     }
                 }
                 break;
@@ -247,6 +256,9 @@ namespace {
                             break;
                         case GW::RegionType::Outpost:
                         case GW::RegionType::Challenge:
+                            icon_file_ids[0] = WorldMapIcon::RealmOfTorment_Outpost;
+                            break;
+                        default:
                             icon_file_ids[0] = WorldMapIcon::RealmOfTorment_Outpost;
                             break;
                     }
