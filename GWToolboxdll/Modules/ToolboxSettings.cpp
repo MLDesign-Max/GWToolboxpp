@@ -477,6 +477,7 @@ void ToolboxSettings::Initialize()
     SettingsRegistry::RegisterField(this, "show_screenshot_button_in_explorable", &show_screenshot_button_in_explorable);
     SettingsRegistry::RegisterField(this, "show_close_in_outpost", &show_close_in_outpost);
     SettingsRegistry::RegisterField(this, "show_close_in_explorable", &show_close_in_explorable);
+    SettingsRegistry::RegisterField(this, "center_countdowns", &center_countdowns);
 }
 
 void ToolboxSettings::LoadSettings(SettingsDoc& doc, ToolboxIni* legacy)

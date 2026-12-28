@@ -58,6 +58,7 @@ public:
     // feature.
     static inline bool show_screenshot_button_in_outpost = false;
     static inline bool show_screenshot_button_in_explorable = false;
+    static inline bool center_countdowns = false;
     static inline bool is_in_explorable = false;
     static inline bool is_in_mobile_mode = false;
 private:

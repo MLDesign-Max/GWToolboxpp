@@ -36,6 +36,7 @@ namespace Lite {
     bool Chip(const char* label, bool on);
     std::string FitText(const char* text, float max_width);
     void ShadowText(ImDrawList* draw_list, const ImVec2& pos, ImU32 color, const char* text, const char* text_end = nullptr);
+    void Countdown(ImDrawList* draw_list, const ImVec2& icon_min, const ImVec2& icon_max, ImU32 color, const char* text, float bottom_margin = 0.f);
 
     struct Shortcut {
         int key = 0;

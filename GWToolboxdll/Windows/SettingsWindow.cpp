@@ -79,6 +79,7 @@ namespace {
         {"Colonnes sur les derniers ennemis", 4, "vanquish colonnes ennemis restants lumiere"},
         {"Halo sous le butin", 4, "butin halo objets dores violets nicholas sol"},
         {"Secondes sur les effets", 4, "effets pcons temps restant secondes duree enchantements"},
+        {"Place du chiffre, effets et compétences", 4, "decompte centre centrer coin bas droite recharge effets pcons secondes"},
         {"Cercles de portée", 3, "minicarte cercles portee aggro sorts esprits range"},
         {"Clic à travers la minicarte", 3, "minicarte clic souris"},
         {"Barre rapide", 5, "widget barre rapide afficher verrouiller epingler icones coffre voyager armurerie completion builds personnage"},
