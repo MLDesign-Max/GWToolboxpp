@@ -18,6 +18,7 @@
 #include <ImGuiAddons.h>
 #include <Utils/FontLoader.h>
 #include "SkillbarWidget.h"
+#include <Widgets/LiteWidgets.h>
 #include <Modules/ChatCommands.h>
 
 namespace {
@@ -328,15 +329,8 @@ void SkillbarWidget::Draw(IDirect3DDevice9*)
             else {
                 snprintf(label, sizeof(label), "%u", (skill.recharge_remaining + 999) / 1000);
             }
-            const auto badge_font = std::max(11.f, edge * 0.3f);
-            ImGui::PushFont(NULL, draw_list, badge_font);
-            const auto label_size = ImGui::CalcTextSize(label);
-            const auto pad = std::max(2.f, edge / 20.f);
-            const auto badge_max = ImVec2(bottom_right.x - pad, bottom_right.y - pad);
-            const auto badge_min = ImVec2(badge_max.x - label_size.x - 2.f * pad, badge_max.y - label_size.y);
-            draw_list->AddRectFilled(badge_min, badge_max, IM_COL32(8, 6, 4, 218), 2.f);
-            draw_list->AddText({badge_min.x + pad, badge_min.y}, skill.recharge_remaining <= 3000 ? IM_COL32(255, 171, 122, 255) : IM_COL32(243, 230, 196, 255), label);
-            ImGui::PopFont(draw_list);
+            const auto color = skill.recharge_remaining <= 3000 ? IM_COL32(255, 171, 122, 255) : IM_COL32(243, 230, 196, 255);
+            Lite::Countdown(draw_list, top_left, bottom_right, color, label);
             continue;
         }
 

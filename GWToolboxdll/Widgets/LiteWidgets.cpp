@@ -12,6 +12,7 @@
 #include <Modules/InventoryManager.h>
 #include <Modules/QuestModule.h>
 #include <Modules/Resources.h>
+#include <Modules/ToolboxSettings.h>
 #include <Timer.h>
 #include <Utils/FontLoader.h>
 #include <Utils/TextUtils.h>
@@ -357,6 +358,36 @@ namespace Lite {
     {
         draw_list->AddText({pos.x + 1.f, pos.y + 1.f}, IM_COL32(0, 0, 0, 220), text, text_end);
         draw_list->AddText(pos, color, text, text_end);
+    }
+
+    void Countdown(ImDrawList* draw_list, const ImVec2& icon_min, const ImVec2& icon_max, const ImU32 color, const char* text, const float bottom_margin)
+    {
+        const auto font = ImGui::GetFont();
+        const auto icon_width = icon_max.x - icon_min.x;
+        const auto edge = std::min(icon_width, icon_max.y - icon_min.y);
+        const auto pad = std::max(2.f, edge / 20.f);
+        const auto centered = ToolboxSettings::center_countdowns;
+        const auto max_text_width = centered ? icon_width - 2.f * pad : icon_width - 4.f * pad;
+        auto font_size = std::max(11.f, edge * (centered ? 0.52f : 0.3f));
+        auto text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.f, text);
+        if (text_size.x > max_text_width) {
+            font_size *= max_text_width / text_size.x;
+            text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.f, text);
+        }
+        if (centered) {
+            const auto pos = ImVec2(std::round((icon_min.x + icon_max.x - text_size.x) / 2.f), std::round((icon_min.y + icon_max.y - bottom_margin - text_size.y) / 2.f));
+            for (const auto x : {-1.f, 0.f, 1.f}) {
+                for (const auto y : {-1.f, 0.f, 1.f}) {
+                    draw_list->AddText(font, font_size, {pos.x + x, pos.y + y}, IM_COL32_BLACK, text);
+                }
+            }
+            draw_list->AddText(font, font_size, pos, color, text);
+            return;
+        }
+        const auto badge_max = ImVec2(icon_max.x - pad, icon_max.y - pad - bottom_margin);
+        const auto badge_min = ImVec2(badge_max.x - text_size.x - 2.f * pad, badge_max.y - text_size.y);
+        draw_list->AddRectFilled(badge_min, badge_max, IM_COL32(8, 6, 4, 218), 2.f);
+        draw_list->AddText(font, font_size, {badge_min.x + pad, badge_min.y}, color, text);
     }
 
     std::string FitText(const char* text, const float max_width)
