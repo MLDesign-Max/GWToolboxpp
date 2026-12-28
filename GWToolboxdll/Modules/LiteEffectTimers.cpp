@@ -5,6 +5,7 @@
 #include <GWCA/Managers/EffectMgr.h>
 #include <GWCA/Managers/UIMgr.h>
 
+#include <ImGuiAddons.h>
 #include <Modules/LiteEffectTimers.h>
 #include <Modules/ToolboxSettings.h>
 #include <Widgets/LiteWidgets.h>
@@ -61,7 +62,6 @@ void LiteEffectTimers::Draw(IDirect3DDevice9*)
     }
     const auto viewport = ImGui::GetMainViewport();
     const auto draw_list = ImGui::GetBackgroundDrawList(viewport);
-    const auto font = ImGui::GetFont();
     for (const auto& [skill_id, remaining, duration] : longest_by_skill) {
         const auto frame = GW::UI::GetChildFrame(effects_frame, static_cast<uint32_t>(skill_id) + 0x4);
         if (!frame) {
@@ -75,27 +75,26 @@ void LiteEffectTimers::Draw(IDirect3DDevice9*)
                                           : std::format("{} s", seconds);
         const auto color = TimeLeftColor(seconds, duration);
         const auto size = frame->position.GetSizeOnScreen();
-        auto bottom_right = frame->position.GetBottomRightOnScreen();
-        bottom_right.x += viewport->Pos.x;
-        bottom_right.y += viewport->Pos.y;
-        const auto edge = std::min(size.x, size.y);
-        const auto pad = std::max(2.f, edge / 20.f);
-        const auto max_text_width = size.x - 4.f * pad;
-        auto font_size = std::max(11.f, edge * 0.3f);
-        auto text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.f, text.c_str());
-        if (text_size.x > max_text_width) {
-            font_size *= max_text_width / text_size.x;
-            text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.f, text.c_str());
+        const auto screen_max = frame->position.GetBottomRightOnScreen();
+        const auto icon_max = ImVec2(screen_max.x + viewport->Pos.x, screen_max.y + viewport->Pos.y);
+        const auto icon_min = ImVec2(icon_max.x - size.x, icon_max.y - size.y);
+        if (ToolboxSettings::center_countdowns) {
+            draw_list->AddRectFilled(icon_min, icon_max, IM_COL32(8, 6, 4, 102));
         }
-        const auto badge_max = ImVec2(bottom_right.x - pad, bottom_right.y - pad - size.y * 0.08f);
-        const auto badge_min = ImVec2(badge_max.x - text_size.x - 2.f * pad, badge_max.y - text_size.y);
-        draw_list->AddRectFilled(badge_min, badge_max, IM_COL32(8, 6, 4, 218), 2.f);
-        draw_list->AddText(font, font_size, {badge_min.x + pad, badge_min.y}, color, text.c_str());
+        Lite::Countdown(draw_list, icon_min, icon_max, color, text.c_str(), size.y * 0.08f);
     }
 }
 
 void LiteEffectTimers::DrawLiteSettings()
 {
-    Lite::SectionLabel("EFFETS");
+    Lite::SectionLabel("DÉCOMPTE");
     ToolboxSettings::LiteModuleSwitch(Instance(), "Secondes sur les effets");
+    ImGui::TextUnformatted("Place du chiffre, effets et compétences");
+    if (Lite::Chip("En bas à droite", !ToolboxSettings::center_countdowns)) {
+        ToolboxSettings::center_countdowns = false;
+    }
+    ImGui::SameLine(0.f, 6.f * ImGui::FontScale());
+    if (Lite::Chip("Centré", ToolboxSettings::center_countdowns)) {
+        ToolboxSettings::center_countdowns = true;
+    }
 }
