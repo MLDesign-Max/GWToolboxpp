@@ -5,6 +5,7 @@
 #include <GWCA/Managers/EffectMgr.h>
 #include <GWCA/Managers/UIMgr.h>
 
+#include <ImGuiAddons.h>
 #include <Modules/LiteEffectTimers.h>
 #include <Modules/ToolboxSettings.h>
 #include <Widgets/LiteWidgets.h>
