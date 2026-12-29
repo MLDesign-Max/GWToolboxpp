@@ -252,14 +252,55 @@ namespace {
         return bounds;
     }
 
-    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size)
+    std::unordered_map<IDirect3DTexture9*, IDirect3DTexture9*> lite_gray_textures;
+
+    IDirect3DTexture9* LiteGray(IDirect3DTexture9* texture)
     {
+        if (const auto found = lite_gray_textures.find(texture); found != lite_gray_textures.end()) return found->second ? found->second : texture;
+        D3DSURFACE_DESC desc;
+        IDirect3DDevice9* device = nullptr;
+        IDirect3DTexture9* gray = nullptr;
+        auto copied = false;
+        if (SUCCEEDED(texture->GetLevelDesc(0, &desc)) && desc.Format == D3DFMT_A8R8G8B8 && SUCCEEDED(texture->GetDevice(&device))) {
+            if (SUCCEEDED(device->CreateTexture(desc.Width, desc.Height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &gray, nullptr))) {
+                D3DLOCKED_RECT from, to;
+                if (SUCCEEDED(texture->LockRect(0, &from, nullptr, D3DLOCK_READONLY))) {
+                    if (SUCCEEDED(gray->LockRect(0, &to, nullptr, 0))) {
+                        for (auto y = 0u; y < desc.Height; y++) {
+                            const auto src = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(from.pBits) + y * from.Pitch);
+                            const auto dst = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(to.pBits) + y * to.Pitch);
+                            for (auto x = 0u; x < desc.Width; x++) {
+                                const auto c = src[x];
+                                const auto luma = (((c >> 16) & 0xff) * 77u + ((c >> 8) & 0xff) * 150u + (c & 0xff) * 29u) >> 8;
+                                const auto lifted = std::min(255u, luma * 5u / 4u + 20u);
+                                dst[x] = (c & 0xff000000u) | (lifted << 16) | (lifted << 8) | lifted;
+                            }
+                        }
+                        gray->UnlockRect(0);
+                        copied = true;
+                    }
+                    texture->UnlockRect(0);
+                }
+            }
+            device->Release();
+        }
+        if (gray && !copied) {
+            gray->Release();
+            gray = nullptr;
+        }
+        lite_gray_textures.emplace(texture, gray);
+        return gray ? gray : texture;
+    }
+
+    void LiteIcons(ImDrawList* draw_list, Mission* m, const ImVec2& min, float size, bool gray)
+    {
+        const auto tint = gray ? IM_COL32(255, 255, 255, 128) : IM_COL32_WHITE;
         IDirect3DTexture9* icons_out[4] = {nullptr};
         const auto count = m->GetLoadedIcons(icons_out);
         if (!count) return;
         if (m->IconUv0().x != m->IconUv1().x || m->IconUv0().y != m->IconUv1().y) {
             for (size_t i = 0; i < count; i++) {
-                draw_list->AddImage(icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), m->IconUv1());
+                draw_list->AddImage(gray ? LiteGray(icons_out[i]) : icons_out[i], min, {min.x + size, min.y + size}, m->IconUv0(), m->IconUv1(), tint);
             }
             return;
         }
@@ -278,7 +319,7 @@ namespace {
         const auto draw_h = content_aspect >= 1.f ? fit / content_aspect : fit;
         const ImVec2 draw_min = {min.x + (size - draw_w) / 2.f, min.y + (size - draw_h) / 2.f};
         for (size_t i = 0; i < count; i++) {
-            draw_list->AddImage(icons_out[i], draw_min, {draw_min.x + draw_w, draw_min.y + draw_h}, {bounds.x, bounds.y}, {bounds.z, bounds.w});
+            draw_list->AddImage(gray ? LiteGray(icons_out[i]) : icons_out[i], draw_min, {draw_min.x + draw_w, draw_min.y + draw_h}, {bounds.x, bounds.y}, {bounds.z, bounds.w}, tint);
         }
     }
 
@@ -426,12 +467,7 @@ namespace {
         }
         else {
             const auto icon_size = 34.f * scale;
-            if (section == LiteSection::Outposts && !m->is_completed) {
-                const auto lock_font = icon_size * 0.75f;
-                const auto lock = ImGui::GetFont()->CalcTextSizeA(lock_font, FLT_MAX, 0.f, ICON_FA_LOCK);
-                draw_list->AddText(ImGui::GetFont(), lock_font, {right.x - (icon_size + lock.x) / 2.f, right.y - lock.y / 2.f}, IM_COL32(203, 191, 166, 200), ICON_FA_LOCK);
-            }
-            else {
+            {
                 const auto campaign = lite_campaign[section];
                 const auto own_icons = section == LiteSection::Missions && (campaign == Campaign::Prophecies || campaign == Campaign::Factions || campaign == Campaign::Nightfall);
                 const auto icon_min = ImVec2(right.x - icon_size, right.y - icon_size / 2.f);
@@ -449,12 +485,24 @@ namespace {
                         const auto all_done = master || (campaign == Campaign::Prophecies && primary && expert);
                         file = std::format("mission_{}_{}.png", prefix, all_done ? "master" : expert ? "expert" : primary ? "standard" : "none");
                     }
+                    const auto nothing_done = !primary && !expert && !master;
                     if (const auto texture = Lite::Image("completion", file); texture && *texture) {
-                        draw_list->AddImage(*texture, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size});
+                        draw_list->AddImage(nothing_done ? LiteGray(*texture) : *texture, icon_min, {icon_min.x + icon_size, icon_min.y + icon_size}, {0.f, 0.f}, {1.f, 1.f}, nothing_done ? IM_COL32(255, 255, 255, 128) : IM_COL32_WHITE);
                     }
                 }
                 else {
-                    LiteIcons(draw_list, m, icon_min, icon_size);
+                    const auto progress = m->State() & (ToolboxUtils::MissionState::Primary | ToolboxUtils::MissionState::Expert | ToolboxUtils::MissionState::Master);
+                    const auto nothing_done = !m->is_completed && (section != LiteSection::Missions || !progress);
+                    LiteIcons(draw_list, m, icon_min, icon_size, nothing_done);
+                    if (section == LiteSection::Outposts && !m->is_completed) {
+                        const auto radius = icon_size * 0.24f;
+                        const ImVec2 center = {icon_min.x + icon_size - radius + 2.f, icon_min.y + icon_size - radius + 2.f};
+                        draw_list->AddCircleFilled(center, radius, IM_COL32(12, 10, 8, 240));
+                        draw_list->AddCircle(center, radius, IM_COL32(168, 128, 63, 210), 0, 1.f);
+                        const auto font_size = radius * 1.15f;
+                        const auto glyph = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.f, ICON_FA_LOCK);
+                        draw_list->AddText(ImGui::GetFont(), font_size, {center.x - glyph.x / 2.f, center.y - glyph.y / 2.f}, IM_COL32(203, 191, 166, 255), ICON_FA_LOCK);
+                    }
                 }
             }
             if (m->IsDaily()) {
