@@ -1,16 +1,16 @@
 # GWToolbox Lite — dossier de projet
 
-Fork personnel de GWToolbox++ pour Maxime (compte GitHub `MLDesign-Max`), joueur francophone de Guild Wars 1.
+Fork personnel de GWToolbox++ pour Max (compte GitHub `MLDesign-Max`), joueur francophone de Guild Wars 1.
 Ce document permet de reprendre le projet dans une nouvelle conversation. Le tenir à jour à la fin de chaque étape.
 
 ## 1. Décisions validées
 
-- **But** : garder seulement ce que Maxime utilise, avec une interface plus belle et mieux rangée que GWToolbox.
+- **But** : garder seulement ce que Max utilise, avec une interface plus belle et mieux rangée que GWToolbox.
 - **Forme** : des **petits widgets en overlay**, posés dans les zones libres de l'interface du jeu (pas un grand panneau central). Les outils ponctuels (Voyager, Réglages…) s'ouvrent par raccourci ou bouton, puis se referment.
 - **Style** : **« Fidèle à Guild Wars »**, choisi parmi 4 styles comparés : fonds bruns sombres, cadres bronze, titres dorés, boutons d'action rouges, barres rouges et dorées, ombre sous le texte.
 - **Langue** : interface en français. Les noms de lieux, de quêtes et d'objets viennent du jeu, donc dans la langue du client.
 - **Sans cadre** (validé le 10 décembre) : plus de cadre bronze sur les widgets. Fond `rgba(10,8,6)` à **80 %**, coins arrondis de **8 px**, bords fondus à 40 % (Aujourd'hui, gauche et droite) ou 20 % (alerte, gauche). Voyager : barre et bloc pleins à 80 %. Barre rapide : fond à 40 %.
-- **Barre rapide** : icônes de Maxime en 24 px (coffre Xunlai, portail asura pour Voyager, pièce Zaishen pour Aujourd'hui, casque pour l'Armurerie, sac pour les Réglages), 8 px d'écart, filets dorés autour du choix du personnage. Survol : icône éclaircie de 20 % sans halo. Fenêtre ouverte : trait doré sous l'icône. Fichiers dans `resources/lite/quickbar/`.
+- **Barre rapide** : icônes de Max en 24 px (coffre Xunlai, portail asura pour Voyager, pièce Zaishen pour Aujourd'hui, casque pour l'Armurerie, sac pour les Réglages), 8 px d'écart, filets dorés autour du choix du personnage. Survol : icône éclaircie de 20 % sans halo. Fenêtre ouverte : trait doré sous l'icône. Fichiers dans `resources/lite/quickbar/`.
 - **Méthode** : **maquette d'abord, code ensuite.** Ne rien implémenter qui n'a pas été validé sur une maquette.
 - **Limites** : pas d'automatisation de gameplay, seulement des fonctions déjà présentes dans GWToolbox (risque de sanction ArenaNet).
 - **Rythme** : une conversation par grosse étape du plan (section 6).
@@ -27,9 +27,9 @@ Ce document permet de reprendre le projet dans une nouvelle conversation. Le ten
 
 ## 3. État actuel (version 8.34.18, 11 décembre 2026)
 
-Testé en jeu par Maxime :
+Testé en jeu par Max :
 - Seuls ses modules sont chargés : Travel, Daily Quests, Reroll, Armory, Hotkeys, Info, Chat Filter, Minimap et cercles de portée, Timer, Party Damage, Vanquish, Account Inventory, Item Drops, Toasts, correctifs souris/clavier/FPS, Login.
-- **Barre rapide** sans cadre avec les icônes de Maxime (8.34.14).
+- **Barre rapide** sans cadre avec les icônes de Max (8.34.14).
 - **Aujourd'hui** sans cadre : 4 Zaishen avec boutons carrés façon jeu (drapeau brun = prendre la quête, flèche rouge = y aller), Nicholas (libellé, objet, zone et stock, Farmer), pastille « Ensuite » avec infobulle des 3 semaines suivantes. Replier et fermer en petits carrés gris.
 - **Voyager** sans cadre : barre de recherche en haut au centre, suggestions du jour, favoris, résultats, district et région dans la barre.
 - **Alerte Nicholas** quand on ramasse l'objet de la semaine (vérifie l'inventaire toutes les 500 ms), avec un trait doré qui se retire.
@@ -50,7 +50,7 @@ Idées notées :
 - Journaux d'une compilation : `curl -sL https://api.github.com/repos/MLDesign-Max/GWToolboxpp/actions/jobs/<job_id>/logs` (fonctionne depuis la session Claude une fois le dépôt attaché avec `add_repo`).
 - Pas de compilation possible dans l'environnement Claude (pas de SDK Windows) : tout passe par GitHub Actions.
 
-### Tester (côté Maxime)
+### Tester (côté Max)
 1. Fermer la Toolbox en jeu (croix de la fenêtre « Toolbox »).
 2. Télécharger `GWToolboxdll.dll` de la dernière release et le mettre dans `Bureau\GWToolboxLite` (avec `GWToolbox.exe`).
 3. Dans ce dossier, clic droit, *Ouvrir dans le Terminal*, puis `.\GWToolbox.exe /localdll`.
@@ -80,7 +80,7 @@ Pour intégrer une nouvelle version officielle : ajouter `gwdevhub/GWToolboxpp` 
 
 ## 6. Plan (une conversation par étape)
 
-Pour chaque étape : 1) maquette ou ajustement sur le canevas, validée par Maxime ; 2) code ; 3) release ; 4) test en jeu ; 5) mise à jour de ce document.
+Pour chaque étape : 1) maquette ou ajustement sur le canevas, validée par Max ; 2) code ; 3) release ; 4) test en jeu ; 5) mise à jour de ce document.
 
 Fait : finitions des widgets, Voyager façon recherche, Vanquish, alerte Nicholas, sans cadre, barre rapide.
 
