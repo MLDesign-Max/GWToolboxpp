@@ -7,6 +7,19 @@ section: meta
 Previous releases are available on Github as dll files. There is no support for older releases. If you are looking for
 the latest version, go to the [Home Page](./) instead.
 
+## Version 8.34.62
+**Installation** : télécharge `GWToolbox.exe` et `GWToolboxdll.dll` ci-dessous, mets-les dans le même dossier, lance Guild Wars, puis double-clique sur `GWToolbox.exe`.
+
+Nouveautés depuis la 8.34.60 :
+* Barre rapide : une flèche pour la replier, et le choix des icônes affichées dans Réglages › Widgets.
+* Complétion : l'icône reste grise tant que rien n'est fait. Les titres de campagne rejoignent l'onglet Titres.
+* Quêtes en donjon : le trajet suit l'étoile du jeu et reste dans le donjon. S'il n'y a pas d'étoile, il mène à l'étage suivant quand le passage est connu.
+* Guide lumineux au sol : plus fin et plus près du sol, avec des réglages de taille, de hauteur et de quantité.
+* Achat en lot chez le négociant : quantité, total et estimation plus lisibles.
+* Secondes sur les effets : couleurs selon la durée totale de l'effet, chiffre en bas à droite ou centré.
+* Héros : bulles en bas à gauche de la minicarte, avec un drapeau pour toute l'équipe.
+* Mise à jour : la Toolbox peut redémarrer toute seule après le téléchargement, même avec deux jeux ouverts.
+
 ## Version 8.34
 * [Fix] Loot Beacons now detect drops already on the ground when Toolbox starts or a map finishes loading. Custom rarity-filtered beacons also render as soon as an item matches, without waiting for its name to decode.
 * [Fix] Objective Timer: collapsed past runs are visible again in the run history window.
